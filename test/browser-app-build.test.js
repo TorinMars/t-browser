@@ -15,7 +15,7 @@ const childProcess = require('node:child_process');
 const build = require('../scripts/build-browser-app');
 const cert = require('../scripts/browser-app-cert');
 const { ICON_FILES, encodePng, render } = require('../scripts/browser-app/make-icon');
-const { INFO_KEY, browserAppSourceHash, runningPattern } = require('../lib/browser-app-source');
+const { INFO_KEY, sourceInputs, browserAppSourceHash, runningPattern } = require('../lib/browser-app-source');
 const { T_AGENT_DIR, skipTAgent } = require('./helpers/t-agent');
 
 const { buildApp, installApp, main, parseArgs, chooseSigning, extraInfo, devicePlistKeys, defaultBrowserPlistKeys, BUNDLE_ID, IGNORE } = build;
@@ -99,6 +99,24 @@ function fixture({ version = '9.8.7' } = {}) {
   const calls = () => fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
   return { dir, root, fakes, tmp, env, packs, logs, options, calls, dist: path.join(root, 'dist'), app: path.join(root, 'dist', 'T-Agent Browser.app'), cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
+
+test('the source hash covers the packaged files, the helper and the files that run during a build', () => {
+  const fx = fixture();
+  try {
+    const built = ['lib/browser-app-source.js', 'lib/swift-toolchain.js', 'scripts/browser-app/make-icon.js', 'scripts/build-browser-app.js'];
+    for (const file of [...built, 'lib/other.js', 'scripts/other.js', 'test/a.test.js']) {
+      fs.mkdirSync(path.dirname(path.join(fx.root, file)), { recursive: true });
+      fs.writeFileSync(path.join(fx.root, file), '// one\n');
+    }
+    assert.deepEqual(sourceInputs({ root: fx.root }).map(input => input.label), [
+      'lib/browser-app-source.js', 'lib/swift-toolchain.js', 'mac/set-default-browser.swift', 'main/index.js', 'package.json',
+      'scripts/browser-app/make-icon.js', 'scripts/build-browser-app.js',
+    ]);
+    const before = browserAppSourceHash({ root: fx.root });
+    fs.writeFileSync(path.join(fx.root, 'lib', 'swift-toolchain.js'), '// two\n');
+    assert.notEqual(browserAppSourceHash({ root: fx.root }), before);
+  } finally { fx.cleanup(); }
+});
 
 test('a build packages, signs ad hoc without the certificate, checks, self-tests and replaces the bundle in one step', async () => {
   const fx = fixture();
