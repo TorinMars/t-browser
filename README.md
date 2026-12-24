@@ -107,16 +107,40 @@ T_AGENT_DIR=<checkout> npm run sync:t-agent    # copies them again and records t
 `npm run sync:t-agent -- --from <checkout>` does the same. Use a checkout with no uncommitted changes to these files. When a file under
 `vendor/` changed, also run `npm run build:browser-ui` and commit `ui/dist/`. The list of copies is in `scripts/sync-from-t-agent.js`.
 
-## Chrome extensions (item E.1)
+## Chrome extensions
 
-Off by default. To turn it on, use Window > Extensions and press "Turn on", then restart (or write
-`{"version":1,"extensions":{"enabled":true}}` into `browser-settings.json` in the profile folder). Then the same page installs an
-extension from an unpacked folder or from a `.crx` / `.zip` file (copied into the profile's `Default/Extensions/`), and enables,
-disables and removes it; the enabled ones load at every start and show a button in the toolbar (the popup opens under it).
-Not done yet: installing from the Chrome Web Store, the React screen, private windows. The package signature of a `.crx` is not
-verified. Details and limits: "Extension support status (item E.1)" in `docs/design/browser-app-extensions.md`. `main/extensions.js` is the Electron
-part; `extension-store.js`, `crx.js`, `browser-settings.js` and `permissions.js` are pure and tested without Electron
-(`test/browser-app-extensions.test.js`); `offscreen-preload.js` makes `chrome.offscreen` work for the clipboard.
+Off by default. To turn it on, open Window > Extensions, flip the "Extension support" switch and restart the browser (or write
+`{"version":1,"extensions":{"enabled":true}}` into `browser-settings.json` in the profile folder). On a Chrome Web Store page, the toolbar button
+"Turn on extensions to add" also turns it on and restarts the browser.
+
+What can be installed from where:
+
+- **The Chrome Web Store.** Open a detail page of an extension (the Extensions page has "Get extensions") and press "Add to browser" in the toolbar;
+  the store page's own button is not used. A window of the browser shows the name, version and requested access, and nothing is written before "Add extension".
+  Installed store extensions are checked for updates after the start and then about every 6 hours ("Update now" checks at once). An update that asks
+  for more access waits for approval. Themes and Chrome apps are refused.
+- **A `.crx` / `.zip` file or an unpacked folder.** "Install from file" and "Load unpacked" on the Extensions page. The files are copied into the
+  profile's `Default/Extensions/`. Install again to update.
+
+The Extensions page also enables, disables and removes extensions. The enabled ones load at every start and show a button in the toolbar.
+
+What is verified: a package from the store is checked as Chromium does it (every signature proof of the CRX3 header, a developer key that gives the
+requested id, and Google's publisher proof); any failure installs nothing. A package from a file or folder is **not** verified, so it is only as
+trustworthy as where it came from, and it does not get its Chrome Web Store id.
+
+Known limits:
+
+- Extensions do not run in private windows.
+- Optional permissions are granted without asking, and the context-menu entries and keyboard shortcuts of extensions are not there.
+- Some `chrome.*` APIs are missing (among them `sidePanel`, `declarativeNetRequest`, `identity`, `history` and `bookmarks`), and there is no
+  native messaging, so an extension cannot talk to a desktop app.
+- With Bitwarden, install and popup were checked; sign-in, fill, save and passkeys were not.
+
+Details: "Extension support status" and "Chrome Web Store install and updates" in
+[docs/design/browser-app-extensions.md](docs/design/browser-app-extensions.md). Files in `main/`: `extensions.js` (the Electron part),
+`extension-store.js`, `crx.js`, `webstore.js`, `crx-verify.js`, `extension-access.js`, `browser-settings.js`, `permissions.js`, `extension-popup.js`,
+`confirm-window.js` and the `extension-*-preload.js` / `offscreen-preload.js` preloads; the pages are `ui/Extensions.jsx` and `ui/Confirm.jsx`.
+Tests: `test/browser-app-extensions.test.js`, `test/browser-app-webstore*.test.js`, `test/browser-app-extension-api-electron.test.js`.
 `spikes/extensions/` is the reference code of the Bitwarden check, not part of the app.
 
 ## Relation to t-agent
