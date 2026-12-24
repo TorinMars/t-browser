@@ -1,9 +1,8 @@
-// The release script (scripts/release.js): its pure parts, and the local steps (version commit, tag, archive, pin) on a small repository in a
-// temporary folder. No network, no push.
+// The release script (scripts/release.js): its pure parts, the local steps (version commit, tag) on a small repository in a temporary folder, and
+// the GitHub Release with a stand-in `gh`. No network, no push.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const childProcess = require('node:child_process');
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -56,19 +55,7 @@ test('the version goes into package.json and both fields of package-lock.json, a
   assert.throws(() => release.setVersion({ packageJson: texts.packageJson, packageLock: '{}' }, '99.0.0'), release.ReleaseError);
 });
 
-test('the pin has exactly the agreed fields and is checked', () => {
-  const pin = release.makePin({ version: '3.0.0', commit: 'a'.repeat(40), size: 5, sha256: 'b'.repeat(64), sourceHash: 'c'.repeat(64) });
-  assert.deepEqual(Object.keys(pin), release.PIN_FIELDS);
-  assert.deepEqual(pin, { repository: 'TorinMars/t-browser', version: '3.0.0', tag: 'v3.0.0', commit: 'a'.repeat(40), asset: 't-browser-3.0.0-src.tar.gz', size: 5, sha256: 'b'.repeat(64), source_hash: 'c'.repeat(64) });
-  assert.deepEqual(release.pinProblems(pin), []);
-  for (const wrong of [{ repository: 'x/y' }, { version: '3.0' }, { tag: '3.0.0' }, { commit: 'abc' }, { asset: 'a.tar.gz' }, { size: 0 }, { size: '5' }, { sha256: 'B'.repeat(64) }, { source_hash: null }, { extra: 1 }]) {
-    assert.notEqual(release.pinProblems({ ...pin, ...wrong }).length, 0, JSON.stringify(wrong));
-  }
-  assert.throws(() => release.makePin({ version: '3.0.0', commit: 'a'.repeat(40), size: 5, sha256: 'b'.repeat(64), sourceHash: null }), /source_hash/);
-  assert.equal(release.downloadUrl('3.0.0', pin.asset), 'https://github.com/TorinMars/t-browser/releases/download/v3.0.0/t-browser-3.0.0-src.tar.gz');
-});
-
-test('the version commit, its tag, the archive and the pin agree', () => {
+test('the version commit has the release files and an annotated tag', () => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ta-browser-release-test-')));
   // The identity of the commits of this temporary repository, for a computer without one (a CI runner).
   const names = ['GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL'];
@@ -84,8 +71,6 @@ test('the version commit, its tag, the archive and the pin agree', () => {
     write('package.json', '{\n  "name": "app",\n  "version": "2.0.0"\n}\n');
     write('package-lock.json', JSON.stringify({ name: 'app', version: '2.0.0', packages: { '': { version: '2.0.0' } } }));
     write('DESIGN.md', '# Design\n');
-    write('main/index.js', '// app\n');
-    write('lib/browser-app-source.js', fs.readFileSync(path.join(ROOT, 'lib', 'browser-app-source.js'), 'utf8'));
     childProcess.execFileSync('git', ['init', '-q', '-b', 'main', repo]);
     git('add', '.');
     git('commit', '-q', '-m', 'Start');
@@ -94,22 +79,38 @@ test('the version commit, its tag, the archive and the pin agree', () => {
     assert.match(git('log', '-1', '--format=%B'), /\nCo-Authored-By: [^\n]+$/);
     assert.equal(git('cat-file', '-t', 'v3.0.0'), 'tag', 'an annotated tag');
     assert.equal(git('status', '--porcelain'), '');
-
-    const out = path.join(dir, 'out');
-    fs.mkdirSync(out);
-    const { pin, archive, pinFile } = release.makeArtifacts({ repo, checkout: repo, version: '3.0.0', dir: out });
-    assert.equal(pin.commit, git('rev-parse', 'HEAD'));
-    assert.equal(pin.size, fs.statSync(archive).size);
-    assert.equal(pin.sha256, crypto.createHash('sha256').update(fs.readFileSync(archive)).digest('hex'));
-    assert.deepEqual(JSON.parse(fs.readFileSync(pinFile, 'utf8')), pin);
-
-    // A checkout with other content than the tag is refused.
-    write('main/index.js', '// changed\n');
-    const other = path.join(dir, 'other');
-    fs.mkdirSync(other);
-    assert.throws(() => release.makeArtifacts({ repo, checkout: repo, version: '3.0.0', dir: other }), /source hash/);
+    assert.deepEqual(git('show', '--name-only', '--format=', 'HEAD').split('\n').sort(), ['DESIGN.md', 'package-lock.json', 'package.json']);
   } finally {
     for (const name of names) if (before[name] === undefined) delete process.env[name]; else process.env[name] = before[name];
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the GitHub Release has the note and no files; a draft is published, and one that is there stays', () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ta-browser-release-test-')));
+  const before = process.env.PATH;
+  try {
+    const calls = path.join(dir, 'calls.jsonl');
+    const gh = path.join(dir, 'gh');
+    // `release view` answers with the file "release", or "release not found" without it; every call is recorded.
+    fs.writeFileSync(gh, `#!${process.execPath}
+const fs = require('fs'); const argv = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(argv) + '\\n');
+if (argv[1] === 'view') { try { process.stdout.write(fs.readFileSync(${JSON.stringify(path.join(dir, 'release'))}, 'utf8')); } catch { console.error('release not found'); process.exit(1); } }
+`);
+    fs.chmodSync(gh, 0o755);
+    process.env.PATH = `${dir}:${before}`;
+    const run = found => {
+      fs.rmSync(calls, { force: true });
+      if (found) fs.writeFileSync(path.join(dir, 'release'), JSON.stringify(found));
+      release.publish({ root: dir, version: '3.1.0', note: 'A note', log: () => {} });
+      return fs.readFileSync(calls, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)).slice(1);
+    };
+    assert.deepEqual(run(null), [['release', 'create', 'v3.1.0', '--repo', 'TorinMars/t-browser', '--verify-tag', '--title', 'T-Agent Browser 3.1.0', '--notes', 'A note']]);
+    assert.deepEqual(run({ isDraft: true }), [['release', 'edit', 'v3.1.0', '--repo', 'TorinMars/t-browser', '--draft=false']]);
+    assert.deepEqual(run({ isDraft: false }), []);
+  } finally {
+    process.env.PATH = before;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
