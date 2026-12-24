@@ -1,0 +1,366 @@
+import { createElement, forwardRef } from 'react';
+import { alpha, createTheme, keyframes } from '@mui/material/styles';
+import { blue, grey } from '@mui/material/colors';
+import Fade from '@mui/material/Fade';
+import Slide from '@mui/material/Slide';
+import { DURATION, EASING, PAGE_SCALE, SOFT_FADE, play, useReducedMotion } from './motion.mjs';
+
+// On a touch screen (input mode 'touch', `<html data-input="touch">`, set by entry.jsx before the first render) every button, list row, checkbox and
+// text input is at least 44 x 44px, the size of a fingertip (Apple HIG 44pt, WCAG 2.5.5). A computer (input mode 'pointer') keeps the compact sizes.
+// The rule is in the theme, so a new button gets it too; a component that needs a smaller look keeps a 44px target with padding or a `::after`.
+export const TOUCH = 'html[data-input="touch"] &';
+// The one-line rows of the task list and of the Recent list (TaskDrawer.jsx, RecentRow.jsx): their height with a pointer and in touch input mode,
+// and the kind tile at their start ("Task list look" in docs/design/page-task-list.md).
+export const ONE_LINE_ROW = { height: 32, touchHeight: 44, tile: 20 };
+// The compact layout of a computer (wide layout with a pointer; `isCompact`), the owner's choice from prototypes pr-uabvx7wc98 and pr-ocy2nvb72j,
+// 2026-12-23 ("The compact layout" in docs/design/page-navigation.md): the session header and its buttons, the rail with icons only and its items,
+// the search field of the list, and the band behind a task row (the dark theme's 1dp surface, opaque because the row is sticky).
+export const COMPACT = { header: 40, button: 32, railItem: 40, field: 32, band: '#1e1e1e', bandHover: '#2a2a2a' };
+export const isCompact = state => Boolean(state.wide) && state.input === 'pointer';
+
+// The sizes of the dense layout of a computer's pointer (the owner's decision, 2026-12-24; "The dense theme" in docs/design/page-dialogs.md), in one
+// place, also read as `theme.dense`. `row` / `twoLines`: a list row of one line and of two; `menuItem`, `menuPad`: a line of a menu and the space above
+// and below its list; `titleRow`: the panel's title row; `dialogRow`: a dialog's title row and actions row; `field`: a small field or button over a
+// list; `settingsField`: a field of the dense Settings; `icon`, `rowIcon`: the icon of a menu or popup row and of a row's button; `button`: an icon
+// button or small button of a row.
+export const DENSE_SIZES = Object.freeze({
+  row: ONE_LINE_ROW.height, twoLines: 44, menuItem: 30, menuPad: 4, titleRow: 40, dialogRow: 44, field: 32, settingsField: 40, icon: 20, rowIcon: 18, button: 28,
+});
+// Theme styles of the pointer input mode. Menus: these win over a menu item's plain `sx`, so every menu of the page is dense; an item sets a finger
+// size under TOUCH.
+const POINTER_STYLE = 'html[data-input="pointer"] &';
+// Dialogs, inside one that is not full screen (a full-screen form keeps its sizes; a bottom sheet is no dialog). `:where` adds no specificity: a
+// dialog's own `sx` on that row's box (no padding, a title beside its close button) still wins; the rules for what is inside it (the action buttons,
+// the close button and h6 of a title) win over that part's plain `sx`. The `*` keeps emotion from reading a selector that starts with `:` as a
+// pseudo-class of the element itself.
+export const DENSE_DIALOG = '*:where(html[data-input="pointer"] .MuiDialog-paper:not(.MuiDialog-paperFullScreen)) &';
+// The sides of a row of its own inside a dialog, level with the title and the content: 24px, 16px with a pointer.
+export const DIALOG_SIDE = { px: 3, [DENSE_DIALOG]: { px: 2 } };
+// Caption text beside a body2 name on one line: half a pixel lower, so the two sit on one baseline.
+export const ON_ROW_CAPTION = { position: 'relative', top: '0.5px' };
+// The part of a row that is cut first: `slot` takes what the others leave, `text` is cut with an ellipsis, and is not drawn at all when the slot is
+// too narrow to say anything (a lone clipped letter).
+export const CUT_FIRST = {
+  slot: { flex: '1 1 0', minWidth: 0, containerType: 'inline-size' },
+  text: { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', '@container (max-width: 32px)': { display: 'none' } },
+};
+const FINGER = { [TOUCH]: { minWidth: 44, minHeight: 44 } };
+// A control that keeps a smaller look gets a 44px tall hit area centred on it: a `::after` that the browser counts as part of the control for a tap.
+// Measured on the page by scripts/test-h5-phone-targets-browser.cjs ("Phone touch targets" in docs/design/page-bundles-and-tests.md).
+export const HIT_44 = { position: 'relative', '&::after': { content: '""', position: 'absolute', left: 0, right: 0, top: 'calc(50% - 22px)', bottom: 'calc(50% - 22px)' } };
+
+// The Material UI dark theme, with the buttons and inputs made flat and compact: sentence case, no shadow, one corner radius. The colours are as they come,
+// plus `notice`: a filled blue for a request that waits for the user on top of the dark terminal (the copy bar, Terminal.jsx). It is the primary
+// hue (MUI blue) at 800: the dark theme's own blues (primary #90caf9, info #29b6f6) are too light for white text, while white on blue 800 is 5.7:1
+// (WCAG AA). `button` / `buttonHover` are the white filled button on it, whose blue text keeps at least 5:1 at rest and on hover; `ring` is the
+// primary blue of the one highlight pulse when the bar appears.
+// `calendar`: the colour of each kind of event of the T-Attention calendar (AttentionCalendar.jsx; "Calendar view" in
+// docs/design/page-attention-calendar.md), at the 200/300 shades MD2 uses on a dark surface: once the primary blue, repeats teal, birthdays pink,
+// anniversaries orange (dots, chip tints; the chip text is the same hue lightened). The dark theme's own info blue is too close to the primary. MUI's
+// colour values, written out (teal, pink and orange would each bring their whole palette into the first screen).
+const palette = {
+  mode: 'dark', notice: { main: blue[800], contrastText: '#fff', button: '#fff', buttonHover: blue[50], ring: blue[200] },
+  calendar: { once: blue[200], repeat: '#80cbc4', birthday: '#f48fb1', anniversary: '#ffb74d' },
+};
+const base = createTheme({ palette });
+
+// `<Typography color="text.secondary">` (or "warning.main", "primary.light"): Material UI 9 no longer reads a palette path in Typography's `color`
+// prop (only names such as 'textSecondary' and 'warning'), so every hint and caption written that way came out in the full white of the headings.
+// These variants give the paths their colour again.
+const TEXT_COLORS = [
+  ...['primary', 'secondary', 'disabled'].map(key => ({ props: { color: `text.${key}` }, style: { color: base.palette.text[key] } })),
+  ...['primary', 'secondary', 'error', 'warning', 'info', 'success'].flatMap(hue => ['main', 'light', 'dark'].map(shade => ({ props: { color: `${hue}.${shade}` }, style: { color: base.palette[hue][shade] } }))),
+];
+
+// Dialogs (the dialogs part of the single-view redesign; "One dialog pattern" in docs/design/page-dialogs.md). Every MUI Dialog of the page:
+// the title in h6 (MUI's default) with 24px at the sides, the content in body1 / body2 with 24px at the sides, the actions at the bottom right 8px apart
+// (MUI's defaults), an 8px corner radius (a theming choice, like the buttons; MD2's default is 4px), and on a phone (under 600px) 16px margins instead of
+// 32px, so a centred dialog keeps most of the width. A full-screen dialog keeps no margin and no radius. The kinds and the order of the buttons are set
+// where each dialog is drawn: text buttons, the dismissive one first, a contained primary one only to create or save, a destructive one in the error colour.
+// With a pointer (DENSE_DIALOG) a centred dialog is dense: a 44px title row with a 16px title, 16px at the sides, 14px text and a 44px actions row with
+// small buttons. Touch input mode and a full-screen form keep the sizes above.
+const PHONE = '@media (max-width: 599.95px)';
+const PHONE_WIDTH = { [PHONE]: { maxWidth: 'calc(100% - 32px)' } };
+export const DIALOG_RADIUS = 8;
+const DIALOGS = {
+  MuiDialog: {
+    styleOverrides: {
+      paper: { borderRadius: DIALOG_RADIUS, [PHONE]: { margin: 16 } },
+      paperScrollPaper: { [PHONE]: { maxHeight: 'calc(100% - 32px)' } },
+      paperWidthXs: PHONE_WIDTH,
+      paperWidthSm: PHONE_WIDTH,
+      paperWidthMd: PHONE_WIDTH,
+      paperFullWidth: { [PHONE]: { width: 'calc(100% - 32px)' } },
+      paperFullScreen: { margin: 0, width: '100%', maxWidth: '100%', maxHeight: 'none', borderRadius: 0, [PHONE]: { margin: 0, width: '100%', maxWidth: '100%', maxHeight: 'none' } },
+    },
+  },
+  // The close button at the end of a title (`edge="end"`, -12px) reached 4px past a title with `pr: 1` and the paper cut that part off its target:
+  // -8px keeps the whole 44px inside the paper.
+  MuiDialogTitle: {
+    styleOverrides: {
+      root: {
+        overflowWrap: 'anywhere', '& > .MuiIconButton-edgeEnd': { marginRight: -8 },
+        [DENSE_DIALOG]: {
+          boxSizing: 'border-box', minHeight: DENSE_SIZES.dialogRow, paddingTop: 10, paddingBottom: 10, paddingLeft: 16, paddingRight: 16, fontSize: '1rem', lineHeight: '24px',
+          '& .MuiTypography-h6': { fontSize: '1rem', lineHeight: '24px' },
+          // A close button in the title row stays 32px and does not make the row taller.
+          '& > .MuiIconButton-root': { padding: 4, marginTop: -4, marginBottom: -4 },
+        },
+      },
+    },
+  },
+  MuiDialogContent: { styleOverrides: { root: { [DENSE_DIALOG]: { paddingLeft: 16, paddingRight: 16, fontSize: '0.875rem', '& .MuiTypography-body1': { fontSize: '0.875rem' } } } } },
+  MuiDialogContentText: { styleOverrides: { root: { overflowWrap: 'anywhere', [DENSE_DIALOG]: { fontSize: '0.875rem', lineHeight: 1.43 } } } },
+  MuiDialogActions: {
+    styleOverrides: {
+      root: {
+        [DENSE_DIALOG]: {
+          boxSizing: 'border-box', minHeight: DENSE_SIZES.dialogRow, paddingTop: 8, paddingBottom: 8,
+          '& .MuiButton-root': { minHeight: DENSE_SIZES.button, paddingTop: 4, paddingBottom: 4, fontSize: '0.8125rem', lineHeight: '20px' },
+          '& .MuiButton-outlined': { paddingTop: 3, paddingBottom: 3 },
+        },
+      },
+    },
+  },
+};
+
+// Menus (every MUI Menu and MenuItem): with a pointer an item is one line of 30px with 14px text and a 20px icon (a second line makes it taller), the
+// list has 4px above and below, and a divider 4px. Touch input mode keeps MUI's sizes.
+const MENU_DIVIDER = { marginTop: DENSE_SIZES.menuPad, marginBottom: DENSE_SIZES.menuPad };
+const MENU_TEXT = { fontSize: '0.875rem', lineHeight: '20px' };
+const MENUS = {
+  MuiMenu: {
+    styleOverrides: {
+      root: {
+        // `[role="menu"]`: a submenu drawn inside the menu (TermMenu.jsx).
+        [POINTER_STYLE]: {
+          '& .MuiMenu-list, & [role="menu"]': { paddingTop: DENSE_SIZES.menuPad, paddingBottom: DENSE_SIZES.menuPad },
+          '& .MuiMenu-list > .MuiDivider-root, & [role="menu"] > .MuiDivider-root': MENU_DIVIDER,
+        },
+      },
+    },
+  },
+  MuiMenuItem: {
+    styleOverrides: {
+      root: {
+        [POINTER_STYLE]: {
+          minHeight: DENSE_SIZES.menuItem, paddingTop: 4, paddingBottom: 4, ...MENU_TEXT,
+          '& .MuiListItemText-root': { marginTop: 0, marginBottom: 0 },
+          '& .MuiListItemText-primary': MENU_TEXT,
+          '& .MuiListItemIcon-root': { minWidth: 32 },
+          '& > .MuiSvgIcon-root, & .MuiListItemIcon-root .MuiSvgIcon-root': { width: DENSE_SIZES.icon, height: DENSE_SIZES.icon },
+          '& + .MuiDivider-root': MENU_DIVIDER,
+        },
+      },
+    },
+  },
+};
+
+// In-app notices (Notice.jsx; "In-app notices" in docs/design/toast.md): the platform's notification look instead of the MD2 snackbar (a choice of this
+// project, AGENTS.md). One material for banners, cards and capsules: a translucent dark surface with a blur behind it, and the same colour solid where
+// the browser cannot blur (`solid`); a hairline border; the corner radii of a phone banner, a computer card and a capsule; the icon tile; the width of
+// a card; the rows of the action list; `lifted`: the stronger shadow of the study bubble while a long press holds it up to move it. Read as `theme.notices`.
+const NOTICES = {
+  surface: 'rgba(44, 44, 48, 0.86)', solid: 'rgb(44, 44, 48)', blur: 'blur(24px) saturate(1.6)', border: 'rgba(255, 255, 255, 0.12)',
+  shadow: '0 8px 24px rgba(0, 0, 0, 0.5)', lifted: '0 16px 40px rgba(0, 0, 0, 0.6)', dim: 'rgba(0, 0, 0, 0.4)', tile: 'rgba(255, 255, 255, 0.16)', row: 'rgba(255, 255, 255, 0.12)',
+  radius: { banner: 22, card: 16, capsule: 22, tile: 10, group: 14 }, tileSize: 38, cardWidth: 352, capsuleHeight: 44, rowHeight: 46, edge: 8,
+};
+
+// The terminal's mouse handle (MouseBall.jsx; "Look" in docs/design/page-terminal-mouse-ball.md): the colours of the Android floating ball it takes its look
+// from (BallView.kt, removed in v2.241.0): the slate disc (80% opaque at rest, opaque and a touch lighter while a finger is on it), the light ring that also
+// makes the wheel's rims and tabs, the dark outline and ribs, the wheel's body. The ring and the wheel are always opaque. Read as `theme.mouseHandle`.
+// `study`: the look of the handle in Study mode (the fan's Study button on; "The ball" in docs/design/study-spelling.md): a blue-tinted disc and wheel, and the ring that
+// fills with the words done today (blue 200 on its faint track); `badge` is the due count of the Scroll look (the primary colour with dark text).
+const MOUSE_HANDLE = {
+  disc: '#323946', discRest: 0.8, touched: '#3A4250', ring: '#E3E8F0', outline: '#1C2229', wheel: '#4A5462',
+  study: { disc: '#2A3F5A', wheel: '#4A5E78', ring: blue[200], track: 'rgba(144, 202, 249, 0.28)', badge: blue[200], badgeText: '#0b1a2a' },
+};
+
+// The long-press fan of the mouse handle (HandleFan.jsx; "The long-press fan" in docs/design/page-terminal-mouse-ball.md): one hue per kind of button, taken
+// from the owner's reference picture and the Android ball's fan (no red): blue the handle's tools (MUI blue 700), green text and view (green 700), amber typing
+// and sending, teal T-Agent's places (teal 600), slate the handle itself (the family of the handle's disc). White icons on filled round buttons (all of them
+// with white text at 3:1 or better as large UI parts). `ring`: the ring that fills around a stay-down button, `guide`: the faint dotted arcs, `scrim`: the dimming
+// of the terminal behind the fan, `shadow`: the buttons' shadow, `pill`: the label's surface (the notice material of `theme.notices`).
+// Read as `theme.handleFan`.
+const HANDLE_FAN = {
+  tool: '#1976d2', view: '#388e3c', input: '#c28a14', app: '#00897b', handle: '#5f6b7a',
+  icon: '#fff', ring: blue[200], track: 'rgba(255, 255, 255, 0.25)', guide: 'rgba(255, 255, 255, 0.14)', scrim: 'rgba(0, 0, 0, 0.4)',
+  shadow: '0 3px 8px rgba(0, 0, 0, 0.55)', lifted: '0 4px 10px rgba(0, 0, 0, 0.6)',
+};
+
+// Claude chat ("The look" in docs/design/claude-chat-page.md; the owner's approved design "Quiet", 2026-12-24): a reading column in the middle of the
+// session area, the person's message in a small block on the right, answers as plain text. `chat` is the prose (14px on 1.5), `chatMono` code, tool
+// lines and paths. `theme.chat`: the column, the room at its sides (`gutterTouch` in touch input mode), the dark surfaces of the chat (page, code,
+// cards, the person's message), the hairline of the request card, the radii, the height of a step row, and the `accent` dot of a request that waits (its halo is
+// `notice.main`). The chat's bottom is the input row (`INPUT_ROW` below). Only the classic composer (the switch "Input line over the prompt" off) uses `lineFocus`,
+// `shadow`, `radius.composer`, `radius.composerTouch` and `status`.
+const CHAT_TYPE = {
+  chat: { fontSize: '14px', lineHeight: 1.5, letterSpacing: 0, fontWeight: 400 },
+  chatMono: { fontFamily: 'Menlo, Monaco, "Courier New", monospace', fontSize: '12px', lineHeight: '20px', letterSpacing: 0, fontWeight: 400 },
+};
+const CHAT = {
+  column: 760, side: 320, gutter: 16, gutterTouch: 12,
+  code: '#1e1e1e', card: '#232323', bubble: '#2c2c2c', raised: '#333333', line: 'rgba(255, 255, 255, 0.16)', lineFocus: 'rgba(255, 255, 255, 0.32)',
+  body: 'rgba(255, 255, 255, 0.9)', codeInline: '#c5ddf5', accent: blue[400], shadow: '0 2px 10px rgba(0, 0, 0, 0.35)',
+  radius: { message: 8, composer: 14, composerTouch: 8, request: 16, card: 12, inner: 8, chip: 18 },
+  step: 32, status: 28, // the height of a step row, and of the classic composer's status line (its 1px hairline is on top of it)
+};
+
+// The state of a session ("The state of a session" in docs/design/page-task-list.md): the colours of its border: the open line, the turning arc (its
+// tail, which is also the faint track, middle and head), the still arc of reduced motion and the breathing orange. MuiCssBaseline hands them to
+// public/css/h5.css as custom properties.
+const SESSION_STATE = {
+  open: base.palette.success.main,
+  runTail: alpha(base.palette.success.main, 0.24), runMid: alpha(base.palette.success.main, 0.65), runHead: '#b9f6ca',
+  runStill: base.palette.success.main, need: base.palette.warning.main,
+};
+
+// The input row over the prompt ("The input row over the prompt" in docs/design/page-terminal-and-bottom-bar.md): no mark of its own over a program's input;
+// the caret says whose input it is: ours is a thin caret of the open session's green (`ours`, also the mark of a docked row with the focus; without it the mark
+// is dim, `idle`). `hint`: the row's placeholder. `send`: the send arrow. `icon`: the size of the row's controls, drawn in a `tap` wide box (`tapTouch` in touch
+// input mode, where the box is also that high around the row). `noteMs`: how long the caption "Terminal's input" stays after a fold on a touch screen.
+// `dockPad`: the room above and below a docked row. The chat's bottom, where the page draws what Claude Code draws in a terminal: `rule`: the two lines around the row (also the rule a grown draft draws over the prompt); `footer`: the footer rows' text; `model` (and the plan's usage), `effort`, `tasks` and `mode`: the parts Claude Code colours there (a mode that is not named is in the colour of the row); `edge`: the room at the sides (the terminal's own, h5.css `.h5-xterm`); `foot`: the room under the footer rows (`footTouch` in touch input mode, where the taps of the last row need it).
+const INPUT_ROW = {
+  ours: SESSION_STATE.open, idle: base.palette.text.disabled, hint: base.palette.text.disabled, send: base.palette.primary.main,
+  icon: 14, tap: 24, tapTouch: 44, noteMs: 1600, dockPad: 4,
+  rule: '#888888', footer: '#999999', model: base.palette.warning.light, effort: grey[200], tasks: base.palette.info.main,
+  mode: { auto: base.palette.warning.main, bypassPermissions: base.palette.error.main },
+  edge: 4, foot: 4, footTouch: 12,
+};
+
+const OPTIONS = {
+  palette,
+  sessionState: SESSION_STATE,
+  inputRow: INPUT_ROW,
+  typography: CHAT_TYPE,
+  dense: DENSE_SIZES,
+  notices: NOTICES,
+  chat: CHAT,
+  mouseHandle: MOUSE_HANDLE,
+  handleFan: HANDLE_FAN,
+  components: {
+    ...DIALOGS,
+    ...MENUS,
+    MuiCssBaseline: { styleOverrides: { ':root': { '--h5-open': SESSION_STATE.open, '--h5-run-tail': SESSION_STATE.runTail, '--h5-run-mid': SESSION_STATE.runMid, '--h5-run-head': SESSION_STATE.runHead, '--h5-run-still': SESSION_STATE.runStill, '--h5-need': SESSION_STATE.need } } },
+    MuiTypography: { variants: TEXT_COLORS },
+    // A disabled button is grey whatever its colour was (the study bubble's "I don't know" after a reveal looked blue), and a ripple a tap left on it is gone at once.
+    MuiButton: {
+      defaultProps: { disableElevation: true },
+      styleOverrides: { root: { textTransform: 'none', borderRadius: 8, fontWeight: 500, letterSpacing: 0, [TOUCH]: { minHeight: 44 }, '&.Mui-disabled': { color: base.palette.action.disabled, '& .MuiTouchRipple-root': { display: 'none' } } } },
+    },
+    MuiIconButton: { styleOverrides: { root: FINGER } },
+    MuiToggleButton: { styleOverrides: { root: { textTransform: 'none', borderRadius: 8, ...FINGER } } },
+    // A grouped toggle button lies 1px over the one before it (the shared border), so the one before keeps 43px: 45px leaves each 44px.
+    MuiToggleButtonGroup: { styleOverrides: { grouped: { [TOUCH]: { minWidth: 45 } } } },
+    // A clickable chip keeps its 24 to 32px look and gets a 44px tall target (HIT_44), at least 44px wide.
+    MuiChip: { styleOverrides: { root: { [TOUCH]: { '&.MuiChip-clickable': { minWidth: 44, ...HIT_44 } } } } },
+    MuiListItemButton: { styleOverrides: { root: { [TOUCH]: { minHeight: 44 } } } },
+    MuiCheckbox: { styleOverrides: { root: { [TOUCH]: { padding: 10 } } } },
+    MuiOutlinedInput: { styleOverrides: { root: { borderRadius: 8, [TOUCH]: { minHeight: 44 } } } },
+    // Settings (the settings part, Form.jsx): the cards of a group have the same 8px corners as the buttons and inputs.
+    MuiCard: { styleOverrides: { root: { borderRadius: 8 } } },
+  },
+};
+
+export const theme = createTheme(OPTIONS);
+
+// ---- Reduced motion ("Motion" in docs/design/page-motion.md) ----
+// With the system's "reduce motion" on, the page draws with this theme's reduced-motion twin (`themeFor(true)`; PageTheme.jsx
+// switches as the setting changes, motion.mjs).
+// MUI's own rule (`motion.reducedMotion: 'always'`) takes the movement out of every transition and animation it owns: slides, grows, zooms and collapses
+// end at once, the tabs' indicator jumps, ripples and skeleton pulses are off, an indeterminate bar stands still. What would then pop is given a short
+// opacity fade instead (`SoftFade`, SOFT_FADE ms): dialogs, menus, popovers, drawers and sheets, their scrims, snackbars and tooltips. A progress
+// spinner keeps turning (its rotation only; the growing arc stands still): it is the motion that says "working".
+
+// MUI's Fade with the short timing, kept even with reduced motion. It drops what a slide or a grow is given (direction, container, easing) and marks its
+// element `data-motion="keep"`, so the global rule of h5.css leaves its fade alone. A sheet closed by a drag fades out where the finger left it; once
+// gone, that move is taken off (a fade never moves it back, and the next opening would start there).
+export const SoftFade = forwardRef(function SoftFade({ direction, container, easing, timeout, onExited, ...props }, ref) {
+  const exited = node => {
+    if (node && /^translate/.test(node.style.transform)) { node.style.transform = ''; node.style.transition = ''; }
+    if (onExited) onExited(node);
+  };
+  return createElement(Fade, { ...props, ref, onExited: exited, timeout: SOFT_FADE, disablePrefersReducedMotion: true, 'data-motion': 'keep' });
+});
+// For a component that names its transition itself (a page that slides in, a menu that fades): MUI's Slide or Fade, and the short fade with reduced
+// motion (a named transition is not replaced by the theme's defaults).
+export const MotionSlide = forwardRef(function MotionSlide(props, ref) {
+  return createElement(useReducedMotion() ? SoftFade : Slide, { ...props, ref });
+});
+export const MotionFade = forwardRef(function MotionFade(props, ref) {
+  return createElement(useReducedMotion() ? SoftFade : Fade, { ...props, ref });
+});
+// A destination page that is a MUI modal (Settings, Learn and T-Attention on a phone): MD2 fade through ("The page's own motion" in docs/design/page-motion.md).
+// MUI's Fade gives the opacity (in DURATION.pageIn with the decelerate curve, out in DURATION.pageOut with the accelerate curve: a CSS transition, so a
+// change in the middle turns from where it is) and the page grows from 92% as it comes (a Web Animation of its transform).
+const PAGE_TIMEOUT = { enter: DURATION.pageIn, exit: DURATION.pageOut };
+const PAGE_EASING = { enter: EASING.decelerate, exit: EASING.accelerate };
+const REDUCED_PAGE = { enter: SOFT_FADE.enter, exit: 0 };
+export const FadeThrough = forwardRef(function FadeThrough({ direction, container, easing, timeout, onEnter, ...props }, ref) {
+  const reduce = useReducedMotion();
+  // Reduced motion: a short fade in, and gone at once (motion.mjs `play`, an exit).
+  if (reduce) return createElement(Fade, { ...props, onEnter, ref, timeout: REDUCED_PAGE, disablePrefersReducedMotion: true, 'data-motion': 'keep' });
+  const enter = (node, appearing) => {
+    play(node, 'page-in', [{ transform: `scale(${PAGE_SCALE})` }, { transform: 'none' }], { duration: DURATION.pageIn, easing: EASING.decelerate });
+    if (onEnter) onEnter(node, appearing);
+  };
+  return createElement(Fade, { ...props, ref, onEnter: enter, timeout: PAGE_TIMEOUT, easing: PAGE_EASING });
+});
+const FADING = { defaultProps: { slots: { transition: SoftFade } } };
+const spin = keyframes`from { transform: rotate(0deg); } to { transform: rotate(360deg); }`;
+let reduced = null;
+function makeReducedTheme() {
+  const components = OPTIONS.components;
+  return createTheme({
+    ...OPTIONS,
+    motion: { reducedMotion: 'always' },
+    components: {
+      ...components,
+      MuiDialog: { ...components.MuiDialog, ...FADING },
+      MuiPopover: FADING,
+      MuiMenu: { ...components.MuiMenu, ...FADING }, // Menu hands its own `slots.transition` (unset) to Popover, which would hide Popover's default
+      MuiDrawer: FADING,
+      MuiBackdrop: FADING,
+      MuiSnackbar: FADING,
+      MuiTooltip: FADING,
+      MuiCircularProgress: { styleOverrides: { root: { variants: [{ props: { variant: 'indeterminate' }, style: { animation: `${spin} 1.4s linear infinite` } }] } } },
+    },
+  });
+}
+// The theme of the page for the setting: made on first use (most people never turn it on).
+export function themeFor(reduce) {
+  if (!reduce) return theme;
+  if (!reduced) reduced = makeReducedTheme();
+  return reduced;
+}
+
+// ---- A computer's panel ("The panel" in docs/design/page-navigation.md) ----
+// Its motion (TopLayer.jsx): a fade in and a shorter fade out, never a slide; the numbers of motion.mjs. `timeout: 0` (one panel taking another's
+// place) and reduced motion are immediate. `appear` is forced: MUI's Drawer skips the entrance of a drawer that is mounted already open, which is how
+// every lazy screen mounts, so without it the opening was never seen.
+const PANEL_TIMEOUT = { enter: DURATION.panelIn, exit: DURATION.panelOut };
+export const PANEL_DURATION = PANEL_TIMEOUT;
+export const PanelFade = forwardRef(function PanelFade({ direction, container, easing, timeout, appear, ...props }, ref) {
+  const instant = useReducedMotion() || timeout === 0;
+  return createElement(Fade, { ...props, ref, appear: !instant, timeout: instant ? 0 : PANEL_TIMEOUT, easing: PAGE_EASING, disablePrefersReducedMotion: true });
+});
+
+// ---- A computer's dense layout (the owner's request, 2026-12-23) ----
+// With a pointer on the wide layout the panel's title row is 40px and Settings is dense; touch input mode and a phone keep their sizes.
+// `dense(styles)`: an `sx` part that applies only there. `denseTheme`: the theme of the Settings pages there (DenseTheme, PageTheme.jsx): small
+// fields, switches and buttons, the page title in h6, card titles in subtitle2, text in body2.
+export const DENSE_MEDIA = '@media (min-width: 900px)';
+export const dense = styles => ({ [DENSE_MEDIA]: { 'html[data-input="pointer"] &': styles } });
+const denseThemes = new WeakMap();
+export function denseTheme(outer) {
+  if (!denseThemes.has(outer)) {
+    const small = { defaultProps: { size: 'small' } };
+    const { h6, subtitle2, body2 } = outer.typography;
+    denseThemes.set(outer, createTheme(outer, {
+      typography: { h5: h6, subtitle1: subtitle2, body1: body2 },
+      // The small field keeps MUI's 40px with the 14px text too.
+      components: { MuiButton: small, MuiSwitch: small, MuiFormControl: small, MuiTextField: small, MuiOutlinedInput: { styleOverrides: { root: { minHeight: DENSE_SIZES.settingsField } } } },
+    }));
+  }
+  return denseThemes.get(outer);
+}
