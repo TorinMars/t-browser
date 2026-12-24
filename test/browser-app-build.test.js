@@ -103,18 +103,21 @@ function fixture({ version = '9.8.7' } = {}) {
 test('the source hash covers the packaged files, the helper and the files that run during a build', () => {
   const fx = fixture();
   try {
-    const built = ['lib/browser-app-source.js', 'lib/swift-toolchain.js', 'scripts/browser-app/make-icon.js', 'scripts/build-browser-app.js'];
+    const built = ['lib/browser-app-source.js', 'lib/swift-toolchain.js', 'scripts/browser-app-cert.js', 'scripts/browser-app/make-icon.js', 'scripts/build-browser-app.js'];
     for (const file of [...built, 'lib/other.js', 'scripts/other.js', 'test/a.test.js']) {
       fs.mkdirSync(path.dirname(path.join(fx.root, file)), { recursive: true });
       fs.writeFileSync(path.join(fx.root, file), '// one\n');
     }
     assert.deepEqual(sourceInputs({ root: fx.root }).map(input => input.label), [
       'lib/browser-app-source.js', 'lib/swift-toolchain.js', 'mac/set-default-browser.swift', 'main/index.js', 'package.json',
-      'scripts/browser-app/make-icon.js', 'scripts/build-browser-app.js',
+      'scripts/browser-app-cert.js', 'scripts/browser-app/make-icon.js', 'scripts/build-browser-app.js',
     ]);
     const before = browserAppSourceHash({ root: fx.root });
     fs.writeFileSync(path.join(fx.root, 'lib', 'swift-toolchain.js'), '// two\n');
-    assert.notEqual(browserAppSourceHash({ root: fx.root }), before);
+    const changed = browserAppSourceHash({ root: fx.root });
+    assert.notEqual(changed, before);
+    fs.writeFileSync(path.join(fx.root, 'scripts', 'browser-app-cert.js'), '// two\n');
+    assert.notEqual(browserAppSourceHash({ root: fx.root }), changed);
   } finally { fx.cleanup(); }
 });
 
@@ -477,7 +480,7 @@ test('the app has --self-test, the package pins its packager, and dist/ is ignor
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.match(pkg.devDependencies['@electron/packager'], /^\d+\.\d+\.\d+$/, 'pinned to one version');
   assert.match(pkg.devDependencies.electron, /^\d+\.\d+\.\d+$/);
-  assert.match(fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8'), /^dist\/$/m);
+  assert.match(fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8'), /^\/dist\/$/m);
   assert.equal(pkg.scripts['build:browser-app'], 'node scripts/build-browser-app.js');
 });
 
