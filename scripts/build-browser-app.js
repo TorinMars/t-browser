@@ -24,7 +24,7 @@
 // bundle is signed again (packaging changes it): with the local certificate "T-Agent Browser Local Signing" when the login keychain has it
 // (scripts/browser-app-cert.js makes it, once), else ad hoc (`codesign --sign -`); no notarization. `codesign --verify`, then the self-test: the
 // packaged app is started with --self-test and TAGENT_BROWSER_HEADLESS=1 on a scratch profile and must exit 0 after printing its "ok" line. Last,
-// Starting the bundle for the
+// The empty folders that pruning leaves in node_modules are removed before the package is made into an archive. Starting the bundle for the
 // self-test registers it with macOS Launch Services as a browser, so the staged bundle is unregistered again right after. Last,
 // dist/T-Agent Browser.app is replaced in one step (the bundle is staged next to it on the same disk). Intermediate files are removed at the end.
 const childProcess = require('node:child_process');
@@ -207,6 +207,19 @@ async function buildHelper({ run, source, arch, hostArch, work, signing, env, xc
   return out;
 }
 
+// Removes every folder below `dir` that holds no file (not `dir` itself; links are not followed). Pruning the development packages leaves
+// their scope folders (node_modules/@types, ...) behind.
+function removeEmptyFolders(dir) {
+  let entries;
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const child = path.join(dir, entry.name);
+    removeEmptyFolders(child);
+    if (fs.readdirSync(child).length === 0) fs.rmdirSync(child);
+  }
+}
+
 // Builds the bundle and puts it at <distDir>/T-Agent Browser.app. Every path, tool and the packager can be replaced (tests). Resolves
 // { app, version, arch, signing, seconds, selfTest, size }.
 async function buildApp({
@@ -273,7 +286,7 @@ async function buildApp({
         // The checksums of the installed `electron` package (checksums.json) let @electron/get take the zip from its cache without asking GitHub
         // for the SHASUMS file; the download itself (not cached yet) needs ELECTRON_GET_USE_PROXY=1 behind a proxy (README.md).
         download: electronChecksums(appDir),
-        ...(helper ? { extraResource: [helper] } : {}), asar: true, prune: true, overwrite: true, ignore: IGNORE, quiet: true, osxSign: false,
+        ...(helper ? { extraResource: [helper] } : {}), asar: true, prune: true, afterPrune: [({ buildPath }) => removeEmptyFolders(path.join(buildPath, 'node_modules'))], overwrite: true, ignore: IGNORE, quiet: true, osxSign: false,
       });
     } catch (error) { throw new BuildError(`Packaging failed: ${error && error.message ? error.message : error}`); }
     const packaged = (outputs || []).map(folder => path.join(folder, `${APP_NAME}.app`)).find(candidate => fs.existsSync(path.join(candidate, 'Contents', 'Info.plist')));
@@ -528,4 +541,4 @@ async function main(argv = process.argv.slice(2), { env = process.env, log = mes
 
 if (require.main === module) main().then(code => { process.exitCode = code; });
 
-module.exports = { buildApp, installApp, stageApp, finishApp, STAGED_NAME, main, parseArgs, chooseSigning, extraInfo, devicePlistKeys, defaultBrowserPlistKeys, LSREGISTER, BuildError, buildHelper, ARCHS, BUNDLE_ID, APP_NAME, CATEGORY, IGNORE, SELF_TEST_OK, HELPER_NAME, AppRunningError, EXIT_APP_RUNNING };
+module.exports = { buildApp, installApp, stageApp, finishApp, STAGED_NAME, main, parseArgs, chooseSigning, extraInfo, devicePlistKeys, defaultBrowserPlistKeys, removeEmptyFolders, LSREGISTER, BuildError, buildHelper, ARCHS, BUNDLE_ID, APP_NAME, CATEGORY, IGNORE, SELF_TEST_OK, HELPER_NAME, AppRunningError, EXIT_APP_RUNNING };

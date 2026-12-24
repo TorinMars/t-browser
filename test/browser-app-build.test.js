@@ -146,6 +146,7 @@ test('a build packages, signs ad hoc without the certificate, checks, self-tests
     assert.equal(result.selfTest, 'passed (T-Agent Browser self-test: ok (app 9.8.7))');
     assert.deepEqual(calls.filter(call => call.tool === 'lsregister').map(call => call.argv), [['-u', staged]], 'the self-tested copy is unregistered');
     assert.ok(calls.findIndex(call => call.tool === 'lsregister') > calls.findIndex(call => call.tool === 'app'));
+    assert.equal(pack.afterPrune.length, 1);
     assert.deepEqual({ app: result.app, version: result.version, arch: result.arch, signing: result.signing }, { app: fx.app, version: '9.8.7', arch: 'arm64', signing: 'adhoc' });
     // Nothing is left behind.
     assert.deepEqual(fs.readdirSync(fx.tmp), []);
@@ -226,6 +227,19 @@ test('failures stop the build with a clear message and leave the old bundle and 
       await assert.rejects(buildApp({ ...bare.options(), packager: undefined }), /@electron\/packager is not installed\. Run: npm install/);
     } finally { bare.cleanup(); }
   } finally { fx.cleanup(); }
+});
+
+test('empty folders are removed from the packaged node_modules; files and links stay', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ta-browser-empty-'));
+  try {
+    for (const folder of ['@types', '@scope/gone/deeper', 'kept/lib', 'kept/none']) fs.mkdirSync(path.join(dir, folder), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'kept', 'lib', 'a.js'), '');
+    fs.symlinkSync(path.join(dir, 'kept'), path.join(dir, 'link'));
+    build.removeEmptyFolders(dir);
+    assert.deepEqual(fs.readdirSync(dir).sort(), ['kept', 'link']);
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'kept')), ['lib']);
+    build.removeEmptyFolders(path.join(dir, 'missing'));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('install copies with ditto into the chosen folder, replaces only this app, and refuses a foreign app', async () => {
@@ -563,6 +577,11 @@ test('a real ad-hoc build of the app passes codesign --verify and its own --self
       for (const file of ['risk.js', 'site.js', 'redact.js', 'gate.js', 'recorder-page.js', 'package.json']) assert.ok(listing.includes(`/shared/${file}`), `shared/${file} is in the package`);
       const top = [...new Set(listing.map(entry => entry.split('/')[1]))].sort();
       assert.deepEqual(top, ['main', 'node_modules', 'package.json', 'shared', 'ui'], 'nothing but the app is packaged');
+      const empty = listing.filter(entry => {
+        const { files } = asar.statFile(path.join(app, 'Contents', 'Resources', 'app.asar'), entry.slice(1), false);
+        return files && Object.keys(files).length === 0;
+      });
+      assert.deepEqual(empty, [], 'no empty folder is packaged');
     }
     const dest = await installApp({ app, installDir: path.join(dir, 'Applications'), log: () => {} });
     childProcess.execFileSync('codesign', ['--verify', '--deep', '--strict', dest]);

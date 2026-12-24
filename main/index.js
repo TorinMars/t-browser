@@ -1,6 +1,6 @@
 'use strict';
 // T-Agent Browser, main process: the skeleton of item 1.1 (docs/design/browser-app.md, "Phase plan").
-// Run it with `npm start` in apps/browser (see README.md). Environment variables, all optional:
+// Run it with `npm start` in the repository root (see README.md). Environment variables, all optional:
 //   TAGENT_BROWSER_USER_DATA   the folder of the profile (default: ~/Library/Application Support/T-Agent Browser), used by tests
 //   TAGENT_BROWSER_START_URL   the page of the first tab (default: a blank page)
 //   TAGENT_BROWSER_HEADLESS=1  show no window and no Dock icon (the Playwright smoke test)
