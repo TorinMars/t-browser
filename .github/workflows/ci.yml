@@ -9,9 +9,11 @@ on:
 permissions:
   contents: read
 
+# A newer push cancels the older run of the same pull request only. Every other run gets a group of its own: in a
+# shared group GitHub replaces the waiting run even when cancel-in-progress is false.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   unit:
@@ -27,7 +29,9 @@ jobs:
       - run: node scripts/build-browser-ui.js --check
       # For the tests that use Playwright's Chromium (they skip themselves without it).
       - run: npx playwright install chromium
+        timeout-minutes: 10
       - run: npm test
+        timeout-minutes: 10
 
   electron:
     runs-on: macos-latest
