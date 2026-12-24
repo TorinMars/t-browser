@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const main = name => require(`../apps/browser/main/${name}`);
+const main = name => require(`../main/${name}`);
 const { pageMenuTemplate, engineName, nameFromUrl } = main('context-menu');
 const { tabMenuTemplate, tabListTemplate, closeOthersIds, closeRightIds } = main('tab-menus');
 const { folderTemplate, overflowTemplate, itemTemplate, managerUrl } = main('bookmark-menus');
@@ -170,7 +170,7 @@ test('labels are translated, filled, and the person\'s own text is left alone', 
 });
 
 test('the Chinese of every menu label is in the dictionary', () => {
-  const dictionary = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'i18n-zh-ui.js'), 'utf8');
+  const dictionary = fs.readFileSync(path.join(__dirname, '..', 'vendor', 't-agent', 'public', 'js', 'i18n-zh-ui.js'), 'utf8');
   const all = [
     ...pageMenuTemplate(params({ linkURL: 'https://b.test/' }), ctx), ...pageMenuTemplate(params({ mediaType: 'image', srcURL: 'https://a.test/i.png' }), ctx),
     ...pageMenuTemplate(params({ mediaType: 'video', srcURL: 'https://a.test/v', mediaFlags: { canToggleControls: true } }), ctx), ...pageMenuTemplate(params({ mediaType: 'audio', srcURL: 'https://a.test/a' }), ctx),

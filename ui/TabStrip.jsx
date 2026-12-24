@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import IconButton from '@mui/material/IconButton';
-import { Icon } from '../../../scripts/h5-shell/Icons.jsx';
+import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
 import './browser-icons.jsx';
 import { dropIndex, shouldDetach, tabTitle, initialOf, soundState } from './model.mjs';
 

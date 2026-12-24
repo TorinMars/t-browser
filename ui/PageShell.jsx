@@ -2,7 +2,7 @@ import Box from '@mui/material/Box';
 import InputBase from '@mui/material/InputBase';
 import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
-import { Icon } from '../../../scripts/h5-shell/Icons.jsx';
+import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
 
 // The frame of every internal page (MD2): a 56px app bar with the title, an optional search field and the page's actions, and the content in a
 // centred column of at most 960px. The search field is a 40px pill on the bar.

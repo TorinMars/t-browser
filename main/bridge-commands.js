@@ -7,9 +7,9 @@
 //   - a tab is used only by the session that opened it (tabs.open): another session gets TAB_HANDED_TO_OTHER, the person's own tabs
 //     TAB_NOT_ALLOWED. The person may hand one of their tabs to a session (gate-control.js), and may pause, take over or take back a tab;
 //   - only http and https pages are driven (TAB_NOT_SCRIPTABLE), and a command with no session is refused when the engine binds sessions;
-//   - a risky action (lib/browser-shared/risk.js `classify`: pay, delete, send, secret, script, ...) waits for the person, with the shared gate
-//     (lib/browser-shared/gate.js) deciding who asks and when; with an engine that does not list `approval` it answers ACTION_DENIED;
-//   - every answer is redacted (lib/browser-shared/redact.js) before it leaves, as the extension does;
+//   - a risky action (shared/risk.js `classify`: pay, delete, send, secret, script, ...) waits for the person, with the shared gate
+//     (shared/gate.js) deciding who asks and when; with an engine that does not list `approval` it answers ACTION_DENIED;
+//   - every answer is redacted (shared/redact.js) before it leaves, as the extension does;
 //   - what the app cannot do yet answers NOT_SUPPORTED_BY_APP (item 2.4 brings most of it), never a silent success.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -56,10 +56,10 @@ class CommandError extends Error {
 const fail = (code, message) => { throw new CommandError(code, message); };
 const scriptable = url => /^https?:\/\//i.test(String(url || ''));
 
-// The shared modules are ES modules: lib/browser-shared in the repository, or the copy `shared/` that scripts/build-browser-app.js puts into the package.
-async function loadShared({ dirs = [path.join(__dirname, '..', 'shared'), path.join(__dirname, '..', '..', '..', 'lib', 'browser-shared')], exists = fs.existsSync } = {}) {
+// The shared modules are ES modules in shared/ (a copy of lib/browser-shared in t-agent); the folder is packaged with the app.
+async function loadShared({ dirs = [path.join(__dirname, '..', 'shared')], exists = fs.existsSync } = {}) {
   const dir = dirs.find(candidate => exists(path.join(candidate, 'risk.js')));
-  if (!dir) throw new Error('lib/browser-shared is missing');
+  if (!dir) throw new Error('shared/ is missing');
   const load = file => import(pathToFileURL(path.join(dir, file)).href);
   const [risk, site, redact, keys, gate, steps] = await Promise.all([load('risk.js'), load('site.js'), load('redact.js'), load('keys.js'), load('gate.js'), load('steps.js')]);
   return {

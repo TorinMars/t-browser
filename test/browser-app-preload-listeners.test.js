@@ -1,4 +1,4 @@
-// The event subscriptions of the browser UI's preload (apps/browser/main/preload.js): one ipcRenderer listener per channel however many parts of the
+// The event subscriptions of the browser UI's preload (main/preload.js): one ipcRenderer listener per channel however many parts of the
 // UI subscribe, and none once they have all left. The preload runs here against a stand-in for Electron, so the listeners can be counted.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -6,9 +6,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
-const surface = require('../apps/browser/main/ipc-surface');
+const surface = require('../main/ipc-surface');
 
-const SOURCE = fs.readFileSync(path.join(__dirname, '..', 'apps', 'browser', 'main', 'preload.js'), 'utf8');
+const SOURCE = fs.readFileSync(path.join(__dirname, '..', 'main', 'preload.js'), 'utf8');
 
 function load() {
   const ipcRenderer = new EventEmitter();

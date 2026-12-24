@@ -7,12 +7,12 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { makeZip, makeCrx3 } = require('./fixtures/browser-extensions/make-crx');
-const { parseCrx, readZip, safeEntryName } = require('../apps/browser/main/crx');
-const { ExtensionStore, readManifest, LIST_FILE } = require('../apps/browser/main/extension-store');
-const { loadSettings, saveSettings, FILE: SETTINGS_FILE, DEFAULTS } = require('../apps/browser/main/browser-settings');
-const { createPermissionPolicy } = require('../apps/browser/main/permissions');
-const { ACTIONS, buildTemplate, flattenTemplate, createDispatcher } = require('../apps/browser/main/menu');
-const { EXTENSION_CHANNELS, CONFIRM_CHANNELS, EXTENSION_EVENTS } = require('../apps/browser/main/ipc-surface');
+const { parseCrx, readZip, safeEntryName } = require('../main/crx');
+const { ExtensionStore, readManifest, LIST_FILE } = require('../main/extension-store');
+const { loadSettings, saveSettings, FILE: SETTINGS_FILE, DEFAULTS } = require('../main/browser-settings');
+const { createPermissionPolicy } = require('../main/permissions');
+const { ACTIONS, buildTemplate, flattenTemplate, createDispatcher } = require('../main/menu');
+const { EXTENSION_CHANNELS, CONFIRM_CHANNELS, EXTENSION_EVENTS } = require('../main/ipc-surface');
 
 const MANIFEST = (extra = {}) => JSON.stringify({ manifest_version: 3, name: 'Sample', version: '1.2.3', ...extra });
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ta-browser-ext-'));
@@ -205,7 +205,7 @@ test('the permission policy: a page gets nothing, an extension page gets the cli
 });
 
 test('the extension IPC surface: preload.js repeats the channels and events, takes no file path, and the host handles every channel', () => {
-  const dir = path.join(__dirname, '..', 'apps', 'browser', 'main');
+  const dir = path.join(__dirname, '..', 'main');
   const preload = fs.readFileSync(path.join(dir, 'preload.js'), 'utf8');
   const host = fs.readFileSync(path.join(dir, 'extensions.js'), 'utf8');
   for (const channel of Object.values(EXTENSION_CHANNELS)) assert.ok(preload.includes(`'${channel}'`), `preload.js lacks ${channel}`);
@@ -225,7 +225,7 @@ test('the extension IPC surface: preload.js repeats the channels and events, tak
 });
 
 test('the host keeps the safety rules: off by default, the profile session only, no file access, sandboxed confirmation', () => {
-  const dir = path.join(__dirname, '..', 'apps', 'browser');
+  const dir = path.join(__dirname, '..');
   const host = fs.readFileSync(path.join(dir, 'main', 'extensions.js'), 'utf8');
   const index = fs.readFileSync(path.join(dir, 'main', 'index.js'), 'utf8');
   const confirm = fs.readFileSync(path.join(dir, 'main', 'confirm-window.js'), 'utf8');
@@ -251,7 +251,7 @@ test('the Window menu has an Extensions entry that the dispatcher can hand to th
 });
 
 test('a popup window of an extension keeps the requested size and place inside the screen', () => {
-  const { popupBounds } = require('../apps/browser/main/extension-popup');
+  const { popupBounds } = require('../main/extension-popup');
   const area = { x: 0, y: 25, width: 1440, height: 875 };
   assert.deepEqual(popupBounds({ width: 380, height: 600, left: 40, top: 60 }, area), { x: 40, y: 60, width: 380, height: 600 });
   assert.deepEqual(popupBounds({ width: 380, height: 600, left: 5000, top: -5000 }, area), { x: 1060, y: 25, width: 380, height: 600 });

@@ -15,7 +15,7 @@ import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import searchEngines from '../main/search-engines.js';
-import { Icon } from '../../../scripts/h5-shell/Icons.jsx';
+import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
 import { PageShell } from './PageShell.jsx';
 
 const { ENGINES, CUSTOM, checkCustomUrl } = searchEngines;

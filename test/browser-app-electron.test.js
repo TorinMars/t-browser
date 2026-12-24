@@ -1,12 +1,12 @@
-// Starts the real T-Agent Browser (apps/browser, Electron) with no window shown and no Dock icon (TAGENT_BROWSER_HEADLESS=1), drives it through
+// Starts the real T-Agent Browser (Electron) with no window shown and no Dock icon (TAGENT_BROWSER_HEADLESS=1), drives it through
 // Playwright's Electron launcher and checks the skeleton of item 1.1: tabs, the address field's navigation, back and forward, the window.open
 // policy, the process-model flags and the denied permissions; and the tab and window model of item 1.2: reordering, a tab out to a new window and
 // between windows, the closed-tab stack, and the session that comes back after a crash and after a quit; item 1.3: the menu bar, zoom and find; and
 // item E.1: Chrome extension support (off by default; with it on, a small test extension from test/fixtures/browser-extensions/ runs in the real app).
 // "Phase plan" in docs/design/browser-app.md.
-//   - needs a Mac with a login session, and `cd apps/browser && npm install` (it downloads the Electron binary; behind a proxy set
+//   - needs a Mac with a login session, and `npm install` (it downloads the Electron binary; behind a proxy set
 //     ELECTRON_GET_USE_PROXY=1 and GLOBAL_AGENT_HTTPS_PROXY first). Without them the test is skipped with a message.
-//   - TA_SKIP_ELECTRON_BROWSER=1 skips it on a Mac too. It is an expensive test of scripts/test-manifest.js and does not run on the Linux CI.
+//   - TA_SKIP_ELECTRON_BROWSER=1 skips it on a Mac too. It is part of `npm run test:electron`.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -14,14 +14,15 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { uiWindow, isClosingWindowError, systemClipboard } = require('./helpers/browser-app');
+const { skipTAgent, tAgent } = require('./helpers/t-agent');
 
-const APP = path.join(__dirname, '..', 'apps', 'browser');
+const APP = path.join(__dirname, '..');
 const ELECTRON = path.join(APP, 'node_modules', 'electron', 'dist', 'Electron.app', 'Contents', 'MacOS', 'Electron');
 
 function skipReason() {
   if (process.env.TA_SKIP_ELECTRON_BROWSER === '1') return 'TA_SKIP_ELECTRON_BROWSER=1';
   if (process.platform !== 'darwin') return 'macOS only';
-  if (!fs.existsSync(ELECTRON)) return 'Electron is not installed (cd apps/browser && npm install)';
+  if (!fs.existsSync(ELECTRON)) return 'Electron is not installed (npm install)';
   return '';
 }
 
@@ -1169,11 +1170,11 @@ test('Bookmarks, history and downloads (item 1.5): the star, the pages of the br
 // A waiting update ("Asking to restart, with progress" in docs/design/browser-app-updates.md): the real app, a made-up update service that writes
 // the real state file in a home of its own, and a made-up installed bundle. Nothing is built or installed.
 test('T-Agent Browser update: the question, Later, progress, a failure, and the restart that brings the tabs back', { timeout: 180000 }, async t => {
-  const reason = skipReason();
+  const reason = skipReason() || skipTAgent;
   if (reason) { t.skip(reason); return; }
   const { _electron } = require('playwright');
-  const { createUpdateLink, exchangeDir } = require('../services/browser-app-update-link');
-  const { saveSettings, DEFAULTS } = require('../apps/browser/main/browser-settings');
+  const { createUpdateLink, exchangeDir } = tAgent('services/browser-app-update-link');
+  const { saveSettings, DEFAULTS } = require('../main/browser-settings');
   const server = await startServer();
   const base = `http://127.0.0.1:${server.address().port}`;
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ta-browser-app-'));

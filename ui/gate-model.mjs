@@ -1,5 +1,5 @@
 // Item 2.5: the sentences of the permission gate's screens (the banner, the panel, the dialogs), built from the shared gate's `approval`, `crossing` and
-// view objects (lib/browser-shared/gate.js). Pure; tested by test/browser-app-gate.test.js. Each sentence is one string, so the language layer can
+// view objects (shared/gate.js). Pure; tested by test/browser-app-gate.test.js. Each sentence is one string, so the language layer can
 // translate it (public/js/i18n-zh-ui.js).
 
 export const whoIs = session => {

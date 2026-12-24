@@ -47,7 +47,7 @@ const matches = (r, p = {}) => (!p.url_includes || r.url.includes(p.url_includes
 
 // createNetCapture({ host, shared, now })
 //   host    host.contents(tabId) is the webContents of a tab
-//   shared  { redact, cut } of lib/browser-shared/redact.js
+//   shared  { redact, cut } of shared/redact.js
 function createNetCapture({ host, shared, now = Date.now }) {
   const { redact, cut } = shared;
   const tabs = new Map(); // tab id -> the capture entry

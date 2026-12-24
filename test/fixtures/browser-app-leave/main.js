@@ -1,5 +1,5 @@
 'use strict';
-// A harness of test/browser-app-sites-electron.test.js: it starts the real app (apps/browser/main/index.js) in the same process and drives the
+// A harness of test/browser-app-sites-electron.test.js: it starts the real app (main/index.js) in the same process and drives the
 // question before unsaved changes are lost from inside it. Playwright cannot be attached for this: it answers a page's leave dialog by itself and
 // stops answering afterwards. The dialog is replaced by an answer of the harness. Prints one "RESULT {json}" line and exits.
 const path = require('node:path');
@@ -9,7 +9,7 @@ const BASE = process.env.TA_LEAVE_BASE;
 const asked = [];
 let answer = 0; // 0 Stay, 1 Leave
 dialog.showMessageBoxSync = (_window, options) => { asked.push(options); return answer; };
-require(path.join(__dirname, '..', '..', '..', 'apps', 'browser', 'main', 'index.js'));
+require(path.join(__dirname, '..', '..', '..', 'main', 'index.js'));
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(read, what) {

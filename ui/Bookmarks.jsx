@@ -14,7 +14,7 @@ import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { Icon } from '../../../scripts/h5-shell/Icons.jsx';
+import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
 import { PageShell, Empty, Letter } from './PageShell.jsx';
 import { findNode, folderList, hostOfUrl, letterOf, pathTo } from './internal-model.mjs';
 

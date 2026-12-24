@@ -7,7 +7,7 @@ import IconButton from '@mui/material/IconButton';
 import InputBase from '@mui/material/InputBase';
 import LinearProgress from '@mui/material/LinearProgress';
 import Paper from '@mui/material/Paper';
-import { Icon } from '../../../scripts/h5-shell/Icons.jsx';
+import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
 import { addressText, lockState, LOCK_LABELS, zoomLabel, canBookmark, moveHighlight, suggestionLabel, inlineCompletion } from './model.mjs';
 
 const NAV = { width: 32, height: 32, color: 'text.primary', '&.Mui-disabled': { color: 'text.disabled' } };

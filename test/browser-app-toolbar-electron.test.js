@@ -1,7 +1,7 @@
 // The toolbar and daily use of T-Agent Browser in the real app (headless, through Playwright's Electron launcher): completion and search
 // suggestions against a local stand-in, the download folder, the save dialog and Open, the New Tab page, the language, Cmd+L, pinch zoom limits,
 // Shift+click and the history menus. Never the internet, never the real Downloads folder, never a real dialog or an opened file.
-// TA_BROWSER_SHOTS=<dir> saves screenshots there. macOS only, needs `cd apps/browser && npm install`; TA_SKIP_ELECTRON_BROWSER=1 skips it.
+// TA_BROWSER_SHOTS=<dir> saves screenshots there. macOS only, needs `npm install`; TA_SKIP_ELECTRON_BROWSER=1 skips it.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -10,14 +10,14 @@ const os = require('node:os');
 const path = require('node:path');
 const { uiWindow } = require('./helpers/browser-app');
 
-const APP = path.join(__dirname, '..', 'apps', 'browser');
+const APP = path.join(__dirname, '..');
 const ELECTRON = path.join(APP, 'node_modules', 'electron', 'dist', 'Electron.app', 'Contents', 'MacOS', 'Electron');
 const SHOTS = process.env.TA_BROWSER_SHOTS || '';
 
 function skipReason() {
   if (process.env.TA_SKIP_ELECTRON_BROWSER === '1') return 'TA_SKIP_ELECTRON_BROWSER=1';
   if (process.platform !== 'darwin') return 'macOS only';
-  if (!fs.existsSync(ELECTRON)) return 'Electron is not installed (cd apps/browser && npm install)';
+  if (!fs.existsSync(ELECTRON)) return 'Electron is not installed (npm install)';
   return '';
 }
 

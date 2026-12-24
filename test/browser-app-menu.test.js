@@ -5,10 +5,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { ACTIONS, buildTemplate, flattenTemplate, createDispatcher, toElectronItems } = require('../apps/browser/main/menu');
-const { ZOOM_LEVELS, hostOf, stepZoom, createZoomStore } = require('../apps/browser/main/zoom-store');
-const { historyDirection } = require('../apps/browser/main/tab-model');
-const { PAGE_CHANNELS, COMMAND_CHANNEL, COMMANDS } = require('../apps/browser/main/ipc-surface');
+const { ACTIONS, buildTemplate, flattenTemplate, createDispatcher, toElectronItems } = require('../main/menu');
+const { ZOOM_LEVELS, hostOf, stepZoom, createZoomStore } = require('../main/zoom-store');
+const { historyDirection } = require('../main/tab-model');
+const { PAGE_CHANNELS, COMMAND_CHANNEL, COMMANDS } = require('../main/ipc-surface');
 
 const template = buildTemplate();
 const items = flattenTemplate(template).filter(item => item.type !== 'separator');
@@ -100,7 +100,7 @@ test('toElectronItems: roles and accelerators pass through, hidden items keep wo
 });
 
 test('page tool IPC names: the preload repeats them and window.js / page-actions.js use them', () => {
-  const dir = path.join(__dirname, '..', 'apps', 'browser', 'main');
+  const dir = path.join(__dirname, '..', 'main');
   const preload = fs.readFileSync(path.join(dir, 'preload.js'), 'utf8');
   for (const channel of [...Object.values(PAGE_CHANNELS), COMMAND_CHANNEL]) assert.ok(preload.includes(`'${channel}'`), `preload.js lacks ${channel}`);
   const names = /const COMMAND_NAMES = \[([^\]]*)\]/.exec(preload)[1].split(',').map(part => part.trim().replace(/'/g, ''));

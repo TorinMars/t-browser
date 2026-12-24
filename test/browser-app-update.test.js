@@ -1,5 +1,5 @@
 // The restart of T-Agent Browser for a waiting update ("Asking to restart, with progress" in docs/design/browser-app-updates.md): the files
-// between the service and the app (services/browser-app-update-link.js, apps/browser/main/update-exchange.js), the dialog's rules
+// between the service and the app (services/browser-app-update-link.js, main/update-exchange.js), the dialog's rules
 // (update-controller.js), the one-time restore flag and the waiter (update-restart.js). No Electron; temporary folders and fake timers.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -7,10 +7,12 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const childProcess = require('node:child_process');
-const link = require('../services/browser-app-update-link');
-const exchange = require('../apps/browser/main/update-exchange');
-const restart = require('../apps/browser/main/update-restart');
-const { createUpdateController, START_MS, NOTICE_MS, RETRY_MS } = require('../apps/browser/main/update-controller');
+const { skipTAgent, tAgent } = require('./helpers/t-agent');
+// The service's side of the exchange, in t-agent: the cases that use it are skipped without T_AGENT_DIR.
+const link = tAgent('services/browser-app-update-link');
+const exchange = require('../main/update-exchange');
+const restart = require('../main/update-restart');
+const { createUpdateController, START_MS, NOTICE_MS, RETRY_MS } = require('../main/update-controller');
 const { STAGED_NAME } = require('../scripts/build-browser-app');
 
 const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ta-browser-update-')));
@@ -33,14 +35,17 @@ function fakeAutobuild(state) {
   return service;
 }
 
-test('both sides name the same folder and files', () => {
-  assert.equal(exchange.FOLDER, link.FOLDER);
-  assert.deepEqual([exchange.STATE_FILE, exchange.REQUEST_FILE], [link.STATE_FILE, link.REQUEST_FILE]);
-  assert.equal(link.exchangeDir({ env: { TA_BROWSER_APP_HOME: '/h' } }), path.join('/h', link.FOLDER));
+test('the app and the build script name the same staged copy', () => {
   assert.equal(restart.STAGED_NAME, STAGED_NAME);
 });
 
-test('the service publishes public facts only, and the app hears them', () => {
+test('both sides name the same folder and files', { skip: skipTAgent }, () => {
+  assert.equal(exchange.FOLDER, link.FOLDER);
+  assert.deepEqual([exchange.STATE_FILE, exchange.REQUEST_FILE], [link.STATE_FILE, link.REQUEST_FILE]);
+  assert.equal(link.exchangeDir({ env: { TA_BROWSER_APP_HOME: '/h' } }), path.join('/h', link.FOLDER));
+});
+
+test('the service publishes public facts only, and the app hears them', { skip: skipTAgent }, () => {
   const home = folder();
   const service = fakeAutobuild({ state: 'ready', at: new Date(1000).toISOString(), version: '1.2.3', reason: null, log_tail: 'secret log', install_dir: '/x' });
   const made = link.createUpdateLink({ autobuild: service, dir: path.join(home, link.FOLDER), now: () => 5000, watch: () => ({ close() {} }) });
@@ -55,7 +60,7 @@ test('the service publishes public facts only, and the app hears them', () => {
   } finally { app.stop(); made.stop(); }
 });
 
-test('a request counts only when it is this user\'s regular file, for the waiting hash and not older than the state', async () => {
+test('a request counts only when it is this user\'s regular file, for the waiting hash and not older than the state', { skip: skipTAgent }, async () => {
   const home = folder();
   const dir = path.join(home, link.FOLDER);
   let clock = 100_000;
@@ -98,7 +103,7 @@ test('a request counts only when it is this user\'s regular file, for the waitin
   } finally { made.stop(); }
 });
 
-test('a service that never runs here leaves the files alone', () => {
+test('a service that never runs here leaves the files alone', { skip: skipTAgent }, () => {
   const dir = path.join(folder(), 'none');
   const service = fakeAutobuild({ state: 'idle' });
   service.active = () => false;

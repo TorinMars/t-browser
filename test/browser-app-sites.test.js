@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const APP = path.join(__dirname, '..', 'apps', 'browser', 'main');
+const APP = path.join(__dirname, '..', 'main');
 const rules = require(path.join(APP, 'site-permissions'));
 const errors = require(path.join(APP, 'load-errors'));
 const { createPermissionPolicy } = require(path.join(APP, 'permissions'));
@@ -198,7 +198,7 @@ test('the words of the question are translated from the built dictionary, and st
 });
 
 test('the settings page rows: saved choices, or every permission for the site in front', async () => {
-  const { siteRows, permissionLabel, CLEAR_KINDS } = await import('../apps/browser/ui/internal-model.mjs');
+  const { siteRows, permissionLabel, CLEAR_KINDS } = await import('../ui/internal-model.mjs');
   const site = { origin: HTTPS, permissions: { microphone: 'block', 'open-external:mailto': 'allow' } };
   assert.deepEqual(siteRows(site, rules.KINDS), [{ kind: 'microphone', value: 'block' }, { kind: 'open-external:mailto', value: 'allow' }]);
   assert.equal(siteRows(site, rules.KINDS, true).length, rules.KINDS.length + 1);

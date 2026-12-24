@@ -1,11 +1,11 @@
-// Item 1.6 of T-Agent Browser: links from other programs (apps/browser/main/links.js) and the default-browser menu item
-// (apps/browser/main/default-browser.js). "Opening links from other programs" in docs/design/browser-app.md.
+// Item 1.6 of T-Agent Browser: links from other programs (main/links.js) and the default-browser menu item
+// (main/default-browser.js). "Opening links from other programs" in docs/design/browser-app.md.
 // Injected app, window and execFile objects only: no Electron, and the real default browser of the Mac is never touched.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validLink, linksFromArgv, createLinkInbox, openLinkInFront, MAX_LINK_LENGTH } = require('../apps/browser/main/links');
-const { helperPath, makeDefaultBrowser, HELPER_NAME } = require('../apps/browser/main/default-browser');
-const { buildTemplate, flattenTemplate, ACTIONS, createDispatcher } = require('../apps/browser/main/menu');
+const { validLink, linksFromArgv, createLinkInbox, openLinkInFront, MAX_LINK_LENGTH } = require('../main/links');
+const { helperPath, makeDefaultBrowser, HELPER_NAME } = require('../main/default-browser');
+const { buildTemplate, flattenTemplate, ACTIONS, createDispatcher } = require('../main/menu');
 
 function fakeApp({ lock = true } = {}) {
   const handlers = {};

@@ -1,26 +1,27 @@
-// The diagnostics of the real T-Agent Browser (apps/browser, Electron, headless): an extension that fails in its background and calls what the
+// The diagnostics of the real T-Agent Browser (Electron, headless): an extension that fails in its background and calls what the
 // browser does not have, events made before the browser is paired and delivered after, a web page with a password that leaves no trace, and the
 // switch on the Settings page. The engine side is a real bridge server with the store of services/browser-diag.js in a temporary folder.
 // "Diagnostics" in docs/design/browser-app-diagnostics.md. All values are made up.
-//   - needs a Mac and `cd apps/browser && npm install`; TA_SKIP_ELECTRON_BROWSER=1 skips it (an expensive test of scripts/test-manifest.js).
+//   - needs a Mac and `npm install`; TA_SKIP_ELECTRON_BROWSER=1 skips it (`npm run test:electron`).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { bridgeServer, memoryDb } = require('./helpers/fake-browser-ext');
+const { skipTAgent, tAgent } = require('./helpers/t-agent');
+const { bridgeServer, memoryDb } = tAgent('test/helpers/fake-browser-ext') || {};
 const { uiWindow } = require('./helpers/browser-app');
-const { createBrowserDiagStore, createBrowserDiagService, register } = require('../services/browser-diag');
+const { createBrowserDiagStore, createBrowserDiagService, register } = tAgent('services/browser-diag') || {};
 
-const APP = path.join(__dirname, '..', 'apps', 'browser');
+const APP = path.join(__dirname, '..');
 const ELECTRON = path.join(APP, 'node_modules', 'electron', 'dist', 'Electron.app', 'Contents', 'MacOS', 'Electron');
 const FIXTURE = path.join(__dirname, 'fixtures', 'browser-app-diagnostics');
 
 function skipReason() {
   if (process.env.TA_SKIP_ELECTRON_BROWSER === '1') return 'TA_SKIP_ELECTRON_BROWSER=1';
   if (process.platform !== 'darwin') return 'macOS only';
-  if (!fs.existsSync(ELECTRON)) return 'Electron is not installed (cd apps/browser && npm install)';
+  if (!fs.existsSync(ELECTRON)) return 'Electron is not installed (npm install)';
   return '';
 }
 
@@ -38,7 +39,7 @@ const PAGE = `<!doctype html><title>Sign in</title><form action="/done" method="
 <script>console.error('web page line with webpage-secret-value');</script>`;
 
 test('T-Agent Browser records its diagnostics and the engine gets each once', { timeout: 150000 }, async t => {
-  const reason = skipReason();
+  const reason = skipReason() || skipTAgent;
   if (reason) { t.skip(reason); return; }
   const { _electron } = require('playwright');
   const site = await new Promise(resolve => {
@@ -50,7 +51,7 @@ test('T-Agent Browser records its diagnostics and the engine gets each once', { 
   const userData = temp('ta-diag-electron-profile-');
   fs.writeFileSync(path.join(userData, 'browser-settings.json'), JSON.stringify({ version: 1, extensions: { enabled: true } }));
   const express = require('express');
-  const { createBrowserPairRouter } = require('../routes/browser-ext');
+  const { createBrowserPairRouter } = tAgent('routes/browser-ext');
   const holder = {};
   const web = express();
   web.use('/api/browser-ext/pair', createBrowserPairRouter({ bridge: () => holder.bridge, isLocal: () => true }));

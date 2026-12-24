@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Builds dist/T-Agent Browser.app, the Electron browser of apps/browser, and optionally installs it (default ~/Applications). Run by the person
-// (`npm run build:browser-app`), and by services/browser-app-autobuild.js after an update. See "Packaging status (item 1.7)" and "Automatic
+// Builds dist/T-Agent Browser.app, the Electron browser of this repository, and optionally installs it (default ~/Applications). Run by the person
+// (`npm run build:browser-app`), and by services/browser-app-autobuild.js (in t-agent) after an update. See "Packaging status (item 1.7)" and "Automatic
 // rebuild after an update" in docs/design/browser-app-updates.md. The bundle's Info.plist carries TAgentBrowserSourceHash, the hash of the build inputs
 // (lib/browser-app-source.js).
 //
@@ -18,9 +18,9 @@
 //   node scripts/build-browser-app.js --finish-only [--expect-hash <hex>] [--only-if-closed]   the second half: rename the staged copy into place
 //                                                     ("Asking to restart, with progress" in docs/design/browser-app-updates.md)
 //
-// Steps: @electron/packager (apps/browser/node_modules, the pinned devDependency) copies the Electron runtime of the installed `electron` version
-// and the app (apps/browser, production dependencies only, in an asar archive; apps/browser/ui/ is included when it exists) into a staging folder
-// next to dist/, with the bundle id, name, icon (scripts/browser-app/make-icon.js -> iconutil) and the version of VERSION.json; then the whole
+// Steps: @electron/packager (node_modules, the pinned devDependency) copies the Electron runtime of the installed `electron` version
+// and the app (the repository root without PACKAGE_IGNORE, production dependencies only, in an asar archive) into a staging folder
+// next to dist/, with the bundle id, name, icon (scripts/browser-app/make-icon.js -> iconutil) and the version of package.json; then the whole
 // bundle is signed again (packaging changes it): with the local certificate "T-Agent Browser Local Signing" when the login keychain has it
 // (scripts/browser-app-cert.js makes it, once), else ad hoc (`codesign --sign -`); no notarization. `codesign --verify`, then the self-test: the
 // packaged app is started with --self-test and TAGENT_BROWSER_HEADLESS=1 on a scratch profile and must exit 0 after printing its "ok" line. Last,
@@ -32,7 +32,7 @@ const path = require('node:path');
 const { IDENTITY_NAME, findIdentity, createRunner: createCertRunner } = require('./browser-app-cert');
 const { ICON_FILES } = require('./browser-app/make-icon');
 const { findSwiftToolchain } = require('../lib/swift-toolchain');
-const { INFO_KEY, PACKAGE_IGNORE, SHARED_COPIES, browserAppSourceHash, runningPattern } = require('../lib/browser-app-source');
+const { INFO_KEY, PACKAGE_IGNORE, browserAppSourceHash, runningPattern } = require('../lib/browser-app-source');
 
 const ROOT = path.resolve(__dirname, '..');
 const APP_NAME = 'T-Agent Browser';
@@ -52,14 +52,14 @@ const EXIT_APP_RUNNING = 3;
 
 class BuildError extends Error {}
 class AppRunningError extends BuildError {}
-const INSTALL_HINT = 'cd apps/browser && npm install';
+const INSTALL_HINT = 'npm install';
 
 // What is left out of the packaged app (lib/browser-app-source.js, which hashes the same files).
 const IGNORE = [...PACKAGE_IGNORE];
 
 // Item 1.6, the default-browser role: the http and https URL scheme handlers and the HTML document types. They join the bundle through packager's
 // `extendInfo`. LSHandlerRank "Owner" and the Viewer role are what a browser declares; macOS still asks the person before it changes the default
-// (the helper apps/browser/mac/set-default-browser.swift, started by the app menu).
+// (the helper mac/set-default-browser.swift, started by the app menu).
 function defaultBrowserPlistKeys() {
   return {
     CFBundleURLTypes: [
@@ -86,18 +86,6 @@ function devicePlistKeys() {
 // The Info.plist keys added to what packager writes (identity, version and category come from packager's own options).
 function extraInfo() {
   return { LSApplicationCategoryType: CATEGORY, ...devicePlistKeys(), ...defaultBrowserPlistKeys() };
-}
-
-// Item 2.2: the bridge commands load the shared modules of lib/browser-shared (ES modules, outside apps/browser). The packager copies only the
-// app folder, so a hook puts them into the package as <app>/shared/ (main/bridge-commands.js looks there first). Item 2.4: recordings run the
-// extension's page recorder (main/recording.js looks for this copy first). The list is SHARED_COPIES of lib/browser-app-source.js.
-function copySharedHook(root) {
-  return async ({ buildPath }) => {
-    for (const [source, target] of SHARED_COPIES) {
-      const from = path.join(root, ...source.split('/'));
-      if (fs.existsSync(from)) fs.cpSync(from, path.join(buildPath, ...target.split('/')), { recursive: true });
-    }
-  };
 }
 
 const archOf = arch => (arch === 'x86_64' ? 'x64' : arch);
@@ -145,10 +133,10 @@ const USAGE = `Usage: npm run build:browser-app [-- options]
 
 function readVersion(root) {
   let version;
-  try { version = JSON.parse(fs.readFileSync(path.join(root, 'VERSION.json'), 'utf8')).app_version; } catch (error) {
-    throw new BuildError(`Cannot read the version from VERSION.json: ${error.message}`);
+  try { version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version; } catch (error) {
+    throw new BuildError(`Cannot read the version from package.json: ${error.message}`);
   }
-  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) throw new BuildError(`VERSION.json has no valid app_version (${version})`);
+  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) throw new BuildError(`package.json has no valid version (${version})`);
   return version;
 }
 
@@ -171,7 +159,7 @@ async function must(run, label, file, args, options) {
   return result;
 }
 
-// The default packager: @electron/packager of apps/browser/node_modules (an ES module package, loaded with import()). Tests inject a fake.
+// The default packager: @electron/packager of node_modules (an ES module package, loaded with import()). Tests inject a fake.
 async function loadPackager(appDir) {
   const entry = path.join(appDir, 'node_modules', '@electron', 'packager', 'dist', 'index.js');
   if (!fs.existsSync(entry)) throw new BuildError(`@electron/packager is not installed. Run: ${INSTALL_HINT}`);
@@ -185,7 +173,7 @@ function electronVersionOf(appDir) {
   }
 }
 
-// The `download` option of packager: the checksums that the electron package of apps/browser ships for its own version (none when unreadable).
+// The `download` option of packager: the checksums that the installed electron package ships for its own version (none when unreadable).
 function electronChecksums(appDir) {
   try { return { checksums: JSON.parse(fs.readFileSync(path.join(appDir, 'node_modules', 'electron', 'checksums.json'), 'utf8')) }; } catch { return {}; }
 }
@@ -197,7 +185,7 @@ async function chooseSigning(run, { adHoc = false } = {}) {
   return found ? { kind: 'certificate', identity: found.hash, name: found.name } : { kind: 'adhoc', identity: '-', name: null };
 }
 
-// Compiles apps/browser/mac/set-default-browser.swift into <work>/set-default-browser, signs it and runs its --self-test (when it can run here).
+// Compiles mac/set-default-browser.swift into <work>/set-default-browser, signs it and runs its --self-test (when it can run here).
 // Resolves its path, or null when there is no source or no swiftc (a note is logged).
 async function buildHelper({ run, source, arch, hostArch, work, signing, env, xcodeSelect, xcrun, log }) {
   if (!fs.existsSync(source)) { log(`Note: ${path.basename(source)} is missing; the app is built without the default-browser helper`); return null; }
@@ -219,7 +207,7 @@ async function buildHelper({ run, source, arch, hostArch, work, signing, env, xc
 // { app, version, arch, signing, seconds, selfTest, size }.
 async function buildApp({
   root = ROOT,
-  appDir = path.join(root, 'apps', 'browser'),
+  appDir = root,
   distDir = path.join(root, 'dist'),
   arch = archOf(process.arch),
   selfTest = true,
@@ -278,9 +266,9 @@ async function buildApp({
         dir: appDir, out: path.join(stagingRoot, 'out'), name: APP_NAME, executableName: APP_NAME, platform: 'darwin', arch, electronVersion: electron,
         appBundleId: BUNDLE_ID, appVersion: version, buildVersion: version, appCategoryType: CATEGORY, icon: icns, extendInfo: { ...extraInfo(), ...(sourceHash ? { [INFO_KEY]: sourceHash } : {}) },
         // The checksums of the installed `electron` package (checksums.json) let @electron/get take the zip from its cache without asking GitHub
-        // for the SHASUMS file; the download itself (not cached yet) needs ELECTRON_GET_USE_PROXY=1 behind a proxy (apps/browser/README.md).
+        // for the SHASUMS file; the download itself (not cached yet) needs ELECTRON_GET_USE_PROXY=1 behind a proxy (README.md).
         download: electronChecksums(appDir),
-        ...(helper ? { extraResource: [helper] } : {}), asar: true, prune: true, overwrite: true, ignore: IGNORE, quiet: true, osxSign: false, afterCopy: [copySharedHook(root)],
+        ...(helper ? { extraResource: [helper] } : {}), asar: true, prune: true, overwrite: true, ignore: IGNORE, quiet: true, osxSign: false,
       });
     } catch (error) { throw new BuildError(`Packaging failed: ${error && error.message ? error.message : error}`); }
     const packaged = (outputs || []).map(folder => path.join(folder, `${APP_NAME}.app`)).find(candidate => fs.existsSync(path.join(candidate, 'Contents', 'Info.plist')));

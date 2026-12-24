@@ -1,5 +1,5 @@
-// Item E.2 of T-Agent Browser: the import from Chrome (apps/browser/main/import-chrome.js, with bookmarks.importTree and history.importVisits) and the
-// bookmark sync between engines (services/browser-bookmarks.js, apps/browser/main/bookmark-sync.js, the app's route). Fixtures only, written into
+// Item E.2 of T-Agent Browser: the import from Chrome (main/import-chrome.js, with bookmarks.importTree and history.importVisits) and the
+// bookmark sync between engines (services/browser-bookmarks.js, main/bookmark-sync.js, the app's route). Fixtures only, written into
 // temporary folders: the person's Chrome is never read. "Import from Chrome" and "Bookmark sync" in docs/design/browser-app-data.md. No Electron.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -8,13 +8,15 @@ const os = require('node:os');
 const path = require('node:path');
 const express = require('express');
 const { DatabaseSync } = require('node:sqlite');
-const { createBookmarkStore, BAR, OTHER } = require('../apps/browser/main/bookmarks');
-const { createHistory } = require('../apps/browser/main/history');
-const chrome = require('../apps/browser/main/import-chrome');
-const { createBrowserBookmarks } = require('../services/browser-bookmarks');
-const { createBookmarkSync } = require('../apps/browser/main/bookmark-sync');
-const { createBrowserBookmarksRouter } = require('../routes/browser-ext');
-const { memoryDb } = require('./helpers/fake-browser-ext');
+const { createBookmarkStore, BAR, OTHER } = require('../main/bookmarks');
+const { createHistory } = require('../main/history');
+const chrome = require('../main/import-chrome');
+const { createBookmarkSync } = require('../main/bookmark-sync');
+const { skipTAgent, tAgent } = require('./helpers/t-agent');
+// The engine side of the sync, in t-agent: the sync cases are skipped without T_AGENT_DIR.
+const { createBrowserBookmarks } = tAgent('services/browser-bookmarks') || {};
+const { createBrowserBookmarksRouter } = tAgent('routes/browser-ext') || {};
+const { memoryDb } = tAgent('test/helpers/fake-browser-ext') || {};
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ta-chrome-import-'));
 const chromeTime = ms => String((BigInt(ms) + 11644473600000n) * 1000n);
@@ -118,7 +120,7 @@ const engine = (options = {}) => {
 };
 const ids = value => value.records.map(item => `${item.id}:${item.title}${item.deleted ? ':deleted' : ''}`);
 
-test('sync between engines: both sides keep everything, the newer wins per record, a deletion stays, and it settles', () => {
+test('sync between engines: both sides keep everything, the newer wins per record, a deletion stays, and it settles', { skip: skipTAgent }, () => {
   const now = Date.now();
   const a = engine();
   const b = engine();
@@ -136,7 +138,7 @@ test('sync between engines: both sides keep everything, the newer wins per recor
   assert.equal(a.changes.length, 1, 'only the app\'s change calls the hook');
 });
 
-test('sync: old deletions are dropped, the app cannot grow the set past its cap, and what is over the cap is counted', () => {
+test('sync: old deletions are dropped, the app cannot grow the set past its cap, and what is over the cap is counted', { skip: skipTAgent }, () => {
   const now = Date.now();
   const service = engine({ capBytes: 400 });
   const out = service.syncFromApp([record('bk_1', now), record('bk_2', now), record('bk_3', now), record('bk_old', 1, { deleted: true })]);
@@ -145,7 +147,7 @@ test('sync: old deletions are dropped, the app cannot grow the set past its cap,
   assert.equal(service.syncFromApp([record('bk_1', now + 1, { title: 'x' })]).records[0].title, 'x', 'a change of a held record always fits');
 });
 
-test('two folders moved into each other on two engines: nothing is hidden, and both engines pick the same repair', () => {
+test('two folders moved into each other on two engines: nothing is hidden, and both engines pick the same repair', { skip: skipTAgent }, () => {
   const now = Date.now();
   const dir = (id, parentId, updatedAt) => ({ id, kind: 'folder', parentId, position: 1, title: id, addedAt: 1, updatedAt });
   const one = stores().bookmarks;
@@ -168,7 +170,7 @@ async function listen(router) {
   return { server, base: `http://127.0.0.1:${server.address().port}` };
 }
 
-test('the app syncs with its engine over the route with its pairing token; another token or a web page is refused', async t => {
+test('the app syncs with its engine over the route with its pairing token; another token or a web page is refused', { skip: skipTAgent }, async t => {
   const service = engine();
   const { server, base } = await listen(createBrowserBookmarksRouter({ bridge: () => ({ isAppToken: token => token === 'tab_good' }), bookmarks: () => service }));
   t.after(() => server.close());

@@ -1,25 +1,26 @@
-// Item 2.5: the permission gate's screens in the real T-Agent Browser (apps/browser, Electron, headless) paired with a real T-Agent bridge server that
+// Item 2.5: the permission gate's screens in the real T-Agent Browser (Electron, headless) paired with a real T-Agent bridge server that
 // lists `approval`. It checks that a click that is not the agent's does not reach the page of a tab a session has, that a risky click waits for the
 // person and runs after "Allow once" in the overlay's dialog (and not after "Deny"), the banner and the panel, and take over and hand back.
 // "Built: the permission gate's UI (item 2.5)" in docs/design/browser-app-engine-connection.md. The app runs with its own TAGENT_HOME and profile
 // folder: nothing of the person's own T-Agent is read or changed.
-//   - needs a Mac and `cd apps/browser && npm install`; TA_SKIP_ELECTRON_BROWSER=1 skips it (an expensive test of scripts/test-manifest.js).
+//   - needs a Mac and `npm install`; TA_SKIP_ELECTRON_BROWSER=1 skips it (`npm run test:electron`).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { bridgeServer, memoryDb, waitFor } = require('./helpers/fake-browser-ext');
+const { skipTAgent, tAgent } = require('./helpers/t-agent');
+const { bridgeServer, memoryDb, waitFor } = tAgent('test/helpers/fake-browser-ext') || {};
 const { uiWindow } = require('./helpers/browser-app');
 
-const APP = path.join(__dirname, '..', 'apps', 'browser');
+const APP = path.join(__dirname, '..');
 const ELECTRON = path.join(APP, 'node_modules', 'electron', 'dist', 'Electron.app', 'Contents', 'MacOS', 'Electron');
 
 function skipReason() {
   if (process.env.TA_SKIP_ELECTRON_BROWSER === '1') return 'TA_SKIP_ELECTRON_BROWSER=1';
   if (process.platform !== 'darwin') return 'macOS only';
-  if (!fs.existsSync(ELECTRON)) return 'Electron is not installed (cd apps/browser && npm install)';
+  if (!fs.existsSync(ELECTRON)) return 'Electron is not installed (npm install)';
   return '';
 }
 
@@ -30,11 +31,11 @@ const PAGE = `<!doctype html><title>Gate page</title>
 <p id="out" style="position:absolute;left:20px;top:190px">idle</p><script>window.n = 0;</script>`;
 
 test('the gate in T-Agent Browser: the cover, an approval round trip over the wire, take over and hand back', { timeout: 150000 }, async t => {
-  const reason = skipReason();
+  const reason = skipReason() || skipTAgent;
   if (reason) { t.skip(reason); return; }
   const { _electron } = require('playwright');
   const express = require('express');
-  const { createBrowserPairRouter } = require('../routes/browser-ext');
+  const { createBrowserPairRouter } = tAgent('routes/browser-ext');
   const pages = await new Promise(resolve => {
     const server = http.createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(PAGE); });
     server.listen(0, '127.0.0.1', () => resolve(server));

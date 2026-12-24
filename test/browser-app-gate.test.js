@@ -1,15 +1,15 @@
-// Item 2.5: the permission gate in T-Agent Browser, without Electron. The gate is the extension's (lib/browser-shared/gate.js) and the fixtures are the
-// ones of extensions/chrome/test/gate-approvals.test.cjs (sessions A and B, the question of a click on "Send invoice", the download info), with a fake
+// Item 2.5: the permission gate in T-Agent Browser, without Electron. The gate is the extension's (shared/gate.js) and the fixtures are the
+// ones of extensions/chrome/test/gate-approvals.test.cjs in t-agent (sessions A and B, the question of a click on "Send invoice", the download info), with a fake
 // clock, so the 5 minutes pass at once. It checks the app's own side: the approve hook of bridge-commands.js (allow, deny, timeout and the error code
 // the agent gets), Stop and take over and take back, a handed tab, the downloads question, the wire (approval.answer; the socket's part is in browser-app-bridge.test.js)
 // and the sentences of the screens. "Built: the permission gate's UI (item 2.5)" in docs/design/browser-app-engine-connection.md.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { createCommands, loadShared } = require('../apps/browser/main/bridge-commands');
-const { createGateControl } = require('../apps/browser/main/gate-control');
-const { createDownloadsBridge } = require('../apps/browser/main/downloads-bridge');
-const { isShortcut, createInputMarks } = require('../apps/browser/main/overlay');
+const { createCommands, loadShared } = require('../main/bridge-commands');
+const { createGateControl } = require('../main/gate-control');
+const { createDownloadsBridge } = require('../main/downloads-bridge');
+const { isShortcut, createInputMarks } = require('../main/overlay');
 
 const A = { key: 'eng|21|term-a', task_id: '21', terminal_id: 'term-a', name: 'claude-1', task_title: 'Fix login redirect', agent: 'claude', engine: 'T01' };
 const B = { key: 'eng|22|term-b', task_id: '22', terminal_id: 'term-b', name: 'build-1', task_title: 'Write the report', agent: 'claude', engine: 'T01' };
@@ -217,7 +217,7 @@ test('the fixtures of the extension\'s gate tests: the question and the download
   control.adopt(5, A);
   const opened = control.gate.openApproval(5, null, Q());
   const { approval } = control.view(5);
-  const { approvalModel, bannerText, countdown } = await import('../apps/browser/ui/gate-model.mjs');
+  const { approvalModel, bannerText, countdown } = await import('../ui/gate-model.mjs');
   const model = approvalModel(approval, control.view(5).session);
   assert.equal(model.title, 'Allow this click?');
   assert.equal(model.who, 'Claude · Fix login redirect wants to:');

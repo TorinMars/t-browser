@@ -1,5 +1,5 @@
 'use strict';
-// Item 2.5: the gate's side of the app. It owns the shared gate (lib/browser-shared/gate.js: who may use a tab, risky actions that wait for the person,
+// Item 2.5: the gate's side of the app. It owns the shared gate (shared/gate.js: who may use a tab, risky actions that wait for the person,
 // site crossings, Stop) and what the person does with it: answer a question, pause, take over, hand back, take a tab back, hand a tab to a session.
 // No Electron here: bridge-commands.js runs the checks, bridge-host.js draws the result (the banner, the panel, the overlay).
 // "Built: the permission gate's UI (item 2.5)" in docs/design/browser-app-engine-connection.md.

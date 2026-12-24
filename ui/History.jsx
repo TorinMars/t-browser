@@ -14,7 +14,7 @@ import Paper from '@mui/material/Paper';
 import Radio from '@mui/material/Radio';
 import RadioGroup from '@mui/material/RadioGroup';
 import Typography from '@mui/material/Typography';
-import { Icon } from '../../../scripts/h5-shell/Icons.jsx';
+import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
 import { PageShell, Empty, Letter } from './PageShell.jsx';
 import { CLEAR_KINDS, CLEAR_RANGES, dayKind, groupByDay, hostOfUrl, letterOf } from './internal-model.mjs';
 

@@ -1,9 +1,9 @@
-// The debug log in the real T-Agent Browser (apps/browser, Electron, headless): off by default and then nothing is installed or written; on, the
+// The debug log in the real T-Agent Browser (Electron, headless): off by default and then nothing is installed or written; on, the
 // passkey observer is in the page before a made-up extension replaces navigator.credentials, the page gets exactly what it would get without it,
 // the lines are in the local files only (not in the diagnostics' waiting file) and switching off removes them. "The debug log" in
 // docs/design/browser-app-diagnostics.md. All values are made up; no real authenticator is asked (the one call that reaches the browser's own
 // names a site the page may not use, which is refused at once).
-//   - needs a Mac and `cd apps/browser && npm install`; TA_SKIP_ELECTRON_BROWSER=1 skips it (an expensive test of scripts/test-manifest.js).
+//   - needs a Mac and `npm install`; TA_SKIP_ELECTRON_BROWSER=1 skips it (`npm run test:electron`).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -13,7 +13,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { uiWindow } = require('./helpers/browser-app');
 
-const APP = path.join(__dirname, '..', 'apps', 'browser');
+const APP = path.join(__dirname, '..');
 const ELECTRON = path.join(APP, 'node_modules', 'electron', 'dist', 'Electron.app', 'Contents', 'MacOS', 'Electron');
 const FIXTURE = path.join(__dirname, 'fixtures', 'browser-app-passkeys');
 const PRINT = crypto.createHash('sha256').update('made-up-passkey-credential-id').digest('hex').slice(0, 8);
@@ -21,7 +21,7 @@ const PRINT = crypto.createHash('sha256').update('made-up-passkey-credential-id'
 function skipReason() {
   if (process.env.TA_SKIP_ELECTRON_BROWSER === '1') return 'TA_SKIP_ELECTRON_BROWSER=1';
   if (process.platform !== 'darwin') return 'macOS only';
-  if (!fs.existsSync(ELECTRON)) return 'Electron is not installed (cd apps/browser && npm install)';
+  if (!fs.existsSync(ELECTRON)) return 'Electron is not installed (npm install)';
   return '';
 }
 

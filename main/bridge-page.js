@@ -153,7 +153,7 @@ const LIB = function lib() {
     if (!top || !(top === el || el.contains(top) || top.contains(el))) return fail('ELEMENT_NOT_INTERACTABLE', 'Something covers the element');
     return { x, y, ...describe(el) };
   }
-  // The description the risk classifier reads (lib/browser-shared/risk.js `seen`): what is at the target, without changing the page.
+  // The description the risk classifier reads (shared/risk.js `seen`): what is at the target, without changing the page.
   function inspect({ target, fields } = {}) {
     // input.fill: the fields are what matters; any secret one makes the whole fill secret.
     if (fields) {

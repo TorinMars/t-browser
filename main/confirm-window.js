@@ -1,5 +1,5 @@
 'use strict';
-// The confirmation of the extension host: a small modal window of the browser's own, drawn outside every web page (apps/browser/ui/Confirm.jsx).
+// The confirmation of the extension host: a small modal window of the browser's own, drawn outside every web page (ui/Confirm.jsx).
 // It answers true only when the person presses the confirming button; closing it any other way is "no".
 // "Chrome Web Store install and updates" in docs/design/browser-app-extensions.md.
 const path = require('node:path');

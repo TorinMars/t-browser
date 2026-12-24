@@ -1,5 +1,5 @@
 'use strict';
-// Shared by the tests that start the real T-Agent Browser (apps/browser) with Playwright's Electron launcher.
+// Shared by the tests that start the real T-Agent Browser with Playwright's Electron launcher.
 
 // Only for a computer whose clipboard nobody uses: the cases in which Chromium itself copies (a page's or an extension's
 // navigator.clipboard) write the system pasteboard, which cannot be redirected, so they run only with this.

@@ -7,7 +7,7 @@ import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
 import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
-import { Icon } from '../../../scripts/h5-shell/Icons.jsx';
+import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
 import { PageShell, Empty } from './PageShell.jsx';
 import { actionsOf, filterDownloads, hostOfUrl, isFinished, percentOf, statusOf } from './internal-model.mjs';
 

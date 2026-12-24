@@ -1,14 +1,14 @@
-// The pure logic of T-Agent Browser's tabs (apps/browser/main/tab-model.js): the address field, the window.open decision and the tab list.
+// The pure logic of T-Agent Browser's tabs (main/tab-model.js): the address field, the window.open decision and the tab list.
 // It has no Electron import, so it runs everywhere. The IPC surface and the process-model flags are checked against the source text of the
 // Electron files, which only load inside Electron (test/browser-app-electron.test.js runs the real app). "Phase plan" 1.1 in docs/design/browser-app.md.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { DEFAULT_SEARCH_URL, isAllowedUrl, normalizeInput, windowOpenDecision, TabList } = require('../apps/browser/main/tab-model');
-const { CHANNELS, EVENT_CHANNEL, EVENTS } = require('../apps/browser/main/ipc-surface');
+const { DEFAULT_SEARCH_URL, isAllowedUrl, normalizeInput, windowOpenDecision, TabList } = require('../main/tab-model');
+const { CHANNELS, EVENT_CHANNEL, EVENTS } = require('../main/ipc-surface');
 
-const MAIN = path.join(__dirname, '..', 'apps', 'browser', 'main');
+const MAIN = path.join(__dirname, '..', 'main');
 const read = name => fs.readFileSync(path.join(MAIN, name), 'utf8');
 const search = text => DEFAULT_SEARCH_URL.replace('%s', encodeURIComponent(text));
 
@@ -155,12 +155,12 @@ test('the IPC surface: preload.js repeats exactly the channels and events of ipc
   assert.ok(!/exposeInMainWorld\([^)]*ipcRenderer\s*[,)]/.test(preload.replace(/\n/g, ' ')));
   // The main process handles every request channel.
   const windowSource = read('window.js');
-  const { CHROME_CHANNELS, PAGE_CHANNELS, COMMANDS } = require('../apps/browser/main/ipc-surface');
+  const { CHROME_CHANNELS, PAGE_CHANNELS, COMMANDS } = require('../main/ipc-surface');
   for (const channel of [...Object.values(CHROME_CHANNELS), ...Object.values(PAGE_CHANNELS)]) assert.ok(preload.includes(`'${channel}'`), `preload.js lacks ${channel}`);
   const commandNames = /const COMMAND_NAMES = \[([^\]]*)\]/.exec(preload)[1].split(',').map(part => part.trim().replace(/'/g, ''));
   assert.deepEqual(commandNames.sort(), Object.values(COMMANDS).sort());
   assert.ok(windowSource.includes('CHROME_CHANNELS.state'));
-  const { MENU_CHANNELS } = require('../apps/browser/main/ipc-surface');
+  const { MENU_CHANNELS } = require('../main/ipc-surface');
   const menuSources = read('tab-menus.js') + read('bookmark-menus.js');
   for (const [key, channel] of Object.entries(MENU_CHANNELS)) {
     assert.ok(preload.includes(`'${channel}'`), `preload.js lacks ${channel}`);
@@ -170,7 +170,7 @@ test('the IPC surface: preload.js repeats exactly the channels and events of ipc
 });
 
 test('the title bar: hidden on macOS with the traffic lights centred in the tab strip, the normal frame elsewhere, no room for them in full screen', () => {
-  const { titleBarOptions, windowButtonsInStrip } = require('../apps/browser/main/title-bar');
+  const { titleBarOptions, windowButtonsInStrip } = require('../main/title-bar');
   assert.deepEqual(titleBarOptions('darwin'), { titleBarStyle: 'hidden', trafficLightPosition: { x: 13, y: 13 } });
   assert.deepEqual(titleBarOptions('linux'), {});
   assert.deepEqual(titleBarOptions('win32'), {});

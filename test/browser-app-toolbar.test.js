@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const main = file => require(`../apps/browser/main/${file}`);
+const main = file => require(`../main/${file}`);
 const { FIELDS, DEFAULTS, normalizeSettings, loadSettings, saveSettings, FILE } = main('browser-settings');
 const i18n = main('i18n');
 const { mayAskEngine, parseEngineSuggestions, decodeAnswer, fetchEngineSuggestions, ENDPOINTS } = main('suggest');
@@ -63,7 +63,7 @@ test('language: System follows the computer, and the main process translates wit
 });
 
 test('inline completion: hosts with and without www., paths, case, no match', async () => {
-  const { inlineCompletion } = await import('../apps/browser/ui/model.mjs');
+  const { inlineCompletion } = await import('../ui/model.mjs');
   const rows = [
     { kind: 'history', url: 'https://www.github.com/torin/repo' },
     { kind: 'bookmark', url: 'http://docs.test/guide/intro' },
@@ -170,7 +170,7 @@ test('downloads: one that was running when the app quit says that it cannot be r
   createDownloadList({ dir, fs }).add({ url: 'http://x.test/a', filename: 'a', path: '/x/a' });
   const [entry] = createDownloadList({ dir, fs }).list();
   assert.deepEqual([entry.state, entry.restarted], ['interrupted', true]);
-  const { statusOf, actionsOf } = await import('../apps/browser/ui/internal-model.mjs');
+  const { statusOf, actionsOf } = await import('../ui/internal-model.mjs');
   assert.equal(statusOf(entry).kind, 'restarted');
   assert.deepEqual(actionsOf(entry), ['retry', 'remove']);
 });

@@ -3,7 +3,7 @@
 // sandboxed, with the strict preload) and whose tabs are WebContentsViews stacked below that strip (tabs.js). This file is the window
 // manager: it knows every window, so a tab can move between windows, it keeps the closed-tab stack and writes the session file, and it
 // answers the IPC requests (ipc-surface.js) of the UI windows.
-// Item 1.4: the UI is the React page built by scripts/build-browser-ui.js (apps/browser/ui/dist/); this file only adds the bookmarks bar's height.
+// Item 1.4: the UI is the React page built by scripts/build-browser-ui.js (ui/dist/); this file only adds the bookmarks bar's height.
 // "Phase 1 in detail" (windows and tabs) in docs/design/browser-app.md and "Process model" in docs/design/browser-app-shell.md.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -13,7 +13,7 @@ const { titleBarOptions, windowButtonsInStrip } = require('./title-bar');
 const { CHANNELS, EVENT_CHANNEL, EVENTS, CHROME_CHANNELS, COMMAND_CHANNEL, COMMANDS } = require('./ipc-surface');
 const { ClosedTabStack, resolveReopen, buildSnapshot, boundsOnScreen, SessionStore, createSaver } = require('./session-restore');
 
-// The height of the UI strip (tab strip 40 + toolbar 40) in px, and of the bookmarks bar under it when shown. apps/browser/ui/ draws exactly this much.
+// The height of the UI strip (tab strip 40 + toolbar 40) in px, and of the bookmarks bar under it when shown. ui/ draws exactly this much.
 const TOP_INSET = 80;
 const BOOKMARKS_BAR_HEIGHT = 32;
 const UI_PAGE = path.join(__dirname, '..', 'ui', 'dist', 'index.html');

@@ -1,4 +1,4 @@
-// The pure logic of the chrome UI of T-Agent Browser (item 1.4, apps/browser/ui/model.mjs): the tab list as a reducer over the main process's
+// The pure logic of the chrome UI of T-Agent Browser (item 1.4, ui/model.mjs): the tab list as a reducer over the main process's
 // events, the address field's display rules, the lock state, the zoom label and where a dragged tab lands.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const tab = (id, extra = {}) => ({ id, url: 'about:blank', title: '', loading: false, favicon: null, canGoBack: false, canGoForward: false, ...extra });
 
 test('the tab reducer follows the events of the tab surface', async () => {
-  const { EMPTY, reduce, fromList, activeTab } = await import('../apps/browser/ui/model.mjs');
+  const { EMPTY, reduce, fromList, activeTab } = await import('../ui/model.mjs');
   let state = reduce(EMPTY, 'list', { tabs: [tab(1), tab(2)], activeId: 1 });
   assert.deepEqual(state.order, [1, 2]);
   assert.equal(activeTab(state).id, 1);
@@ -34,7 +34,7 @@ test('the tab reducer follows the events of the tab surface', async () => {
 });
 
 test('the address field shows nothing for a blank page, and the lock follows the scheme', async () => {
-  const { addressText, tabTitle, lockState, zoomIsShown, zoomLabel, initialOf } = await import('../apps/browser/ui/model.mjs');
+  const { addressText, tabTitle, lockState, zoomIsShown, zoomLabel, initialOf } = await import('../ui/model.mjs');
   assert.equal(addressText('about:blank'), '');
   assert.equal(addressText('https://a.test/x'), 'https://a.test/x');
   assert.equal(tabTitle(tab(1)), 'New Tab');
@@ -50,7 +50,7 @@ test('the address field shows nothing for a blank page, and the lock follows the
 });
 
 test('a dragged tab lands in the gap under the pointer, and leaves the window only when nothing accepted it away from the strip', async () => {
-  const { dropIndex, shouldDetach } = await import('../apps/browser/ui/model.mjs');
+  const { dropIndex, shouldDetach } = await import('../ui/model.mjs');
   assert.equal(dropIndex({ from: 0, hoverIndex: 2, after: true, count: 4 }), 2);
   assert.equal(dropIndex({ from: 0, hoverIndex: 2, after: false, count: 4 }), 1);
   assert.equal(dropIndex({ from: 3, hoverIndex: 0, after: false, count: 4 }), 0);
@@ -66,7 +66,7 @@ test('a dragged tab lands in the gap under the pointer, and leaves the window on
 });
 
 test('item 1.5: the star and the suggestion list (model.mjs)', async () => {
-  const { canBookmark, moveHighlight, suggestionLabel } = await import('../apps/browser/ui/model.mjs');
+  const { canBookmark, moveHighlight, suggestionLabel } = await import('../ui/model.mjs');
   assert.deepEqual(['https://a.test/', 'http://a.test', 'tagent-browser://history/', 'about:blank', '', 'file:///x', 'javascript:1'].map(canBookmark), [true, true, true, false, false, false, false]);
   assert.equal(moveHighlight(-1, 3, 1), 0);
   assert.equal(moveHighlight(2, 3, 1), -1, 'past the last row is the typed text');
@@ -78,7 +78,7 @@ test('item 1.5: the star and the suggestion list (model.mjs)', async () => {
 });
 
 test('item 1.5: the logic of the downloads, history and bookmarks pages (internal-model.mjs)', async () => {
-  const m = await import('../apps/browser/ui/internal-model.mjs');
+  const m = await import('../ui/internal-model.mjs');
   assert.deepEqual(['downloads', 'HISTORY', 'bookmarks', 'other', ''].map(m.pageOfLocation), ['downloads', 'history', 'bookmarks', 'downloads', 'downloads']);
   assert.deepEqual([0, 999, 1000, 1536, 1_500_000, 100_000_000, 2_000_000_000, -1, NaN].map(m.formatBytes), ['0 B', '999 B', '1 KB', '1.5 KB', '1.5 MB', '100 MB', '2 GB', '', '']);
   const entry = (state, extra = {}) => ({ state, totalBytes: 1000, receivedBytes: 250, filename: 'a.bin', url: 'https://x.test/a.bin', missing: false, ...extra });
@@ -117,7 +117,7 @@ test('item 1.5: the logic of the downloads, history and bookmarks pages (interna
 });
 
 test('sound and the bookmarks bar width (model.mjs)', async () => {
-  const { soundState, fittingCount, reduce, EMPTY } = await import('../apps/browser/ui/model.mjs');
+  const { soundState, fittingCount, reduce, EMPTY } = await import('../ui/model.mjs');
   assert.equal(soundState(tab(1)), null);
   assert.equal(soundState(tab(1, { audible: true })), 'audible');
   assert.equal(soundState(tab(1, { audible: true, muted: true })), 'muted');

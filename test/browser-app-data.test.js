@@ -6,17 +6,17 @@ const EventEmitter = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createBookmarkStore, bookmarkableUrl, newerRecord, BAR, OTHER } = require('../apps/browser/main/bookmarks');
-const { createHistory, recordable } = require('../apps/browser/main/history');
-const { createDownloadList, watchDownloads, safeName, uniquePath } = require('../apps/browser/main/downloads');
-const { suggestions, rank } = require('../apps/browser/main/suggest');
-const { createDataApi, createNotifier } = require('../apps/browser/main/data-host');
-const { respond, FILES } = require('../apps/browser/main/internal-pages');
-const { DATA_CHANNELS, DATA_EVENT_CHANNEL, DATA_EVENTS, CHROME_CHANNELS } = require('../apps/browser/main/ipc-surface');
-const { loadSettings, saveSettings } = require('../apps/browser/main/browser-settings');
-const { buildTemplate, flattenTemplate, ACTIONS, createDispatcher } = require('../apps/browser/main/menu');
-const { internalPageName, isInternalPage, normalizeInput, tabMayLoad, isAllowedUrl, internalPageUrl } = require('../apps/browser/main/tab-model');
-const { SessionStore, buildSnapshot } = require('../apps/browser/main/session-restore');
+const { createBookmarkStore, bookmarkableUrl, newerRecord, BAR, OTHER } = require('../main/bookmarks');
+const { createHistory, recordable } = require('../main/history');
+const { createDownloadList, watchDownloads, safeName, uniquePath } = require('../main/downloads');
+const { suggestions, rank } = require('../main/suggest');
+const { createDataApi, createNotifier } = require('../main/data-host');
+const { respond, FILES } = require('../main/internal-pages');
+const { DATA_CHANNELS, DATA_EVENT_CHANNEL, DATA_EVENTS, CHROME_CHANNELS } = require('../main/ipc-surface');
+const { loadSettings, saveSettings } = require('../main/browser-settings');
+const { buildTemplate, flattenTemplate, ACTIONS, createDispatcher } = require('../main/menu');
+const { internalPageName, isInternalPage, normalizeInput, tabMayLoad, isAllowedUrl, internalPageUrl } = require('../main/tab-model');
+const { SessionStore, buildSnapshot } = require('../main/session-restore');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ta-browser-data-'));
 function clock(start = 1_700_000_000_000) {
@@ -575,7 +575,7 @@ test('settings: the bookmarks bar choice is kept, and the extension switch is ke
 // ---- the IPC surface ----
 
 test('the IPC surface of item 1.5: both preloads repeat the channels, and the internal preload offers data only', () => {
-  const read = name => fs.readFileSync(path.join(__dirname, '..', 'apps', 'browser', 'main', name), 'utf8');
+  const read = name => fs.readFileSync(path.join(__dirname, '..', 'main', name), 'utf8');
   const preload = read('preload.js');
   const internal = read('internal-preload.js');
   for (const channel of Object.values(DATA_CHANNELS)) {

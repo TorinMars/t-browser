@@ -1,9 +1,9 @@
-// What websites may do in the real T-Agent Browser (apps/browser, Electron, headless) and what happens when a page fails, with local test pages
+// What websites may do in the real T-Agent Browser (Electron, headless) and what happens when a page fails, with local test pages
 // only: full screen, the clipboard, the permission question and its three answers, a link for another application, the error page, a self-signed
 // certificate, HTTP sign-in, leaving a page with unsaved changes, a crashed tab, clearing data, the site settings page, and the rule that a tab a
 // session holds gets nothing. "Websites" in docs/design/browser-app-sites.md. The native dialogs are replaced in the main process by answers of the
 // test; no real camera, application, notification or system consent is used.
-//   - needs a Mac, `openssl` and `cd apps/browser && npm install`; TA_SKIP_ELECTRON_BROWSER=1 skips it (an expensive test of scripts/test-manifest.js).
+//   - needs a Mac, `openssl` and `npm install`; TA_SKIP_ELECTRON_BROWSER=1 skips it (`npm run test:electron`).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const childProcess = require('node:child_process');
@@ -12,17 +12,18 @@ const http = require('node:http');
 const https = require('node:https');
 const os = require('node:os');
 const path = require('node:path');
-const { bridgeServer, memoryDb, waitFor } = require('./helpers/fake-browser-ext');
+const { skipTAgent, tAgent } = require('./helpers/t-agent');
+const { bridgeServer, memoryDb, waitFor } = tAgent('test/helpers/fake-browser-ext') || {};
 const { uiWindow, systemClipboard } = require('./helpers/browser-app');
 
-const APP = path.join(__dirname, '..', 'apps', 'browser');
+const APP = path.join(__dirname, '..');
 const ELECTRON = path.join(APP, 'node_modules', 'electron', 'dist', 'Electron.app', 'Contents', 'MacOS', 'Electron');
 const SHOTS = process.env.TA_SITES_SHOTS || ''; // set to a folder to keep screenshots
 
 function skipReason() {
   if (process.env.TA_SKIP_ELECTRON_BROWSER === '1') return 'TA_SKIP_ELECTRON_BROWSER=1';
   if (process.platform !== 'darwin') return 'macOS only';
-  if (!fs.existsSync(ELECTRON)) return 'Electron is not installed (cd apps/browser && npm install)';
+  if (!fs.existsSync(ELECTRON)) return 'Electron is not installed (npm install)';
   return '';
 }
 
@@ -348,10 +349,10 @@ test('unsaved changes: closing a tab or a window, navigation and reload ask; Sta
 });
 
 test('a tab a session holds gets nothing asked: no question, no remembered allow, no full screen, no way past a certificate warning', { timeout: 150000 }, async t => {
-  const reason = skipReason();
+  const reason = skipReason() || skipTAgent;
   if (reason) { t.skip(reason); return; }
   const express = require('express');
-  const { createBrowserPairRouter } = require('../routes/browser-ext');
+  const { createBrowserPairRouter } = tAgent('routes/browser-ext');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ta-sites-agent-'));
   const userData = path.join(temp, 'profile');
   const dataHome = path.join(temp, 'home');

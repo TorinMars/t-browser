@@ -4,8 +4,8 @@
 //   Node scripts in a temporary folder that record their argv) check the plan of steps, the signing choice (certificate or ad hoc), the Info.plist
 //   inputs, the atomic replace, the install into an injected folder with its bundle id guard, the self-test and the failure paths. Nothing is
 //   installed and no keychain is touched.
-// - On macOS with `cd apps/browser && npm install` done: one real ad-hoc build, checked with codesign --verify and the app's own --self-test.
-//   Set TA_SKIP_ELECTRON_BROWSER=1 to skip it. It takes a few minutes (it is an expensive test of scripts/test-manifest.js).
+// - On macOS with `npm install` done: one real ad-hoc build, checked with codesign --verify and the app's own --self-test.
+//   Set TA_SKIP_ELECTRON_BROWSER=1 to skip it. It takes a few minutes (`npm run test:electron` runs it).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -16,6 +16,7 @@ const build = require('../scripts/build-browser-app');
 const cert = require('../scripts/browser-app-cert');
 const { ICON_FILES, encodePng, render } = require('../scripts/browser-app/make-icon');
 const { INFO_KEY, browserAppSourceHash, runningPattern } = require('../lib/browser-app-source');
+const { T_AGENT_DIR, skipTAgent } = require('./helpers/t-agent');
 
 const { buildApp, installApp, main, parseArgs, chooseSigning, extraInfo, devicePlistKeys, defaultBrowserPlistKeys, BUNDLE_ID, IGNORE } = build;
 const ROOT = path.join(__dirname, '..');
@@ -55,16 +56,15 @@ if (process.env.FAKE_RUNNING_FROM && fs.statSync(count).size >= Number(process.e
   xattr: `${RECORD} console.error('xattr: ' + argv[argv.length - 1] + ': No such xattr: com.apple.quarantine'); process.exit(1);`,
 };
 
-// A temporary project: VERSION.json, apps/browser with the files of the app, an injected packager and the fake tools.
+// A temporary project with the files of the app at its root, an injected packager and the fake tools.
 function fixture({ version = '9.8.7' } = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ta-browser-app-test-')));
   const root = path.join(dir, 'project');
   const fakes = path.join(dir, 'bin');
   const tmp = path.join(dir, 'tmp');
-  const appDir = path.join(root, 'apps', 'browser');
+  const appDir = root;
   for (const folder of [path.join(appDir, 'main'), fakes, tmp]) fs.mkdirSync(folder, { recursive: true });
-  fs.writeFileSync(path.join(root, 'VERSION.json'), JSON.stringify({ app_version: version, api_version: 1 }));
-  fs.writeFileSync(path.join(appDir, 'package.json'), JSON.stringify({ name: 't-agent-browser', main: 'main/index.js' }));
+  fs.writeFileSync(path.join(appDir, 'package.json'), JSON.stringify({ name: 't-agent-browser', version, main: 'main/index.js' }));
   fs.writeFileSync(path.join(appDir, 'main', 'index.js'), '');
   fs.mkdirSync(path.join(appDir, 'mac'));
   fs.writeFileSync(path.join(appDir, 'mac', 'set-default-browser.swift'), '// helper\n');
@@ -105,7 +105,7 @@ test('a build packages, signs ad hoc without the certificate, checks, self-tests
     const result = await buildApp(fx.options());
     const [pack] = fx.packs;
     assert.equal(fx.packs.length, 1);
-    assert.equal(pack.dir, path.join(fx.root, 'apps', 'browser'));
+    assert.equal(pack.dir, fx.root);
     assert.equal(pack.out, path.join(fx.dist, '.build-browser-4242', 'out'), 'staged next to the final place, on the same disk');
     assert.deepEqual({ name: pack.name, platform: pack.platform, arch: pack.arch, electronVersion: pack.electronVersion, appBundleId: pack.appBundleId, appVersion: pack.appVersion, buildVersion: pack.buildVersion },
       { name: 'T-Agent Browser', platform: 'darwin', arch: 'arm64', electronVersion: '45.8.2', appBundleId: 'local.t-agent.browser', appVersion: '9.8.7', buildVersion: '9.8.7' });
@@ -120,7 +120,9 @@ test('a build packages, signs ad hoc without the certificate, checks, self-tests
     assert.deepEqual(pack.extendInfo, { LSApplicationCategoryType: 'public.app-category.productivity', ...devicePlistKeys(), ...defaultBrowserPlistKeys(), [INFO_KEY]: sourceHash });
     assert.equal(pack.extraResource.length, 1, 'the default-browser helper goes into Resources');
     assert.match(pack.extraResource[0], /ta-browser-app-[^/]+\/set-default-browser$/);
-    assert.ok(IGNORE.some(re => re.test('/spikes/extensions/x.js')) && IGNORE.some(re => re.test('/README.md')) && !IGNORE.some(re => re.test('/main/index.js')) && !IGNORE.some(re => re.test('/ui/index.html')));
+    const ignored = file => IGNORE.some(re => re.test(file));
+    for (const file of ['/spikes/extensions/x.js', '/mac/x.swift', '/test/a.test.js', '/docs/design/a.md', '/scripts/build-browser-app.js', '/lib/swift-toolchain.js', '/vendor/t-agent/README.md', '/dist', '/.git/HEAD', '/.github/x.yml', '/.gitignore', '/README.md', '/AGENTS.md', '/CLAUDE.md', '/DESIGN.md']) assert.ok(ignored(file), `${file} is left out`);
+    for (const file of ['/package.json', '/main/index.js', '/ui/index.html', '/ui/dist/ui.js', '/shared/gate.js', '/shared/recorder-page.js', '/node_modules/electron-chrome-extensions/dist/cjs/index.js', '/node_modules/x/README.md', '/node_modules/x/lib/a.js']) assert.ok(!ignored(file), `${file} is packaged`);
 
     const calls = fx.calls();
     const staged = path.join(fx.dist, '.build-browser-4242', 'T-Agent Browser.app');
@@ -171,12 +173,12 @@ test('the local certificate is used when the keychain has it, ad hoc otherwise a
   } finally { fx.cleanup(); }
 });
 
-test('the version comes from VERSION.json, a second build replaces the first, and x64 is not run on an arm64 Mac', async () => {
+test('the version comes from package.json, a second build replaces the first, and x64 is not run on an arm64 Mac', async () => {
   const fx = fixture({ version: '1.2.3' });
   try {
     await buildApp(fx.options());
     fs.writeFileSync(path.join(fx.app, 'Contents', 'old-marker'), 'old');
-    fs.writeFileSync(path.join(fx.root, 'VERSION.json'), JSON.stringify({ app_version: '1.2.4' }));
+    fs.writeFileSync(path.join(fx.root, 'package.json'), JSON.stringify({ name: 't-agent-browser', version: '1.2.4', main: 'main/index.js' }));
     const result = await buildApp(fx.options({ arch: 'x64', env: { FAKE_ARCHS: 'x86_64' } }));
     assert.equal(fx.packs[1].appVersion, '1.2.4');
     assert.equal(fx.packs[1].arch, 'x64');
@@ -208,15 +210,15 @@ test('failures stop the build with a clear message and leave the old bundle and 
     await assert.rejects(buildApp(fx.options({ platform: 'linux' })), /only be built on macOS/);
     await assert.rejects(buildApp(fx.options({ arch: 'ppc' })), /Unknown architecture/);
     await assert.rejects(buildApp(fx.options({ packager: async () => [] })), /Packaging made no T-Agent Browser\.app/);
-    fs.rmSync(path.join(fx.root, 'apps', 'browser', 'main'), { recursive: true });
+    fs.rmSync(path.join(fx.root, 'main'), { recursive: true });
     await assert.rejects(buildApp(fx.options()), /No app sources/);
-    fs.writeFileSync(path.join(fx.root, 'VERSION.json'), '{}');
-    await assert.rejects(buildApp(fx.options()), /no valid app_version/);
+    fs.writeFileSync(path.join(fx.root, 'package.json'), '{}');
+    await assert.rejects(buildApp(fx.options()), /no valid version/);
     // Without the installed Electron or packager the message says what to run.
     const bare = fixture();
     try {
-      await assert.rejects(buildApp({ ...bare.options(), electronVersion: undefined }), /Electron is not installed\. Run: cd apps\/browser && npm install/);
-      await assert.rejects(buildApp({ ...bare.options(), packager: undefined }), /@electron\/packager is not installed\. Run: cd .*npm install/);
+      await assert.rejects(buildApp({ ...bare.options(), electronVersion: undefined }), /Electron is not installed\. Run: npm install/);
+      await assert.rejects(buildApp({ ...bare.options(), packager: undefined }), /@electron\/packager is not installed\. Run: npm install/);
     } finally { bare.cleanup(); }
   } finally { fx.cleanup(); }
 });
@@ -390,7 +392,7 @@ test('item 1.6: the helper is compiled for the target, signed, self-tested and h
     const calls = fx.calls();
     const compile = calls.find(call => call.tool === 'swiftc');
     assert.deepEqual(compile.argv.slice(0, 6), ['-O', '-swift-version', '5', '-target', 'arm64-apple-macos12.0', '-framework']);
-    assert.ok(compile.argv.includes(path.join(fx.root, 'apps', 'browser', 'mac', 'set-default-browser.swift')));
+    assert.ok(compile.argv.includes(path.join(fx.root, 'mac', 'set-default-browser.swift')));
     const order = calls.filter(call => ['swiftc', 'helper'].includes(call.tool) || (call.tool === 'codesign' && call.argv[0] === '--force')).map(call => call.tool + (call.argv[0] === '--self-test' ? ':self-test' : ''));
     assert.deepEqual(order, ['swiftc', 'codesign', 'helper:self-test', 'codesign'], 'compile, sign, self-test, then packaging and the bundle signature');
     // x64 on an arm64 Mac: compiled for x86_64, not run.
@@ -409,7 +411,7 @@ test('item 1.6: the helper is compiled for the target, signed, self-tested and h
     assert.equal(fx.packs.at(-1).extraResource, undefined);
     assert.match(bare.selfTest, /^passed/);
     fx.logs.length = 0;
-    fs.rmSync(path.join(fx.root, 'apps', 'browser', 'mac'), { recursive: true });
+    fs.rmSync(path.join(fx.root, 'mac'), { recursive: true });
     await buildApp(fx.options());
     assert.match(fx.logs.join('\n'), /set-default-browser\.swift is missing/);
   } finally { fx.cleanup(); }
@@ -432,16 +434,19 @@ test('the icon: ten PNG files of the right sizes with transparent corners, and t
 });
 
 test('the app has --self-test, the package pins its packager, and dist/ is ignored', () => {
-  const index = fs.readFileSync(path.join(ROOT, 'apps', 'browser', 'main', 'index.js'), 'utf8');
+  const index = fs.readFileSync(path.join(ROOT, 'main', 'index.js'), 'utf8');
   assert.match(index, /process\.argv\.includes\('--self-test'\)/);
   assert.match(index, /T-Agent Browser self-test: ok/);
-  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'browser', 'package.json'), 'utf8'));
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.match(pkg.devDependencies['@electron/packager'], /^\d+\.\d+\.\d+$/, 'pinned to one version');
   assert.match(pkg.devDependencies.electron, /^\d+\.\d+\.\d+$/);
   assert.match(fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8'), /^dist\/$/m);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).scripts['build:browser-app'], 'node scripts/build-browser-app.js');
+  assert.equal(pkg.scripts['build:browser-app'], 'node scripts/build-browser-app.js');
+});
+
+test('the T-Agent server never builds the app in its install or start', { skip: skipTAgent }, () => {
   for (const file of ['install.sh', 'bootstrap.sh', 'services/update-manager.js', 'server.js']) {
-    assert.doesNotMatch(fs.readFileSync(path.join(ROOT, file), 'utf8'), /build-browser-app|build:browser-app/, `${file} never builds the app itself (services/browser-app-autobuild.js does, after the server started)`);
+    assert.doesNotMatch(fs.readFileSync(path.join(T_AGENT_DIR, file), 'utf8'), /build-browser-app|build:browser-app/, `${file} never builds the app itself (services/browser-app-autobuild.js does, after the server started)`);
   }
 });
 
@@ -508,18 +513,18 @@ test('the certificate helper: a failing step names the tool and the reason, and 
   } finally { fx.cleanup(); }
 });
 
-// The real thing: only on macOS with `cd apps/browser && npm install` done.
+// The real thing: only on macOS with `npm install` done.
 function realSkipReason() {
   if (process.env.TA_SKIP_ELECTRON_BROWSER === '1') return 'TA_SKIP_ELECTRON_BROWSER=1';
   if (process.platform !== 'darwin') return 'macOS only';
-  const modules = path.join(ROOT, 'apps', 'browser', 'node_modules');
-  if (!fs.existsSync(path.join(modules, 'electron', 'dist', 'Electron.app'))) return 'Electron is not installed (cd apps/browser && npm install)';
-  if (!fs.existsSync(path.join(modules, '@electron', 'packager', 'dist', 'index.js'))) return '@electron/packager is not installed (cd apps/browser && npm install)';
+  const modules = path.join(ROOT, 'node_modules');
+  if (!fs.existsSync(path.join(modules, 'electron', 'dist', 'Electron.app'))) return 'Electron is not installed (npm install)';
+  if (!fs.existsSync(path.join(modules, '@electron', 'packager', 'dist', 'index.js'))) return '@electron/packager is not installed (npm install)';
   if (process.arch !== 'arm64' && process.arch !== 'x64') return `unsupported architecture ${process.arch}`;
   return '';
 }
 
-test('a real ad-hoc build of apps/browser passes codesign --verify and its own --self-test, and installs into a scratch folder', { timeout: 10 * 60 * 1000 }, async t => {
+test('a real ad-hoc build of the app passes codesign --verify and its own --self-test, and installs into a scratch folder', { timeout: 10 * 60 * 1000 }, async t => {
   const reason = realSkipReason();
   if (reason) { t.skip(reason); return; }
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ta-browser-app-real-')));
@@ -534,7 +539,7 @@ test('a real ad-hoc build of apps/browser passes codesign --verify and its own -
     assert.equal(plist.CFBundleIdentifier, 'local.t-agent.browser');
     assert.equal(plist[INFO_KEY], browserAppSourceHash({ root: ROOT }));
     assert.equal(plist.CFBundleDisplayName || plist.CFBundleName, 'T-Agent Browser');
-    assert.equal(plist.CFBundleShortVersionString, require('../VERSION.json').app_version);
+    assert.equal(plist.CFBundleShortVersionString, require('../package.json').version);
     assert.equal(plist.LSApplicationCategoryType, 'public.app-category.productivity');
     assert.deepEqual(plist.CFBundleURLTypes[0].CFBundleURLSchemes, ['http', 'https']);
     assert.equal(plist.CFBundleURLTypes[0].LSHandlerRank, 'Owner');
@@ -545,12 +550,14 @@ test('a real ad-hoc build of apps/browser passes codesign --verify and its own -
     assert.match(childProcess.execFileSync(helper, ['--status'], { encoding: 'utf8' }), /^http: .*\nhttps: /);
     assert.equal(plist.CFBundleIconFile && fs.existsSync(path.join(app, 'Contents', 'Resources', plist.CFBundleIconFile.replace(/(\.icns)?$/, '.icns'))), true);
     assert.ok(fs.existsSync(path.join(app, 'Contents', 'Resources', 'app.asar')), 'the app is in an asar archive');
-    // Item 2.2: the bridge commands load the shared ES modules from <app>/shared (an afterCopy hook of the build copies lib/browser-shared there).
-    const asarTool = path.join(ROOT, 'apps', 'browser', 'node_modules', '@electron', 'asar');
+    // Item 2.2: the bridge commands load the shared ES modules from <app>/shared (shared/ is packaged with the app).
+    const asarTool = path.join(ROOT, 'node_modules', '@electron', 'asar');
     if (fs.existsSync(asarTool)) {
       const asar = await import(require('node:url').pathToFileURL(path.join(asarTool, 'lib', 'asar.js')).href);
       const listing = asar.listPackage(path.join(app, 'Contents', 'Resources', 'app.asar')).map(entry => entry.replace(/\\/g, '/'));
       for (const file of ['risk.js', 'site.js', 'redact.js', 'gate.js', 'recorder-page.js', 'package.json']) assert.ok(listing.includes(`/shared/${file}`), `shared/${file} is in the package`);
+      const top = [...new Set(listing.map(entry => entry.split('/')[1]))].sort();
+      assert.deepEqual(top, ['main', 'node_modules', 'package.json', 'shared', 'ui'], 'nothing but the app is packaged');
     }
     const dest = await installApp({ app, installDir: path.join(dir, 'Applications'), log: () => {} });
     childProcess.execFileSync('codesign', ['--verify', '--deep', '--strict', dest]);

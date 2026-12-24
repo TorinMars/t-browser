@@ -8,10 +8,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { makeKey, makeSignedCrx3, makeCrx3 } = require('./fixtures/browser-extensions/make-crx');
-const { verifyCrx3, idOfKey, PUBLISHER_KEY_HASH } = require('../apps/browser/main/crx-verify');
-const { createWebStore, createUpdateSchedule, storeExtensionId, parseUpdateCheck, compareVersions, SERVICE_URL } = require('../apps/browser/main/webstore');
-const { accessOf, covers, widened, isWider, describeAccess, unsupportedOf, localizedName } = require('../apps/browser/main/extension-access');
-const { ExtensionStore, LIST_FILE } = require('../apps/browser/main/extension-store');
+const { verifyCrx3, idOfKey, PUBLISHER_KEY_HASH } = require('../main/crx-verify');
+const { createWebStore, createUpdateSchedule, storeExtensionId, parseUpdateCheck, compareVersions, SERVICE_URL } = require('../main/webstore');
+const { accessOf, covers, widened, isWider, describeAccess, unsupportedOf, localizedName } = require('../main/extension-access');
+const { ExtensionStore, LIST_FILE } = require('../main/extension-store');
 
 const developer = makeKey('rsa');
 const publisher = makeKey('ec');

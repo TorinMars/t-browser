@@ -2,7 +2,7 @@
 // Item 2.4: recordings of a tab (`record.start|stop|mark`, `tabs.open` with `record`), with the items of the Chrome extension, so
 // `tcli browser record`, `tcli browser workflow` and `tcli site` read them alike: `record.items` events carry request / response / ws (from
 // cdp-net.js), console, nav, the person's actions and DOM changes (the extension's own page recorder, installRecorder of
-// extensions/chrome/page.js, run over CDP in an isolated world), the agent's actions (source 'agent') and marks.
+// shared/recorder-page.js (extensions/chrome/page.js in t-agent), run over CDP in an isolated world), the agent's actions (source 'agent') and marks.
 // "Built: net, recordings, downloads (item 2.4)" in docs/design/browser-app-engine-connection.md.
 // Not here: pictures (--frames) and following the tabs a recorded page opens.
 const fs = require('node:fs');
@@ -21,9 +21,9 @@ const bytesOf = text => Buffer.byteLength(text, 'utf8');
 const failure = (code, message) => Object.assign(new Error(message), { code });
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-// The recorder of the extension: `shared/recorder-page.js` in the package (scripts/build-browser-app.js copies it there), else the file of the repository.
+// The recorder of the extension: `shared/recorder-page.js`, a copy of extensions/chrome/page.js in t-agent.
 async function loadRecorderSource({
-  files = [path.join(__dirname, '..', 'shared', 'recorder-page.js'), path.join(__dirname, '..', '..', '..', 'extensions', 'chrome', 'page.js')], exists = fs.existsSync,
+  files = [path.join(__dirname, '..', 'shared', 'recorder-page.js')], exists = fs.existsSync,
 } = {}) {
   const file = files.find(candidate => exists(candidate));
   if (!file) throw new Error('The page recorder is missing');

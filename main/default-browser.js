@@ -1,6 +1,6 @@
 'use strict';
 // "Make T-Agent Browser the Default Browser..." (item 1.6, "Default-browser registration" in docs/design/browser-app.md). The work is done by the
-// native helper set-default-browser (apps/browser/mac/set-default-browser.swift), which scripts/build-browser-app.js puts into the app's
+// native helper set-default-browser (mac/set-default-browser.swift), which scripts/build-browser-app.js puts into the app's
 // Resources folder. macOS shows its own confirmation sheet; this file only starts the helper and tells the person when it fails.
 // No Electron import here: the app, the dialog and execFile are passed in, so test/browser-app-links.test.js runs it everywhere.
 const path = require('node:path');

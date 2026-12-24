@@ -7,10 +7,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { TabList } = require('../apps/browser/main/tab-model');
+const { TabList } = require('../main/tab-model');
 const {
   ClosedTabStack, resolveReopen, buildSnapshot, parseSnapshot, boundsOnScreen, SessionStore, createSaver, SESSION_VERSION,
-} = require('../apps/browser/main/session-restore');
+} = require('../main/session-restore');
 
 const ids = list => list.snapshot().tabs.map(tab => tab.id);
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ta-browser-tabs-'));

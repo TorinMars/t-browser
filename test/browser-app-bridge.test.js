@@ -1,6 +1,6 @@
-// Item 2.2 of T-Agent Browser, the bridge client (apps/browser/main/pairing.js, bridge.js, bridge-commands.js, bridge-page.js): pure logic on temporary
+// Item 2.2 of T-Agent Browser, the bridge client (main/pairing.js, bridge.js, bridge-commands.js, bridge-page.js): pure logic on temporary
 // folders with a fake WebSocket and a fake tab model, and an integration part that pairs a bridge client against a real T-Agent bridge server
-// (services/browser-bridge.js behind a loopback HTTP server, as test/browser-ext-routes.test.js builds it) with kind `app`.
+// (services/browser-bridge.js behind a loopback HTTP server, as test/browser-ext-routes.test.js in t-agent builds it) with kind `app`.
 // "Built: the bridge client (item 2.2)" in docs/design/browser-app-engine-connection.md. No Electron.
 const test = require('node:test');
 const { EventEmitter } = require('node:events');
@@ -10,14 +10,16 @@ const os = require('node:os');
 const path = require('node:path');
 const WebSocket = require('ws');
 const express = require('express');
-const pairing = require('../apps/browser/main/pairing');
-const { createBridge, BACKOFF, CLOSE, PING_MS, SILENT_MS } = require('../apps/browser/main/bridge');
-const { createCommands, loadShared, SUPPORTED, UNSUPPORTED, METHODS: APP_METHODS, WIRE_FEATURES } = require('../apps/browser/main/bridge-commands');
-const { call: pageCall } = require('../apps/browser/main/bridge-page');
-const { createDownloadsBridge } = require('../apps/browser/main/downloads-bridge');
-const { METHODS, APP_ORIGIN, APP_PAIRING_FILE } = require('../services/browser-bridge');
-const { createBrowserPairRouter, createBrowserPageRouter } = require('../routes/browser-ext');
-const { bridgeServer, memoryDb, waitFor } = require('./helpers/fake-browser-ext');
+const pairing = require('../main/pairing');
+const { createBridge, BACKOFF, CLOSE, PING_MS, SILENT_MS } = require('../main/bridge');
+const { createCommands, loadShared, SUPPORTED, UNSUPPORTED, METHODS: APP_METHODS, WIRE_FEATURES } = require('../main/bridge-commands');
+const { call: pageCall } = require('../main/bridge-page');
+const { createDownloadsBridge } = require('../main/downloads-bridge');
+const { skipTAgent, tAgent, waitFor } = require('./helpers/t-agent');
+// Server side, in t-agent: the cases that use these are skipped without T_AGENT_DIR.
+const { METHODS, APP_ORIGIN = 't-agent-browser://app', APP_PAIRING_FILE } = tAgent('services/browser-bridge') || {};
+const { createBrowserPairRouter, createBrowserPageRouter } = tAgent('routes/browser-ext') || {};
+const { bridgeServer, memoryDb } = tAgent('test/helpers/fake-browser-ext') || {};
 
 const tmp = prefix => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 const TOKEN = `tab_${'A1b2C3d4'.repeat(5)}`;
@@ -435,7 +437,7 @@ async function commandsFixture({ approve } = {}) {
   return { host, commands, run, A, B, activity };
 }
 
-test('the command lists: every v1 method of the server is either answered or answers NOT_SUPPORTED_BY_APP', () => {
+test('the command lists: every v1 method of the server is either answered or answers NOT_SUPPORTED_BY_APP', { skip: skipTAgent }, () => {
   assert.deepEqual([...APP_METHODS].sort(), [...METHODS].sort());
   for (const method of SUPPORTED) assert.ok(!UNSUPPORTED.includes(method), method);
 });
@@ -754,7 +756,7 @@ async function realServer() {
   return { ...env, dir };
 }
 
-test('against the real bridge: the pairing file pairs as kind app, the socket connects with the app Origin, commands run, a revoked token ends it', async () => {
+test('against the real bridge: the pairing file pairs as kind app, the socket connects with the app Origin, commands run, a revoked token ends it', { skip: skipTAgent }, async () => {
   const server = await realServer();
   const profile = tmp('ta-bridge-profile-');
   const host = fakeHost();
@@ -813,7 +815,7 @@ test('against the real bridge: the pairing file pairs as kind app, the socket co
   }
 });
 
-test('against the real bridge: a token of the app is refused on an extension Origin, and the app never sends another Origin', async () => {
+test('against the real bridge: a token of the app is refused on an extension Origin, and the app never sends another Origin', { skip: skipTAgent }, async () => {
   const server = await realServer();
   try {
     const { code } = server.bridge.createPairCode();

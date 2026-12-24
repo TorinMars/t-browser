@@ -1,18 +1,18 @@
-// The search engine of T-Agent Browser's address field (apps/browser/main/search-engines.js): the list, the check of a custom address, the
+// The search engine of T-Agent Browser's address field (main/search-engines.js): the list, the check of a custom address, the
 // address of a search, the settings file and the requests of the Settings page. No Electron. "Search engine" in docs/design/browser-app-data.md.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { ENGINES, ERRORS, checkCustomUrl, normalizeSearch, changeSearch, searchTemplate, searchAddress } = require('../apps/browser/main/search-engines');
-const { loadSettings, saveSettings, FILE, DEFAULTS } = require('../apps/browser/main/browser-settings');
-const { normalizeInput } = require('../apps/browser/main/tab-model');
-const { createSettingsApi } = require('../apps/browser/main/data-host');
-const { createDispatcher } = require('../apps/browser/main/menu');
-const { SETTINGS_CHANNELS } = require('../apps/browser/main/ipc-surface');
-const { internalPageName, internalPageUrl } = require('../apps/browser/main/tab-model');
-const { respond } = require('../apps/browser/main/internal-pages');
+const { ENGINES, ERRORS, checkCustomUrl, normalizeSearch, changeSearch, searchTemplate, searchAddress } = require('../main/search-engines');
+const { loadSettings, saveSettings, FILE, DEFAULTS } = require('../main/browser-settings');
+const { normalizeInput } = require('../main/tab-model');
+const { createSettingsApi } = require('../main/data-host');
+const { createDispatcher } = require('../main/menu');
+const { SETTINGS_CHANNELS } = require('../main/ipc-surface');
+const { internalPageName, internalPageUrl } = require('../main/tab-model');
+const { respond } = require('../main/internal-pages');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ta-browser-search-'));
 const GOOGLE = { engine: 'google', customUrl: '' };
@@ -104,7 +104,7 @@ test('the page, the menu item and the IPC lists', () => {
   assert.equal(internalPageUrl('settings'), 'tagent-browser://settings/');
   assert.equal(respond('tagent-browser://settings/', () => Buffer.from('x')).status, 200);
   assert.equal(createDispatcher({ current: () => null, zoom: {}, handlers: { openSettings: () => 'settings' } }).dispatch('openSettings'), 'settings');
-  const read = name => fs.readFileSync(path.join(__dirname, '..', 'apps', 'browser', 'main', name), 'utf8');
+  const read = name => fs.readFileSync(path.join(__dirname, '..', 'main', name), 'utf8');
   for (const channel of Object.values(SETTINGS_CHANNELS)) {
     assert.ok(read('internal-preload.js').includes(`'${channel}'`), `internal-preload.js lacks ${channel}`);
     assert.ok(!read('preload.js').includes(`'${channel}'`), `the UI windows get no ${channel}`);

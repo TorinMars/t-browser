@@ -13,7 +13,7 @@ const MOVE_ACK_MS = 150;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const isTarget = t => Boolean(t) && typeof t === 'object' && !Array.isArray(t) && (typeof t.ref === 'string' || typeof t.selector === 'string' || typeof t.text === 'string' || (Number.isFinite(t.x) && Number.isFinite(t.y)));
 
-// type --keys: one key press for each character (lib/browser-shared/keys.js `typingSteps`).
+// type --keys: one key press for each character (shared/keys.js `typingSteps`).
 async function typeSteps(host, tabId, steps) {
   await host.show(tabId);
   for (const [method, params] of steps) await host.send(tabId, method, params);

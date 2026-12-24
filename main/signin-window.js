@@ -1,5 +1,5 @@
 'use strict';
-// The sign-in a site or a proxy asks for (HTTP basic and proxy authentication): a small modal window of the browser's own (apps/browser/ui/SignIn.jsx).
+// The sign-in a site or a proxy asks for (HTTP basic and proxy authentication): a small modal window of the browser's own (ui/SignIn.jsx).
 // What is typed goes to the request and is not stored by the browser. "Sign-in" in docs/design/browser-app-sites.md.
 const path = require('node:path');
 const { BrowserWindow } = require('electron');
