@@ -27,3 +27,7 @@ The documents were written in t-agent. Paths of the app are now relative to the 
 
 Other paths in the documents and in code comments (`services/...`, `routes/...`, `extensions/chrome/...`, other scripts, tests and design documents)
 are files of [t-agent](https://github.com/TorinMars/t-agent).
+
+## Recent versions
+
+- **3.0.0** (2026-12-24): The app in its own repository: release tooling, the source archive and its pin
