@@ -1,5 +1,7 @@
 # T-Agent Browser
 
+[![CI](https://github.com/TorinMars/t-browser/actions/workflows/ci.yml/badge.svg)](https://github.com/TorinMars/t-browser/actions/workflows/ci.yml)
+
 An independent macOS browser, one per engine (a computer that runs T-Agent), built with Electron. It is the person's browser on that computer, and the
 agent sessions of that engine can drive it with the same tabs. The design is indexed in [DESIGN.md](DESIGN.md).
 
@@ -72,15 +74,38 @@ otherwise, and runs the built app's `--self-test` (headless, scratch profile). S
 
 ## Tests
 
+There are three groups.
+
 ```sh
-npm test                # needs no Electron binary
-npm run test:electron   # starts the real app, headless with temporary profiles, and does one real build; macOS only
+npm test                          # unit and logic tests; needs no Electron binary
+npx playwright install chromium   # once, for the two UI page tests
+npm run test:electron             # starts the real app and does one real build; macOS only
 ```
 
-- `TA_SKIP_ELECTRON_BROWSER=1` skips the cases that start the app (`npm test` sets it).
+- `npm test` sets `TA_SKIP_ELECTRON_BROWSER=1`, which skips the cases that start the app.
+- The two UI page tests (`test/browser-app-ui-browser.test.js`, `test/browser-app-pages-browser.test.js`) open the pages of `ui/dist/` in
+  Playwright's Chromium, with a stand-in for the app. They are part of `npm test` and are skipped when Chromium is not installed.
+- `npm run test:electron` runs the app headless with temporary profiles. It needs the Electron binary (see "Install and run").
+- `T_AGENT_DIR=<checkout of t-agent, with its packages installed>` also runs the cases that need t-agent: they pair the app with its server
+  modules and compare the copies (below). They are skipped without it. Such a run loads server code: use temporary `HOME`, `CLAUDE_CONFIG_DIR`
+  and `CODEX_HOME` folders.
 - `TA_TEST_SYSTEM_CLIPBOARD=1` also runs the cases that write the system clipboard; only on a computer nobody uses.
-- `T_AGENT_DIR=<checkout of t-agent, with its packages installed>` also runs the cases that pair the app with T-Agent's server modules; they are
-  skipped without it. Such a run loads server code: use temporary `HOME`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME` folders.
+
+[CI](.github/workflows/ci.yml) runs `npm test` (with Chromium, after checking that `ui/dist/` is fresh) and `npm run test:electron` on macOS
+runners, for pushes to `main` and for pull requests. It has no t-agent checkout, so the `T_AGENT_DIR` cases are skipped there.
+
+## Copies from t-agent
+
+`shared/` and `vendor/t-agent/` are copies of files that [t-agent](https://github.com/TorinMars/t-agent) owns. Do not edit them here. After one
+of these files changes in t-agent, run these here, with `<checkout>` as a t-agent checkout:
+
+```sh
+T_AGENT_DIR=<checkout> npm run check:t-agent   # changes nothing; fails when a copy is out of date
+T_AGENT_DIR=<checkout> npm run sync:t-agent    # copies them again and records the t-agent commit
+```
+
+`npm run sync:t-agent -- --from <checkout>` does the same. Use a checkout with no uncommitted changes to these files. When a file under
+`vendor/` changed, also run `npm run build:browser-ui` and commit `ui/dist/`. The list of copies is in `scripts/sync-from-t-agent.js`.
 
 ## Chrome extensions (item E.1)
 

@@ -21,6 +21,7 @@ The documents were written in t-agent. Paths of the app are now relative to the 
 | `lib/browser-shared/` | `shared/` (a copy) |
 | `extensions/chrome/page.js` | `shared/recorder-page.js` (a copy) |
 | `scripts/h5-shell/`, `public/js/` files the UI needs | `vendor/t-agent/...` (copies) |
+| `scripts/test-browser-ui-browser.cjs`, `scripts/test-browser-pages-browser.cjs` | `test/browser-app-ui-browser.test.js`, `test/browser-app-pages-browser.test.js` |
 | `lib/browser-app-source.js`, `lib/swift-toolchain.js`, `scripts/build-browser-*.js`, `scripts/browser-app*`, `test/browser-app-*`, `docs/design/browser-app*.md` | the same paths |
 
 Other paths in the documents and in code comments (`services/...`, `routes/...`, `extensions/chrome/...`, other scripts, tests and design documents)

@@ -152,7 +152,7 @@ Every handler checks its input and answers `false` / `null` / `[]` on bad input 
 
 ## Tests
 
-`test/browser-app-import-chrome.test.js` (the import from fixture files, the sync between two engines, the app's route), `test/browser-app-data.test.js` (stores, merge, queries, downloads with a fake item, suggestions, the request layer, the page handler, menu, settings, the IPC lists), `test/browser-app-ui.test.js` (the model functions), `scripts/test-browser-ui-browser.cjs` (star, suggestions, bar: fake IPC), `scripts/test-browser-pages-browser.cjs` (the three pages in Chromium with a fake IPC, Chinese texts; `BROWSER_PAGES_SHOT=<dir>` saves screenshots), `test/browser-app-electron.test.js` (the real app: history recording, the star and the bar flag, the pages in a tab with their bridge and without one on a web page, a real download into a scratch folder, a restart).
+`test/browser-app-import-chrome.test.js` (the import from fixture files, the sync between two engines, the app's route), `test/browser-app-data.test.js` (stores, merge, queries, downloads with a fake item, suggestions, the request layer, the page handler, menu, settings, the IPC lists), `test/browser-app-ui.test.js` (the model functions), `test/browser-app-ui-browser.test.js` (star, suggestions, bar: fake IPC), `test/browser-app-pages-browser.test.js` (the three pages in Chromium with a fake IPC, Chinese texts; `BROWSER_PAGES_SHOT=<dir>` saves screenshots), `test/browser-app-electron.test.js` (the real app: history recording, the star and the bar flag, the pages in a tab with their bridge and without one on a web page, a real download into a scratch folder, a restart).
 
 ## Not done
 

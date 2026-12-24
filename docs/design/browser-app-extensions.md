@@ -60,7 +60,7 @@ Extensions are added from the store's own pages and kept up to date. Install onl
 
 ## Bitwarden check (2026-12-19)
 
-A time-boxed spike (code in `spikes/extensions/`, README there; not in the test manifest because it needs a download and an account) of whether the Bitwarden extension can run in this app: Electron's `session.loadExtension` on the profile session (`persist:tagent-browser`) plus `electron-chrome-extensions` for `chrome.tabs`, `chrome.windows` and the toolbar popup. The user's passwords and passkeys are planned to move into Bitwarden, so this decides the plan.
+A time-boxed spike (code in `spikes/extensions/`, README there; not part of the tests because it needs a download and an account) of whether the Bitwarden extension can run in this app: Electron's `session.loadExtension` on the profile session (`persist:tagent-browser`) plus `electron-chrome-extensions` for `chrome.tabs`, `chrome.windows` and the toolbar popup. The user's passwords and passkeys are planned to move into Bitwarden, so this decides the plan.
 
 **Versions.** Electron 45.8.2; `electron-chrome-extensions` 4.10.0 (MIT, 2026-10-25); Bitwarden extension 2026.11.2 (Manifest V3, official CRX from the Chrome Web Store by id `nngceckbapebfimnlniiiahkandclblb`; loaded unpacked, so its id there is `cakmkggkejbfmbcegligjloggcpiaelo`, not the store id); Playwright's Chromium for the comparison. Everything ran headless under Playwright's `_electron`.
 
