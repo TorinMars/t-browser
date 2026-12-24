@@ -5,7 +5,13 @@ under its path in t-agent.
 
 Taken from t-agent commit `5366597bf2e3973811d5e717260d2b71d4d810f8`.
 
-Do not edit them here. To update them, copy the files again from t-agent, change the commit above, and run `npm run build:browser-ui`.
+Do not edit them here. The same holds for `shared/`, which is a copy of `lib/browser-shared` and of `extensions/chrome/page.js`. With a t-agent
+checkout in `T_AGENT_DIR` (or `-- --from <dir>`), from the repository root:
+
+- `npm run check:t-agent` changes nothing and fails when a copy is out of date;
+- `npm run sync:t-agent` writes the copies and the commit above. When a vendor file changed, run `npm run build:browser-ui` after it.
+
+The list of copies is in `scripts/sync-from-t-agent.js`.
 
 | Files | Used by |
 |---|---|

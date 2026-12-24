@@ -9,6 +9,8 @@
     "start": "electron .",
     "build:browser-ui": "node scripts/build-browser-ui.js",
     "build:browser-app": "node scripts/build-browser-app.js",
+    "check:t-agent": "node scripts/sync-from-t-agent.js --check",
+    "sync:t-agent": "node scripts/sync-from-t-agent.js",
     "test": "TA_SKIP_ELECTRON_BROWSER=1 node --test $(ls test/browser-app-*.test.js | grep -v -e '-electron\\.test\\.js$')",
     "test:electron": "node --test --test-concurrency=1 test/browser-app-*-electron.test.js test/browser-app-build.test.js"
   },
