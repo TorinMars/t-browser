@@ -2,7 +2,7 @@
 
 > Part of the T-Agent design document. The index of all parts is [DESIGN.md](../../DESIGN.md).
 
-Item 1.5 of the phase plan (built 2026-12-21). Overview, decisions and the plan: [browser-app.md](browser-app.md); the process model, the IPC surface of the tabs, the menu and the chrome UI: [browser-app-shell.md](browser-app-shell.md). Code: `apps/browser/main/` (`bookmarks.js`, `import-chrome.js`, `bookmark-sync.js`, `history.js`, `downloads.js`, `suggest.js`, `internal-pages.js`, `internal-preload.js`, `data-host.js`) and `apps/browser/ui/` (`internal-entry.jsx`, `InternalApp.jsx`, `PageShell.jsx`, `Downloads.jsx`, `History.jsx`, `Bookmarks.jsx`, `internal-model.mjs`, and the star, suggestions and bar in `Toolbar.jsx` / `BookmarksBar.jsx`).
+Item 1.5 of the phase plan (built 2026-12-21). Overview, decisions and the plan: [browser-app.md](browser-app.md); the process model, the IPC surface of the tabs, the menu and the chrome UI: [browser-app-shell.md](browser-app-shell.md). Code: `main/` (`bookmarks.js`, `import-chrome.js`, `bookmark-sync.js`, `history.js`, `downloads.js`, `suggest.js`, `internal-pages.js`, `internal-preload.js`, `data-host.js`) and `ui/` (`internal-entry.jsx`, `InternalApp.jsx`, `PageShell.jsx`, `Downloads.jsx`, `History.jsx`, `Bookmarks.jsx`, `internal-model.mjs`, and the star, suggestions and bar in `Toolbar.jsx` / `BookmarksBar.jsx`).
 
 All data lives in the app's own `userData` folder (`~/Library/Application Support/T-Agent Browser`), never in the engine's folders, and none of it leaves the computer (history and suggestions included: the typed text goes to two local stores only).
 

@@ -24,7 +24,7 @@ Built and tested: Chrome extension support in the app, **off by default**. It is
 
 `electron-chrome-extensions` 4.10.0 gives many events of its own (`tabs`, `windows`, `webNavigation`, `action`, `cookies`, `contextMenus`, `notifications`, `permissions`, `commands`). Its `removeListener` did nothing (`addListener` registered a wrapper with `ipcRenderer`, `removeListener` looked for the original function) and `hasListener` threw. It also replaced the native `webRequest.onHeadersReceived` by an event that nothing fires.
 
-The fix is two preloads of our own, in `apps/browser/main/`, not an edit inside `node_modules`, so a fresh `npm install` and `npm run build:browser-app` keep it (they are part of the app's source and its source hash). Both run in extension service workers and extension pages, and `extensions.js` registers them around the library's preload (preloads run in the order of registration):
+The fix is two preloads of our own, in `main/`, not an edit inside `node_modules`, so a fresh `npm install` and `npm run build:browser-app` keep it (they are part of the app's source and its source hash). Both run in extension service workers and extension pages, and `extensions.js` registers them around the library's preload (preloads run in the order of registration):
 
 - `extension-native-preload.js` (before) keeps the native `onHeadersReceived`.
 - `extension-events-preload.js` (after) replaces every event object of the library by one that keeps the listeners itself: the same function counts once, `removeListener` removes it, `hasListener` / `hasListeners` answer, and a failing listener does not stop the others. It subscribes to the library's router only while there is a listener. It puts the native `onHeadersReceived` back.
@@ -60,7 +60,7 @@ Extensions are added from the store's own pages and kept up to date. Install onl
 
 ## Bitwarden check (2026-12-19)
 
-A time-boxed spike (code in `apps/browser/spikes/extensions/`, README there; not in the test manifest because it needs a download and an account) of whether the Bitwarden extension can run in this app: Electron's `session.loadExtension` on the profile session (`persist:tagent-browser`) plus `electron-chrome-extensions` for `chrome.tabs`, `chrome.windows` and the toolbar popup. The user's passwords and passkeys are planned to move into Bitwarden, so this decides the plan.
+A time-boxed spike (code in `spikes/extensions/`, README there; not in the test manifest because it needs a download and an account) of whether the Bitwarden extension can run in this app: Electron's `session.loadExtension` on the profile session (`persist:tagent-browser`) plus `electron-chrome-extensions` for `chrome.tabs`, `chrome.windows` and the toolbar popup. The user's passwords and passkeys are planned to move into Bitwarden, so this decides the plan.
 
 **Versions.** Electron 45.8.2; `electron-chrome-extensions` 4.10.0 (MIT, 2026-10-25); Bitwarden extension 2026.11.2 (Manifest V3, official CRX from the Chrome Web Store by id `nngceckbapebfimnlniiiahkandclblb`; loaded unpacked, so its id there is `cakmkggkejbfmbcegligjloggcpiaelo`, not the store id); Playwright's Chromium for the comparison. Everything ran headless under Playwright's `_electron`.
 
@@ -93,7 +93,7 @@ When a passkey step fails on a real site, what the site asked for and what answe
 
 **What could not be checked.** Step 5 (account, fill, passkey): the sandbox allowed no Docker, no Rust toolchain and no new downloads of build tools, and Vaultwarden has no prebuilt macOS binary, so no local server was available; no real account was used. The popup in a visible window (no display). Bitwarden's behaviour logged in.
 
-**Manual checklist for step 5** (run `npx electron .` in `apps/browser` with `TA_BROWSER_EXTENSIONS_DIR=<folder of the unpacked extension>`, and serve the test pages with `node -e "require('./apps/browser/spikes/extensions/test-server').startServer(8123)"` (then `http://localhost:8123/login`; stop it with Ctrl+C afterwards); use a throwaway Vaultwarden or Bitwarden test account, never a real one):
+**Manual checklist for step 5** (run `npx electron .` at the repository root with `TA_BROWSER_EXTENSIONS_DIR=<folder of the unpacked extension>`, and serve the test pages with `node -e "require('./spikes/extensions/test-server').startServer(8123)"` (then `http://localhost:8123/login`; stop it with Ctrl+C afterwards); use a throwaway Vaultwarden or Bitwarden test account, never a real one):
 
 1. Click the Bitwarden button (spike hook: `global.taExtensionsSpike.openPopup(id)` from the main-process console, or add a button). Check the popup appears at the top right, 380 x 600, and closes when you click elsewhere.
 2. In the popup open the region menu, choose "Self-hosted" and set the server URL to your local server; create or log in with the throwaway account. Look for: the login completing, a vault list, no endless spinner. Note any error text.

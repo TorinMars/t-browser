@@ -1,0 +1,27 @@
+# T-Agent Browser: design
+
+| Document | What it covers |
+|---|---|
+| [browser-app.md](docs/design/browser-app.md) | The overview: decisions, build-or-adopt, the process model, packaging and the phase plan. |
+| [browser-app-shell.md](docs/design/browser-app-shell.md) | The shell: processes and IPC, the menu bar and shortcuts, tabs and windows, the chrome UI. |
+| [browser-app-engine-connection.md](docs/design/browser-app-engine-connection.md) | The engine connection: pairing, the wire, the permission gate drawn in the app, downloads. |
+| [browser-app-data.md](docs/design/browser-app-data.md) | Bookmarks, history, downloads, the `tagent-browser://` pages and address suggestions. |
+| [browser-app-extensions.md](docs/design/browser-app-extensions.md) | Chrome extension support and Chrome Web Store installs. |
+| [browser-app-sites.md](docs/design/browser-app-sites.md) | What websites may do, failed pages, sign-in, clearing browsing data. |
+| [browser-app-diagnostics.md](docs/design/browser-app-diagnostics.md) | What is recorded about errors, and the local debug log. |
+| [browser-app-updates.md](docs/design/browser-app-updates.md) | The rebuild after an update and the restart with progress. |
+
+## Paths
+
+The documents were written in t-agent. Paths of the app are now relative to the root of this repository:
+
+| In t-agent | Here |
+|---|---|
+| `apps/browser/` | the repository root |
+| `lib/browser-shared/` | `shared/` (a copy) |
+| `extensions/chrome/page.js` | `shared/recorder-page.js` (a copy) |
+| `scripts/h5-shell/`, `public/js/` files the UI needs | `vendor/t-agent/...` (copies) |
+| `lib/browser-app-source.js`, `lib/swift-toolchain.js`, `scripts/build-browser-*.js`, `scripts/browser-app*`, `test/browser-app-*`, `docs/design/browser-app*.md` | the same paths |
+
+Other paths in the documents and in code comments (`services/...`, `routes/...`, `extensions/chrome/...`, other scripts, tests and design documents)
+are files of [t-agent](https://github.com/TorinMars/t-agent).

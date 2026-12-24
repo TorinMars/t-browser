@@ -1,8 +1,7 @@
 # T-Agent Browser
 
-An independent macOS browser, one per engine, built with Electron. The design is
-`docs/design/browser-app.md`; this folder holds item 1.1's skeleton of the phase plan there, not a
-finished app.
+An independent macOS browser, one per engine (a computer that runs T-Agent), built with Electron. It is the person's browser on that computer, and the
+agent sessions of that engine can drive it with the same tabs. The design is indexed in [DESIGN.md](DESIGN.md).
 
 ## What is here
 
@@ -14,7 +13,7 @@ finished app.
   navigation events.
 - `main/tab-model.js` — the pure logic (no Electron import): the tab list and ordering, the address
   field's rules (a phrase searches, a host becomes a URL), the window-open decision. Tested by
-  `test/browser-app-tab-model.test.js` from the root of the repository.
+  `test/browser-app-tab-model.test.js` in this repository.
 - `main/window.js` also is the window manager since item 1.2: several windows, moving a tab between them, the closed-tab stack
   and the session file.
 - `main/session-restore.js` — the pure logic of the closed-tab stack and `session.json` (no Electron import), tested by
@@ -26,26 +25,62 @@ finished app.
   zoom file (pure, injected file system). `main/page-actions.js` — the Electron wiring for find, zoom
   on navigation and the page IPC. Tested by `test/browser-app-menu.test.js`.
 - `main/preload.js` — the strict preload of the UI window: exposes only `window.tagentBrowser.tabs`.
-- `ui/dist/index.html` — a throwaway plain-HTML UI (tab strip, address bar, back/forward/reload).
-  Item 1.4 replaces it with the React + MUI 9 chrome; nothing in `main/` needs to change for that.
+- `ui/` — the React + MUI 9 pages of the browser (`*-entry.jsx` are the entry points); `ui/dist/` is their committed build.
+- `shared/` — modules the app shares with the T-Agent Chrome extension, and the page recorder (`recorder-page.js`).
+- `mac/set-default-browser.swift` — the helper that asks macOS to make the app the default browser.
+- `scripts/`, `lib/` — building the UI and the app, the signing certificate, the icon.
+- `vendor/t-agent/` — copies of the t-agent files the UI build needs ([vendor/t-agent/README.md](vendor/t-agent/README.md)).
+- `test/`, `spikes/`, `docs/design/` — tests, a reference experiment (not part of the app), the design ([DESIGN.md](DESIGN.md)).
 
-## Running it
+## Install and run
+
+Needs macOS and Node.js 24.
 
 ```sh
-cd apps/browser
-npm install        # downloads Electron; behind a proxy, see below
-npm start          # or: npx electron .
+npm install                                 # the packages
+node node_modules/electron/install.js       # the Electron binary, if it is not there yet
+npm start
 ```
 
-Environment variables (all optional):
+If Electron's release server cannot be reached behind a proxy, set `ELECTRON_GET_USE_PROXY=1` and a
+`GLOBAL_AGENT_HTTPS_PROXY`/`GLOBAL_AGENT_HTTP_PROXY` pointing at it before these commands.
 
-- `TAGENT_BROWSER_USER_DATA` — the profile folder (default: `~/Library/Application Support/T-Agent
-  Browser`). Point it at a temporary folder for a throwaway run.
+## Environment variables
+
+All optional.
+
+- `TAGENT_BROWSER_USER_DATA` — the profile folder (default: `~/Library/Application Support/T-Agent Browser`). Point it at a temporary folder for a
+  throwaway run.
 - `TAGENT_BROWSER_START_URL` — the URL of the first tab (default: a blank page).
-- `TAGENT_BROWSER_HEADLESS=1` — show no window and no Dock icon (used by the Playwright smoke
-  test).
-- `TAGENT_BROWSER_EXTENSION_PICK` — only with `TAGENT_BROWSER_HEADLESS=1`: the path that "Load
-  unpacked..." / "Install from file..." use instead of opening a dialog (the tests set it).
+- `TAGENT_BROWSER_HEADLESS=1` — show no window and no Dock icon (used by the tests).
+- `TAGENT_BROWSER_EXTENSION_PICK` — only with `TAGENT_BROWSER_HEADLESS=1`: the path that "Load unpacked..." / "Install from file..." use instead of
+  opening a dialog (the tests set it).
+- `TAGENT_HOME`, `T_AGENT_DATA_DIR` — the data folder of the engine to pair with (default `~/.tagent`; the order is in `main/pairing.js`).
+
+## Build
+
+```sh
+npm run build:browser-ui                    # ui/dist/ from the sources in ui/
+node scripts/build-browser-ui.js --check    # fails when ui/dist/ is stale
+npm run build:browser-app                   # dist/T-Agent Browser.app
+npm run build:browser-app -- --install      # ... and copy it to ~/Applications
+```
+
+`ui/dist/` is committed, so the app runs without a build step. The app's version is `version` in `package.json`. The build signs with the local
+certificate "T-Agent Browser Local Signing" when the login keychain has it (made once with `node scripts/browser-app-cert.js --create`), ad hoc
+otherwise, and runs the built app's `--self-test` (headless, scratch profile). See "Packaging status (item 1.7)" in `docs/design/browser-app.md`.
+
+## Tests
+
+```sh
+npm test                # needs no Electron binary
+npm run test:electron   # starts the real app, headless with temporary profiles, and does one real build; macOS only
+```
+
+- `TA_SKIP_ELECTRON_BROWSER=1` skips the cases that start the app (`npm test` sets it).
+- `TA_TEST_SYSTEM_CLIPBOARD=1` also runs the cases that write the system clipboard; only on a computer nobody uses.
+- `T_AGENT_DIR=<checkout of t-agent, with its packages installed>` also runs the cases that pair the app with T-Agent's server modules; they are
+  skipped without it. Such a run loads server code: use temporary `HOME`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME` folders.
 
 ## Chrome extensions (item E.1)
 
@@ -59,30 +94,14 @@ part; `extension-store.js`, `crx.js`, `browser-settings.js` and `permissions.js`
 (`test/browser-app-extensions.test.js`); `offscreen-preload.js` makes `chrome.offscreen` work for the clipboard.
 `spikes/extensions/` is the reference code of the Bitwarden check, not part of the app.
 
-If `npm install` cannot reach Electron's release server behind a proxy, set
-`ELECTRON_GET_USE_PROXY=1` and a `GLOBAL_AGENT_HTTPS_PROXY`/`GLOBAL_AGENT_HTTP_PROXY` pointing at
-it before running `npm install` (or re-run `node node_modules/electron/install.js` with those set).
+## Relation to t-agent
 
-`apps/browser/node_modules` is its own install, git-ignored like every other `node_modules` of this
-repository; it is not part of the root `npm install`.
+This app was part of [t-agent](https://github.com/TorinMars/t-agent) (`apps/browser/`) and keeps that history. These stay in t-agent:
 
-## Packaging
+- the engine (server) side: pairing, the bridge, recordings, bookmarks sync, diagnostics;
+- the Chrome extension;
+- the canonical shared modules: `shared/` here is, for now, a copy of `lib/browser-shared` and of `extensions/chrome/page.js`
+  (as `shared/recorder-page.js`);
+- the service that rebuilds the installed app after an update.
 
-`npm run build:browser-app` (at the root of the repository) builds `dist/T-Agent Browser.app`; add `-- --install` to copy it to `~/Applications`.
-It signs with the local certificate "T-Agent Browser Local Signing" when the login keychain has it (made once with
-`node scripts/browser-app-cert.js --create`), ad hoc otherwise, and runs `T-Agent Browser --self-test` (headless, scratch profile). See
-"Packaging status (item 1.7)" in `docs/design/browser-app.md`.
-
-## Tests
-
-- `test/browser-app-tab-model.test.js` (at the root of the repository): the pure logic, runs
-  everywhere, no Electron needed.
-- `test/browser-app-tabs.test.js`: the pure tab/window logic of item 1.2 (reorder, moves between windows, the closed-tab
-  stack, the session file's round trip and its damaged states).
-- `test/browser-app-extensions.test.js`: the pure parts of extension support (settings, CRX and zip reading, the store, the
-  permission policy). Our own test extension is in `test/fixtures/browser-extensions/`; no third-party extension is committed.
-- `test/browser-app-build.test.js`: the packaging script, with injected tools everywhere and one real ad-hoc build on a Mac (an expensive test).
-- `test/browser-app-electron.test.js`: launches the real app headless with Playwright's Electron
-  launcher and drives it. An expensive test of `scripts/test-manifest.js`; it needs
-  `apps/browser/node_modules/electron` installed and skips itself with a message when that, or a
-  display session, is missing. Set `TA_SKIP_ELECTRON_BROWSER=1` to skip it on a Mac too.
+t-agent still has its own copy of the app. Removing `apps/browser` from t-agent and making t-agent use this repository is a later, separate job.
