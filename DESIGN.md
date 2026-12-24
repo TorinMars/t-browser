@@ -31,3 +31,4 @@ are files of [t-agent](https://github.com/TorinMars/t-agent).
 ## Recent versions
 
 - **3.0.0** (2026-12-24): The app in its own repository: release tooling, the source archive and its pin
+- **3.0.1** (2026-12-25): Bring the copies of t-agent files up to date with t-agent 2.348.0, count the certificate script among the build inputs and stop the ignore rule from covering the built UI
