@@ -34,18 +34,45 @@ agent sessions of that engine can drive it with the same tabs. The design is ind
 - `vendor/t-agent/` — copies of the t-agent files the UI build needs ([vendor/t-agent/README.md](vendor/t-agent/README.md)).
 - `test/`, `spikes/`, `docs/design/` — tests, a reference experiment (not part of the app), the design ([DESIGN.md](DESIGN.md)).
 
-## Install and run
+## Install on a Mac
 
-Needs macOS and Node.js 24.
+The app is built on the Mac that runs it, from a checkout of this repository. Needs macOS, git and Node.js 24. With the Xcode command line tools
+(`xcode-select --install`) the build also makes the helper that sets the default browser.
 
 ```sh
-npm install                                 # the packages
+git clone https://github.com/TorinMars/t-browser.git
+cd t-browser
+npm ci
+npm run build:browser-app -- --install
+```
+
+This builds `dist/T-Agent Browser.app` for the Mac's own architecture, runs its self-test and copies it to `~/Applications/T-Agent Browser.app`.
+The first build downloads Electron from GitHub. `-- --install --install-dir <folder>` installs into another folder.
+
+**Signing.** Saved passwords and cookies are tied to the app's signature. Run `node scripts/browser-app-cert.js --create` once, before the first
+install, to make the local certificate "T-Agent Browser Local Signing"; every later build signs with it. Without it the build signs ad hoc. The
+first line of the build says which of the two it does.
+
+## Update
+
+Quit T-Agent Browser first: the install does not check whether it runs, and a running app must not have its files replaced. Then, in the checkout:
+
+```sh
+git pull && npm ci && npm run build:browser-app -- --install
+```
+
+Nothing updates the installed app by itself. Open it again after the command ends; its tabs come back according to "On startup" in Settings.
+
+## Run from the checkout
+
+```sh
+npm ci                                      # the packages
 node node_modules/electron/install.js       # the Electron binary, if it is not there yet
 npm start
 ```
 
 If Electron's release server cannot be reached behind a proxy, set `ELECTRON_GET_USE_PROXY=1` and a
-`GLOBAL_AGENT_HTTPS_PROXY`/`GLOBAL_AGENT_HTTP_PROXY` pointing at it before these commands.
+`GLOBAL_AGENT_HTTPS_PROXY`/`GLOBAL_AGENT_HTTP_PROXY` pointing at it before these commands and the build.
 
 ## Environment variables
 
@@ -145,14 +172,18 @@ Tests: `test/browser-app-extensions.test.js`, `test/browser-app-webstore*.test.j
 
 ## Relation to t-agent
 
-This app was part of [t-agent](https://github.com/TorinMars/t-agent) (`apps/browser/`) and keeps that history. These stay in t-agent:
+The app came from [t-agent](https://github.com/TorinMars/t-agent) (`apps/browser/`) and keeps that history. t-agent does not hold the app's
+source, and does not build, install or update it.
+
+The app pairs with a T-Agent server and uses it: the agent sessions of that engine drive the browser, and recordings, bookmarks sync and
+diagnostics go through it. These are t-agent's:
 
 - the engine (server) side: pairing, the bridge, recordings, bookmarks sync, diagnostics;
 - the Chrome extension;
-- the canonical shared modules: `shared/` here is, for now, a copy of `lib/browser-shared` and of `extensions/chrome/page.js`
-  (as `shared/recorder-page.js`);
-- the service that rebuilds the installed app after an update.
+- the canonical shared modules: `shared/` here is a copy of `lib/browser-shared` and of `extensions/chrome/page.js`
+  (as `shared/recorder-page.js`).
 
-The app has its own version line from `3.0.0`, and each version is a GitHub Release with the source archive and its pin
-([docs/design/repository-and-releases.md](docs/design/repository-and-releases.md)). t-agent still has its own copy of the app; making t-agent use a
-release of this repository and removing `apps/browser` are later steps, described there.
+The copies are kept current as "Copies from t-agent" says.
+
+The app has its own version line from `3.0.0`; each version is a tag and a GitHub Release
+([docs/design/repository-and-releases.md](docs/design/repository-and-releases.md)).

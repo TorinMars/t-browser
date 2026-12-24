@@ -1,60 +1,34 @@
-# T-Agent Browser: automatic rebuild after an update
+# T-Agent Browser: installing and updating
 
-> Part of the T-Agent design document. The index of all parts is [DESIGN.md](../../DESIGN.md).
-
-## Automatic rebuild after an update
-
-> The service, the Settings card and `server.js` named on this page are in t-agent. So are the tests of them (`test/browser-app-autobuild.test.js`, `test/browser-ext-model.test.js`, `scripts/test-h5-*`); `test/browser-app-build.test.js`, `test/browser-app-update.test.js` and `test/browser-app-electron.test.js` are in this repository.
+> Part of the T-Agent Browser design. The index of all parts is [DESIGN.md](../../DESIGN.md).
 >
-> Code: `services/browser-app-autobuild.js` (`createBrowserAppAutobuild`), `lib/browser-app-source.js` (the hash and the lists the build uses), `scripts/build-browser-app.js` (`--install-only`, `--stage-only`, `--finish-only`), `server.js` (created at load, `start()` after listen, `stop()` at exit), `scripts/h5-shell/BrowserAppSettings.jsx` (the line on the card). Tests: `test/browser-app-autobuild.test.js`, `test/browser-app-build.test.js`, `test/browser-ext-model.test.js`, `scripts/test-h5-browser-app-settings-browser.cjs`.
+> Code: `scripts/build-browser-app.js` (build and install), `lib/browser-app-source.js` (the hash and the lists the build uses). Tests:
+> `test/browser-app-build.test.js`.
 
-Item 3.3 of the plan in [browser-app.md](browser-app.md), built 2026-12-23: an installed T-Agent Browser is updated together with T-Agent. The shape is the Mac app's ("Automatic rebuild after an update" in [mac-app.md](https://github.com/TorinMars/t-agent/blob/main/docs/design/mac-app.md)). There is no setting for it.
+A Mac gets and updates the app by hand from a checkout of this repository; the commands are in [README.md](../../README.md) ("Install on a Mac",
+"Update"). Nothing updates an installed app by itself, and the app does not look for a new version of itself. (Extensions from the Chrome Web Store
+are updated by the app; that is separate, see [browser-app-extensions.md](browser-app-extensions.md).)
 
-- **Trigger.** At every server start on macOS, without blocking the start and without throwing. Every input below is outside `public/`, `docs/` and `test/`, so an update that changes one restarts the server (`lib/update-impact.js`, in t-agent).
-- **Which app.** Only `<home>/Applications/T-Agent Browser.app` with the bundle id `local.t-agent.browser` (`TA_BROWSER_APP_HOME` replaces the home folder, tests only). An app that is not installed stays not installed. One in `/Applications`, or a bundle with another id, is left alone (`skipped`, with the reason).
-- **Source hash** (`lib/browser-app-source.js`, `TAgentBrowserSourceHash` in Info.plist, written through packager's `extendInfo` by every build, manual or automatic). SHA-256 over every file of the repository that goes into the package (all but `PACKAGE_IGNORE` and `node_modules`; `package-lock.json` stands for the dependencies and the Electron version), the helper's source in `mac`, `scripts/build-browser-app.js`, `scripts/browser-app/`, `scripts/browser-app-cert.js`, `lib/swift-toolchain.js` and the module itself; per file its path, length and bytes, sorted by path. The app version counts because `package.json` is a packaged file. The build takes its `ignore` list from the same module. A bundle without the key counts as different once.
-- **Build tools.** `node_modules` are that folder's own dev dependencies, which the server's update does not install. When the folder is missing, or `node_modules/.package-lock.json` does not list the versions of `package-lock.json`, `npm ci --include=dev` runs there first (15 minutes at most). Its failure says how to do it by hand: `npm install`.
-- **How.** The service waits 90 s (an unref'd timer), looks again, takes the lock `<data home>/browser-app-autobuild.lock` (the Mac app's stale rule), then runs `/usr/bin/nice -n 10 <node> scripts/build-browser-app.js --arch <host>` (no `--install`) as its own process group, 20 minutes at most (SIGKILL to the group; the server's shutdown sends SIGTERM). The environment holds only `PATH` (with node's folder and the system folders), `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `TMPDIR`, `DEVELOPER_DIR`, `TA_BROWSER_APP_HOME` and the proxy variables the server has (with `ELECTRON_GET_USE_PROXY=1` when a proxy is set); no token of the server.
-- **Leftovers.** A killed build cannot remove its staging folder `dist/.build-browser-<pid>` (a few hundred MB). Before a build, with the lock held, the service removes those whose pid is not a live process, and the ended build's own folder after the time limit or at the shutdown. Only real folders of exactly that name, directly in `dist`; links are left alone.
-- **The signature does not get weaker.** Saved passwords and cookies are tied to it. `codesign -dvv` of the installed app and of the new bundle are compared after the build and again before the install: an app signed with a certificate (the local "T-Agent Browser Local Signing") is replaced only by a bundle with the same authority and identifier. When the service cannot use the key and the build fell back to ad hoc, nothing is installed; the state is `failed` and asks to run `npm run build:browser-app -- --install` in a terminal once. An ad-hoc app may be replaced by an ad-hoc or a certificate build. An installed signature that cannot be read stops the install.
-- **Never while the app runs.** An Electron app keeps loading files from its bundle (a running app may ask to restart for the update, below). The new bundle waits in `dist/` (state `ready`) and `pgrep -f` on the installed executable looks every 60 s; only "no process" (exit code 1) counts as closed. Then `build-browser-app.js --install-only --only-if-closed --expect-hash <hash> --install-dir <home>/Applications` checks the bundle (hash, `codesign --verify`), copies it next to the installed app, looks once more right before the rename (exit code 3: running, keep waiting) and renames. The installed Info.plist must then carry the new hash. A waiting bundle survives a restart: a `dist/` bundle with the wanted hash, this Mac's architecture and an acceptable signature is installed without building again.
-- **Failures.** Saved in `<data home>/browser-app-autobuild.json` (mode 0600) with the source hash; not tried again in that run or at a later start with the same hash (the failure is shown again); another hash tries once more. The reason and the log tail name no folder outside the install and data folders (home as `~`, the temporary folder as `<tmp>`, no terminal escapes).
-- **State.** `{ state: 'idle'|'waiting'|'installing_tools'|'building'|'ready'|'installing'|'updated'|'failed'|'skipped', at, version, reason, step?, percent?, log_tail?, install_dir? }`, null off macOS, in `GET /api/browser-ext` as `app_update`. The card "T-Agent Browser data" shows one line for it when the app is installed and the state is not `idle`, reads it again every 5 s while it can still change, and after a failure shows the command with a Copy button.
-- **Off.** Never with `NODE_ENV=test`, `TA_BROWSER_APP_AUTOBUILD=0` (also `false` / `off`), `CI` set, or in a server started by hand in a T-Agent terminal (`TA_PEER_TASK` or `TA_HOOK_TOKEN` without `pm_id`). Test servers set `TA_BROWSER_APP_AUTOBUILD=0` (`serverEnv()` of `test-support/agent-homes.js` in t-agent).
+## The install step
 
-## Asking to restart, with progress
+- `npm run build:browser-app -- --install` builds `dist/T-Agent Browser.app` (see "Packaging status (item 1.7)" in
+  [browser-app.md](browser-app.md)) and installs it into `~/Applications`, or into `--install-dir <folder>` or `TA_BROWSER_APP_INSTALL_DIR`.
+- What is at the destination is replaced only when it is this app (bundle id `local.t-agent.browser`). The new bundle is copied next to it with
+  `ditto` and renamed into place.
+- **The app should be closed.** The install does not check this. An Electron app keeps loading files from its bundle, so quit it first.
+- **Signature.** Saved passwords and cookies are tied to it. A Mac that made the local certificate (`scripts/browser-app-cert.js`) signs every
+  build with it. The install does not compare the signature of the installed app with that of the new one.
 
-> Code: `services/browser-app-update-link.js`, `services/browser-app-autobuild.js` (`startUpdate`, `cancelUpdate`, `quitting`), `scripts/build-browser-app.js` (`stageApp`, `finishApp`), and in `main`: `update-exchange.js`, `update-controller.js`, `update-host.js`, `update-restart.js`, `update-preload.js`; the dialog is `ui/Update.jsx`. Tests: `test/browser-app-update.test.js`, `test/browser-app-autobuild.test.js`, `test/browser-app-build.test.js`, `test/browser-app-electron.test.js`.
+## Source hash
 
-Built 2026-12-24 (the owner's request): a browser that is never quit stayed on the old version without saying so. The 60 s check above stays for an app that is closed.
+Every build writes `TAgentBrowserSourceHash` into the bundle's `Info.plist`: SHA-256 over every file of the repository that goes into the package
+(all but `PACKAGE_IGNORE` and `node_modules`; `package-lock.json` stands for the dependencies and the Electron version), the helper's source in
+`mac`, `scripts/build-browser-app.js`, `scripts/browser-app/`, `scripts/browser-app-cert.js`, `lib/swift-toolchain.js` and
+`lib/browser-app-source.js` itself. Nothing reads it back. It tells which source an installed app is from: compare it with
+`browserAppSourceHash()` of `lib/browser-app-source.js` over a checkout.
 
-**The hand-over is two files, not the bridge.** It works for an app that is not paired with a T-Agent, on the same Mac and user, with no secret and no network. The folder is `~/Library/Application Support/T-Agent Browser Updates/` (0700; `TA_BROWSER_APP_HOME` replaces the home in tests).
+## What was removed
 
-- `state.json` (0600, written by the service with a temporary file and a rename at every state change): `{ state, version, source_hash, step, percent, reason, at }`. No log, no folder names.
-- `request.json` (0600, written by the app): `{ action: 'install' | 'cancel' | 'quitting', source_hash, at }`.
-
-Each side watches the folder and also looks every 2 s. The service reads a request only when it is a regular file of the same user (no link is followed), at most 4 KB, for the waiting source hash, not older than the state it answers and not older than a minute; the file is removed whatever it holds. A refused request is answered by the state file with a `reason`. A server that never runs the rebuild (off, test mode, started by hand) leaves the files alone.
-
-**Who takes part.** Only the packaged app that runs from `~/Applications/T-Agent Browser.app`. A development run or a copy elsewhere reads nothing. A state that names the running app's own source hash is not an update.
-
-**The dialog** (its own modal window on the window in front; not closable while it works): "Update T-Agent Browser", "Version <v> is ready. The browser restarts and your tabs come back.", a line about downloads that will stop, "Later" and "Restart and update". It comes up once per version and run, not while a page is in full screen (it waits) and not without a window. After "Later", or unanswered, the toolbar has an update button (`sync` icon) and the app menu "Restart to update…", both opening it. The browser has no private windows.
-
-**Two phases** while the app is open:
-
-1. Stage (`--stage-only`, the lock held, the 60 s look off): the signature comparison, `codesign --verify` and the hash of the bundle in `dist/`, `ditto` to `~/Applications/.T-Agent Browser.app.staged`, the same checks on the copy (the service compares its signature too). The script prints `progress {json}` lines; the copied bytes are the size of the copy so far. The dialog shows "Checking the new version" and "Copying (NN%)" with a determinate bar, and "Cancel". The installed app is not touched.
-2. Finish. The state becomes `installing` / `restarting`. The app asks once about pages with unsaved changes (before anything is torn down), writes `quitting`, the one-time flag `<profile>/update-restart.json` and starts the waiter, then quits. The service looks every 300 ms for the process to end (30 s, counted again from `quitting`), then runs `--finish-only --only-if-closed`: the staged copy takes the place by two renames, the installed hash is checked, the state is `updated`.
-
-**Who opens it again.** The app, not the server: before it quits it starts a detached `/bin/sh` with a fixed script; the paths, the hash, the process id and the program that opens are arguments. It waits until the old process is gone and the installed `Info.plist` carries the new hash (or the staged copy is gone, which means it was given up), 60 s at most, then runs `open`. So the browser comes back also after a failed finish. That one start restores the windows and tabs whatever "On startup" says, then the toolbar says "Updated to <v>" for 10 s, or keeps "The update could not be installed", which opens the reason.
-
-**Failures.**
-
-| What happens | Result |
-| --- | --- |
-| Copy or check fails, takes too long | The staged copy is removed, state `ready` with the reason, the dialog shows it with "Close"; the app keeps running |
-| The signature would get weaker | State `failed` (as for the closed app), nothing replaced |
-| Cancel | The copy ends and is removed, state `ready` |
-| The person stays on a page with unsaved changes | Cancelled, nothing replaced |
-| The app does not end in 30 s, or is opened again first | The copy is removed, state `ready` with the reason |
-| The server stops or is killed | The copy is removed at the stop, else at the next start; the app says the service did not answer (10 s after a request, 2 min without progress), or the waiter opens the old app after 60 s |
-
-**Not covered.** A real installed app replaced by a real build and signature; two T-Agent servers with different data homes on one Mac writing the same files (only a PM2 or app-started server with the rebuild on does); an installed app too old to have this code is updated only when it is closed.
+Until v3.0.1 the app had a side of an automatic rebuild that t-agent ran after its own updates: a dialog "Restart to update", its menu item and
+toolbar button, two files in `~/Library/Application Support/T-Agent Browser Updates/`, and build options that installed in separate steps. It was
+removed with the decision of 2026-12-25. That folder, when a Mac has it, is no longer read or written.
