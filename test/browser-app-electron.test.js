@@ -90,6 +90,12 @@ test('T-Agent Browser skeleton: tabs, navigation, window.open policy, process mo
     }, [url, code]);
     const windowCount = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
 
+    await t.test('the profile, the session data and the crash dumps are in the temporary folder', async () => {
+      const paths = await app.evaluate(({ app: electronApp }) => ['userData', 'sessionData', 'crashDumps'].map(name => [name, electronApp.getPath(name)]));
+      const inside = [userData, fs.realpathSync(userData)];
+      for (const [name, value] of paths) assert.ok(inside.some(folder => value === folder || value.startsWith(`${folder}${path.sep}`)), `${name} is ${value}`);
+    });
+
     await t.test('the first tab opens the start page and the UI hears its title', async () => {
       const state = await until(list, s => s.tabs.length === 1 && s.tabs[0].title === 'Page A', 'the first tab to load Page A');
       assert.equal(state.activeId, state.tabs[0].id);

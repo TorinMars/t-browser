@@ -24,6 +24,8 @@
 // bundle is signed again (packaging changes it): with the local certificate "T-Agent Browser Local Signing" when the login keychain has it
 // (scripts/browser-app-cert.js makes it, once), else ad hoc (`codesign --sign -`); no notarization. `codesign --verify`, then the self-test: the
 // packaged app is started with --self-test and TAGENT_BROWSER_HEADLESS=1 on a scratch profile and must exit 0 after printing its "ok" line. Last,
+// Starting the bundle for the
+// self-test registers it with macOS Launch Services as a browser, so the staged bundle is unregistered again right after. Last,
 // dist/T-Agent Browser.app is replaced in one step (the bundle is staged next to it on the same disk). Intermediate files are removed at the end.
 const childProcess = require('node:child_process');
 const fs = require('node:fs');
@@ -47,6 +49,8 @@ const HELPER_NAME = 'set-default-browser';
 const HELPER_SELF_TEST_OK = /^set-default-browser self-test: ok\b/m;
 const MIN_MACOS = '12.0'; // NSWorkspace.setDefaultApplication needs macOS 12
 const COMPILE_TIMEOUT_MS = 5 * 60 * 1000;
+// The macOS tool that edits the Launch Services database (which apps can open which links).
+const LSREGISTER = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister';
 
 const EXIT_APP_RUNNING = 3;
 
@@ -225,6 +229,7 @@ async function buildApp({
   helperSource = path.join(appDir, 'mac', `${HELPER_NAME}.swift`),
   xcodeSelect,
   xcrun,
+  lsregister = LSREGISTER,
 } = {}) {
   const started = now();
   if (platform !== 'darwin') throw new BuildError('T-Agent Browser can only be built on macOS');
@@ -295,6 +300,8 @@ async function buildApp({
       const result = await run(path.join(app, 'Contents', 'MacOS', APP_NAME), ['--self-test'], {
         env: { ...env, TAGENT_BROWSER_HEADLESS: '1', TAGENT_BROWSER_USER_DATA: profile, ELECTRON_ENABLE_LOGGING: '0' }, timeout: SELF_TEST_TIMEOUT_MS,
       });
+      // The start registered this passing copy as a browser; take the entry out again. A failure here does not fail the build.
+      await run(lsregister, ['-u', app], { timeout: TOOL_TIMEOUT_MS });
       if (result.error || !SELF_TEST_OK.test(result.stdout)) {
         const why = result.error && result.error.killed ? 'timed out' : (errorLines(result.stderr || result.stdout) || (result.error && result.error.message) || 'no "ok" line');
         throw new BuildError(`The self-test of the built app failed: ${why}`);
@@ -521,4 +528,4 @@ async function main(argv = process.argv.slice(2), { env = process.env, log = mes
 
 if (require.main === module) main().then(code => { process.exitCode = code; });
 
-module.exports = { buildApp, installApp, stageApp, finishApp, STAGED_NAME, main, parseArgs, chooseSigning, extraInfo, devicePlistKeys, defaultBrowserPlistKeys, BuildError, buildHelper, ARCHS, BUNDLE_ID, APP_NAME, CATEGORY, IGNORE, SELF_TEST_OK, HELPER_NAME, AppRunningError, EXIT_APP_RUNNING };
+module.exports = { buildApp, installApp, stageApp, finishApp, STAGED_NAME, main, parseArgs, chooseSigning, extraInfo, devicePlistKeys, defaultBrowserPlistKeys, LSREGISTER, BuildError, buildHelper, ARCHS, BUNDLE_ID, APP_NAME, CATEGORY, IGNORE, SELF_TEST_OK, HELPER_NAME, AppRunningError, EXIT_APP_RUNNING };

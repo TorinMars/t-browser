@@ -51,6 +51,7 @@ if (argv[0] === '--force' && argv[argv.length - 1].endsWith('.app')) { const dir
   iconutil: `${RECORD} const set = argv[2]; if (fs.readdirSync(set).length !== 10) { console.error('Failed to generate ICNS.'); process.exit(1); } fs.writeFileSync(argv[argv.length - 1], 'icns');`,
   lipo: `${RECORD} console.log(process.env.FAKE_ARCHS || 'arm64');`,
   ditto: `${RECORD} fs.cpSync(argv[0], argv[1], { recursive: true, verbatimSymlinks: true }); if (process.env.FAKE_DITTO_FAIL) process.exit(1);`,
+  lsregister: `${RECORD}`,
   pgrep: `${RECORD} const count = path.join(path.dirname(process.env.FAKE_LOG), 'pgrep-count'); fs.appendFileSync(count, 'x');
 if (process.env.FAKE_RUNNING_FROM && fs.statSync(count).size >= Number(process.env.FAKE_RUNNING_FROM)) { console.log('777'); process.exit(0); } process.exit(1);`,
   xattr: `${RECORD} console.error('xattr: ' + argv[argv.length - 1] + ': No such xattr: com.apple.quarantine'); process.exit(1);`,
@@ -92,7 +93,7 @@ function fixture({ version = '9.8.7' } = {}) {
   const logs = [];
   const options = (extra = {}) => ({
     root, appDir, env, tmpDir: tmp, platform: 'darwin', hostArch: 'arm64', arch: 'arm64', pid: 4242, packager, electronVersion: '45.8.2',
-    xcodeSelect: path.join(fakes, 'xcode-select'), xcrun: path.join(fakes, 'xcrun'),
+    xcodeSelect: path.join(fakes, 'xcode-select'), xcrun: path.join(fakes, 'xcrun'), lsregister: path.join(fakes, 'lsregister'),
     log: line => logs.push(line), ...extra, env: { ...env, ...(extra.env || {}) },
   });
   const calls = () => fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
@@ -143,6 +144,8 @@ test('a build packages, signs ad hoc without the certificate, checks, self-tests
     assert.equal(selfTests[0].headless, '1');
     assert.ok(selfTests[0].profile.startsWith(fx.tmp), 'the self-test never sees the real profile');
     assert.equal(result.selfTest, 'passed (T-Agent Browser self-test: ok (app 9.8.7))');
+    assert.deepEqual(calls.filter(call => call.tool === 'lsregister').map(call => call.argv), [['-u', staged]], 'the self-tested copy is unregistered');
+    assert.ok(calls.findIndex(call => call.tool === 'lsregister') > calls.findIndex(call => call.tool === 'app'));
     assert.deepEqual({ app: result.app, version: result.version, arch: result.arch, signing: result.signing }, { app: fx.app, version: '9.8.7', arch: 'arm64', signing: 'adhoc' });
     // Nothing is left behind.
     assert.deepEqual(fs.readdirSync(fx.tmp), []);
@@ -203,7 +206,9 @@ test('failures stop the build with a clear message and leave the old bundle and 
       assert.deepEqual(fs.readdirSync(fx.dist), ['T-Agent Browser.app'], 'the staging folder is removed');
     };
     await failing({ FAKE_VERIFY_FAIL: '1' }, /codesign --verify failed: .*invalid signature/);
+    fs.writeFileSync(fx.env.FAKE_LOG, '');
     await failing({ FAKE_SELF_TEST_FAIL: '1' }, /The self-test of the built app failed: T-Agent Browser self-test: FAILED, no window/);
+    assert.equal(fx.calls().filter(call => call.tool === 'lsregister').length, 1, 'unregistered after a failed self-test too');
     await failing({ FAKE_ARCHS: 'x86_64' }, /architecture "x86_64" instead of "arm64"/);
     process.env.FAKE_PACK_FAIL = '1';
     try { await failing({}, /Packaging failed: could not download Electron/); } finally { delete process.env.FAKE_PACK_FAIL; }
@@ -561,6 +566,8 @@ test('a real ad-hoc build of the app passes codesign --verify and its own --self
     }
     const dest = await installApp({ app, installDir: path.join(dir, 'Applications'), log: () => {} });
     childProcess.execFileSync('codesign', ['--verify', '--deep', '--strict', dest]);
+    const registered = childProcess.execFileSync(build.LSREGISTER, ['-dump'], { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 });
+    assert.ok(!registered.split('\n').some(line => line.startsWith('path:') && line.includes(`${dir}/`)), 'no bundle of this build stays registered with Launch Services');
     assert.deepEqual(fs.readdirSync(distDir), ['T-Agent Browser.app']);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
