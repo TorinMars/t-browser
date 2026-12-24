@@ -10,6 +10,7 @@
 | [browser-app-sites.md](docs/design/browser-app-sites.md) | What websites may do, failed pages, sign-in, clearing browsing data. |
 | [browser-app-diagnostics.md](docs/design/browser-app-diagnostics.md) | What is recorded about errors, and the local debug log. |
 | [browser-app-updates.md](docs/design/browser-app-updates.md) | The rebuild after an update and the restart with progress. |
+| [repository-and-releases.md](docs/design/repository-and-releases.md) | The two repositories, the copies, releases and the pin, and the steps of phase 2. |
 
 ## Paths
 

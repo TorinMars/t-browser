@@ -153,4 +153,6 @@ This app was part of [t-agent](https://github.com/TorinMars/t-agent) (`apps/brow
   (as `shared/recorder-page.js`);
 - the service that rebuilds the installed app after an update.
 
-t-agent still has its own copy of the app. Removing `apps/browser` from t-agent and making t-agent use this repository is a later, separate job.
+The app has its own version line from `3.0.0`, and each version is a GitHub Release with the source archive and its pin
+([docs/design/repository-and-releases.md](docs/design/repository-and-releases.md)). t-agent still has its own copy of the app; making t-agent use a
+release of this repository and removing `apps/browser` are later steps, described there.
