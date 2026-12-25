@@ -114,6 +114,18 @@ test('T-Agent Browser: the toolbar, the address bar, downloads, the New Tab page
       }, match);
       fs.writeFileSync(path.join(SHOTS, name), Buffer.from(data, 'base64'));
     };
+    // The list of the address field is drawn by the bubble view over the page (main/bubbles.js), not by the window's page.
+    const listRows = async selector => {
+      for (const page of app.windows().filter(each => each.url().endsWith('/ui/dist/bubble.html'))) {
+        const count = await page.locator(selector).count().catch(() => 0);
+        if (count) return page;
+      }
+      return null;
+    };
+    const listOnTop = () => app.evaluate(({ BrowserWindow }) => {
+      const view = BrowserWindow.getAllWindows()[0].contentView.children.at(-1);
+      return view.webContents.getURL().endsWith('/ui/dist/bubble.html') && view.getVisible();
+    });
     const openSettings = async () => {
       await ui.evaluate(() => window.tagentBrowser.tabs.create('tagent-browser://settings'));
       await until(() => inContents('tagent-browser://settings', 'document.querySelector("#askRow") ? 1 : 0'), value => value === 1, 'the Settings page');
@@ -191,12 +203,9 @@ test('T-Agent Browser: the toolbar, the address bar, downloads, the New Tab page
       await field.click();
       await field.fill('');
       await field.pressSequentially('weather');
-      await ui.waitForSelector('.suggestion.search');
-      assert.deepEqual(await ui.locator('.suggestion.search .suggestionTitle').allTextContents(), ['weather forecast', 'weather today']);
-      assert.equal(await ui.evaluate(() => {
-        const row = document.querySelector('.suggestion.search').getBoundingClientRect();
-        return Boolean(document.elementFromPoint(row.x + 20, row.y + row.height / 2)?.closest('#suggestions'));
-      }), true, 'the list is really on screen below the toolbar');
+      const list = await until(() => listRows('.suggestion.search'), Boolean, 'the suggestions of the engine');
+      await until(() => list.locator('.suggestion.search .suggestionTitle').allTextContents(), titles => titles.join() === 'weather forecast,weather today', 'both phrases');
+      await until(listOnTop, Boolean, 'the list above the page');
       assert.equal(asked.at(-1).q, 'weather');
       assert.equal(asked.at(-1).cookie, '');
       const count = asked.length;
@@ -207,8 +216,8 @@ test('T-Agent Browser: the toolbar, the address bar, downloads, the New Tab page
       // completion and engine suggestions together, for the screenshot
       if (SHOTS) {
         await field.pressSequentially('12');
-        await ui.waitForSelector('.suggestion.search');
-        await ui.screenshot({ path: path.join(SHOTS, 'address-suggestions.png') });
+        const shown = await until(() => listRows('.suggestion.search'), Boolean, 'the list');
+        await shown.screenshot({ path: path.join(SHOTS, 'address-suggestions.png') });
       }
       await ui.keyboard.press('Escape');
       await ui.keyboard.press('Escape');
@@ -221,7 +230,7 @@ test('T-Agent Browser: the toolbar, the address bar, downloads, the New Tab page
       await field.pressSequentially('rain');
       await new Promise(resolve => setTimeout(resolve, 600));
       assert.equal(asked.length, off);
-      assert.equal(await ui.locator('.suggestion.search').count(), 0);
+      assert.equal(await listRows('.suggestion.search'), null);
       await ui.keyboard.press('Escape');
     });
 
