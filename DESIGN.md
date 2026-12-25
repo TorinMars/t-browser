@@ -41,3 +41,4 @@ are files of [t-agent](https://github.com/TorinMars/t-agent).
 - **3.2.2** (2026-12-25): Take back ends a session's recording and network capture at once, a recorded tab says so, and file: with one slash is a local file
 - **3.3.0** (2026-12-25): Private windows: File > New Private Window keeps no history, cookies or tabs, and agent sessions and extensions cannot see it
 - **3.4.0** (2026-12-25): Page info opens at the lock and a bookmark bubble at the star and Cmd+D, both over the page
+- **3.5.0** (2026-12-25): Search Tabs (Shift+Cmd+A) lists and filters the open and recently closed tabs, and the address suggestions now lie over the page instead of hiding it
