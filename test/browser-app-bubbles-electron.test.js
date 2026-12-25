@@ -57,12 +57,21 @@ async function withApp(t, run) {
   }
 }
 
+// The window's own page draws the lock of an http page. What it shows instead is in the message when it does not.
+const lockShown = page => until(() => page.evaluate(async () => ({
+  lock: document.querySelector('.lock')?.dataset.lock || null,
+  address: document.getElementById('address')?.value,
+  focused: document.activeElement?.id,
+  tabs: [...document.querySelectorAll('.tab .title')].map(node => node.textContent),
+  main: (await window.tagentBrowser.tabs.list()).tabs.map(tab => tab.url),
+})), shown => shown.lock === 'insecure', 'the lock of the page', 30000);
+
 // Loads an address in the active tab of a window, as the person typing it does, and waits for the lock of it.
 async function visit(page, address) {
   const { activeId } = await page.evaluate(() => window.tagentBrowser.tabs.list());
   await page.evaluate(([id, text]) => window.tagentBrowser.tabs.navigate(id, text), [activeId, address]);
   await until(() => page.evaluate(() => window.tagentBrowser.tabs.list()), list => list.tabs.some(tab => tab.id === activeId && tab.title === 'Invoices' && !tab.loading), 'the page');
-  await page.waitForSelector('.lock[data-lock="insecure"]');
+  await lockShown(page);
   return activeId;
 }
 
@@ -111,7 +120,7 @@ test('page info: a visible view above the page inside the window, with the site 
     await ui.evaluate(() => window.tagentBrowser.tabs.create(''));
     await bubbleGone(app, ui);
     await ui.evaluate(id => window.tagentBrowser.tabs.activate(id), first);
-    await ui.waitForSelector('.lock[data-lock="insecure"]');
+    await lockShown(ui);
     await ui.click('.lock');
     await bubbleShown(app, ui);
     await ui.click('.lock');
