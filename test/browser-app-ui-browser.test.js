@@ -73,6 +73,8 @@ function fakeBrowser({ bookmarks, lang, windowButtons = false, privateWindow = f
   const marked = new Set();
   const bar = bookmarks ? [{ id: 'b1', kind: 'bookmark', title: 'Docs', url: 'https://docs.test/' }, { id: 'f1', kind: 'folder', title: 'Work' }, { id: 'b2', kind: 'bookmark', title: 'Mail', url: 'https://mail.test/' }] : [];
   api.bubble = { open: rec('bubbleOpen', { open: true }), close: rec('bubbleClose', true), rows: rec('rows', true) };
+  // The stored site icons: one for the first bookmark of the bar.
+  api.icons = { get: () => Promise.resolve({ 'docs.test': 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==' }) };
   // The fake's bookmarks are changed by the test (window.__mark), as the bubble and the main process do.
   window.__mark = (url, on) => { if (on) marked.add(url); else marked.delete(url); window.__emit('data', 'bookmarks', {}); };
   api.bookmarks = {
@@ -429,6 +431,9 @@ test('the bookmarks of the bar', { skip: SKIP }, async () => {
   await emit(second.page, 'page', 'bookmarksBar', { visible: true });
   await second.page.waitForSelector('#bookmarks .bookmark');
   assert.deepEqual(await second.page.$$eval('#bookmarks .bookmark', nodes => nodes.map(node => node.textContent)), ['Docs', 'Work', 'Mail']);
+  // The stored icon instead of the star; the others keep their glyph.
+  await second.page.waitForSelector('#bookmarks .bookmark[data-id="b1"] img[src^="data:image/"]');
+  assert.equal(await second.page.$$eval('#bookmarks .bookmark img', nodes => nodes.length), 1);
   await second.page.click('#bookmarks .bookmark >> nth=2');
   assert.deepEqual((await called(second.page, 'navigate'))[0], ['navigate', 1, 'https://mail.test/']);
   await second.page.click('#bookmarks .bookmark.folder');

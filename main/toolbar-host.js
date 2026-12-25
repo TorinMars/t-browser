@@ -21,7 +21,7 @@ function suggestEndpoint({ engine, headless, env = process.env }) {
   return ENDPOINTS[engine] || '';
 }
 
-function createToolbarHost({ electron, browser, settings, saveSettings, headless, bookmarks, history, control, internalPageOf, holds, openPage, downloadsSeen }) {
+function createToolbarHost({ electron, browser, settings, saveSettings, headless, bookmarks, history, control, internalPageOf, holds, openPage, downloadsSeen, icons = null }) {
   const { ipcMain, Menu, clipboard, shell } = electron;
 
   // The engine's suggestions for typed text, as rows that search for the phrase.
@@ -101,7 +101,13 @@ function createToolbarHost({ electron, browser, settings, saveSettings, headless
     const engine = ENGINES.find(item => item.id === settings.search.engine);
     const name = engine ? engine.name : '';
     // The New Tab page of a private window has no tiles.
-    return isPrivate ? { private: true, tiles: [], engine: name } : { tiles: mostVisited(history.topPages(), settings.newTab.hidden), engine: name };
+    if (isPrivate) return { private: true, tiles: [], engine: name };
+    // The page has none of the data requests: its tiles bring their icons.
+    const tiles = mostVisited(history.topPages(), settings.newTab.hidden).map(tile => {
+      const icon = icons?.forUrl(tile.url);
+      return icon ? { ...tile, icon } : tile;
+    });
+    return { tiles, engine: name };
   };
   fromNewTab(NEWTAB_CHANNELS.state, event => newTabState(inPrivate(event)));
   fromNewTab(NEWTAB_CHANNELS.remove, (event, host) => {

@@ -6,7 +6,7 @@ import IconButton from '@mui/material/IconButton';
 import InputBase from '@mui/material/InputBase';
 import Paper from '@mui/material/Paper';
 import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
-import { Letter } from './PageShell.jsx';
+import { SiteIcon } from './PageShell.jsx';
 import { moveHighlight, suggestionLabel } from './model.mjs';
 import { letterOf } from './internal-model.mjs';
 import './browser-icons.jsx';
@@ -112,7 +112,7 @@ export function NewTab({ api }) {
           {state.tiles.map(tile => (
             <Box key={tile.host} className="tile" data-host={tile.host} sx={{ position: 'relative', '&:hover .tileRemove, &:focus-within .tileRemove': { opacity: 1 } }}>
               <ButtonBase component="a" href={tile.url} title={tile.url} sx={{ display: 'flex', flexDirection: 'column', gap: 1, width: 112, height: 104, borderRadius: 2, color: 'inherit', '&:hover': { bgcolor: 'action.hover' } }}>
-                <Letter text={letterOf(tile.title, tile.url)} size={48} />
+                <SiteIcon icon={tile.icon} text={letterOf(tile.title, tile.url)} size={32} box={48} sx={{ borderRadius: '50%', bgcolor: 'action.selected' }} />
                 <Box className="tileTitle" translate="no" sx={{ width: 96, fontSize: 12, textAlign: 'center', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{tile.title}</Box>
               </ButtonBase>
               <IconButton className="tileRemove" size="small" aria-label="Remove this site" title="Remove this site" onClick={() => api.newtab.remove(tile.host).then(setState).catch(() => {})} sx={{ position: 'absolute', top: 0, right: 0, opacity: 0, width: 28, height: 28 }}>

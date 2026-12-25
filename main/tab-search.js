@@ -22,13 +22,16 @@ function tabRows(own, shells) {
   return ordered.flatMap(shell => shell.tabs.list().tabs.map(tab => rowOf(shell, tab)));
 }
 
-// The closed tabs, newest first: a key to reopen one by, and when it was closed.
-const closedRows = entries => entries.slice(0, CLOSED_LIMIT).map(entry => ({ key: entry.key, title: entry.title || '', url: entry.url, at: entry.closedAt }));
+// The closed tabs, newest first: a key to reopen one by, when it was closed, and the stored icon of its site when there is one.
+const closedRows = (entries, iconOf = () => null) => entries.slice(0, CLOSED_LIMIT).map(entry => {
+  const icon = iconOf(entry.url);
+  return { key: entry.key, title: entry.title || '', url: entry.url, at: entry.closedAt, ...(icon ? { icon } : {}) };
+});
 
-function searchData(browser, shell, now) {
+function searchData(browser, shell, now, iconOf) {
   const inPrivate = shell.private === true;
   const shells = inPrivate ? browser.everyShell().filter(each => each.private) : browser.allShells();
-  return { private: inPrivate, windowId: shell.id, now, tabs: tabRows(shell, shells), closed: inPrivate ? [] : closedRows(browser.closedList(CLOSED_LIMIT)) };
+  return { private: inPrivate, windowId: shell.id, now, tabs: tabRows(shell, shells), closed: inPrivate ? [] : closedRows(browser.closedList(CLOSED_LIMIT), iconOf) };
 }
 
 module.exports = { searchData, tabRows, closedRows, CLOSED_LIMIT };

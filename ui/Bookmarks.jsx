@@ -15,7 +15,9 @@ import Snackbar from '@mui/material/Snackbar';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
-import { PageShell, Empty, Letter } from './PageShell.jsx';
+import { PageShell, Empty, SiteIcon } from './PageShell.jsx';
+import { useSiteIcons } from './SiteIcon.jsx';
+import { iconFor } from './model.mjs';
 import { findNode, folderList, hostOfUrl, letterOf, pathTo } from './internal-model.mjs';
 
 // The folder the address asks for: tagent-browser://bookmarks/?folder=<id> (the bookmarks bar's folders open here).
@@ -84,6 +86,7 @@ export function Bookmarks({ api, search }) {
   const searching = Boolean(text.trim());
   const items = searching ? found : (folder ? folder.children : []);
   const trail = folder ? pathTo(tree, folder.id) : null;
+  const icons = useSiteIcons(api, items.map(item => item.url).filter(Boolean));
 
   const save = values => {
     const done = () => { setEdit(null); load(); };
@@ -140,7 +143,7 @@ export function Bookmarks({ api, search }) {
                         )
                         : (
                           <>
-                            <Letter text={letterOf(item.title, item.url)} />
+                            <SiteIcon icon={iconFor(icons, item.url)} text={letterOf(item.title, item.url)} />
                             <Box component="a" className="link" href={item.url} title={item.url} sx={{ flex: 1, minWidth: 0, display: 'block', py: 0.5 }}>
                               <Typography className="title" variant="body1" noWrap>{item.title || item.url}</Typography>
                               <Typography className="host" variant="caption" color="text.secondary" noWrap component="div">{hostOfUrl(item.url)}</Typography>

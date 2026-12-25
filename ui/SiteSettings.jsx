@@ -12,17 +12,19 @@ import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { PageShell, Empty, Letter } from './PageShell.jsx';
+import { PageShell, Empty, SiteIcon } from './PageShell.jsx';
+import { useSiteIcons } from './SiteIcon.jsx';
+import { iconFor } from './model.mjs';
 import { permissionLabel, siteRows, letterOf } from './internal-model.mjs';
 
 const STATES = [['ask', 'Ask'], ['allow', 'Allow'], ['block', 'Block']];
 
 // One site: each permission with its state, and Remove.
-function Site({ site, kinds, all, change, remove }) {
+function Site({ site, icon, kinds, all, change, remove }) {
   return (
     <Paper variant="outlined" component="section" className="site" data-origin={site.origin} sx={{ mb: 2 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, px: 2, minHeight: 56 }}>
-        <Letter text={letterOf('', site.origin)} />
+        <SiteIcon icon={icon} text={letterOf('', site.origin)} />
         <Typography variant="subtitle1" component="h2" translate="no" sx={{ flex: 1, minWidth: 0 }} noWrap>{site.origin}</Typography>
         {Object.keys(site.permissions).length > 0 && <Button className="removeSite" color="inherit" onClick={() => remove(site.origin)}>Remove</Button>}
       </Box>
@@ -54,6 +56,7 @@ export function SiteSettings({ api, search }) {
   const sites = state ? [...state.sites] : [];
   const at = sites.findIndex(site => site.origin === current);
   const first = current ? (at >= 0 ? sites.splice(at, 1)[0] : { origin: current, permissions: {} }) : null;
+  const icons = useSiteIcons(api, [...(first ? [first] : []), ...sites].map(site => site.origin));
   return (
     <PageShell
       title="Site settings"
@@ -61,8 +64,8 @@ export function SiteSettings({ api, search }) {
       actions={<Button id="resetSites" color="inherit" disabled={!state || !state.sites.length} onClick={() => setResetting(true)}>Reset all</Button>}
     >
       {problem && <Typography role="alert" color="error.main" sx={{ pb: 2 }}>{problem}</Typography>}
-      {first && state && <Site site={first} kinds={state.kinds} all change={change} remove={remove} />}
-      {sites.map(site => <Site key={site.origin} site={site} kinds={state.kinds} change={change} remove={remove} />)}
+      {first && state && <Site site={first} icon={iconFor(icons, first.origin)} kinds={state.kinds} all change={change} remove={remove} />}
+      {sites.map(site => <Site key={site.origin} site={site} icon={iconFor(icons, site.origin)} kinds={state.kinds} change={change} remove={remove} />)}
       {state && !first && !sites.length && <Empty>No site has a saved choice. Sites ask when they need something.</Empty>}
       <Dialog open={resetting} onClose={() => setResetting(false)} fullWidth maxWidth="xs">
         <DialogTitle>Reset all site permissions?</DialogTitle>

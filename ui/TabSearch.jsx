@@ -48,7 +48,7 @@ export function TabSearch({ api, data }) {
       <Box key={rowKey(item)} role="option" aria-selected={index === at} className={`tabRow ${isClosed ? 'closed' : 'open'}`} data-id={isClosed ? item.key : item.id}
         onClick={() => go(item)} onMouseMove={() => { if (index !== at) setHighlight(index); }}
         sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, height: 44, cursor: 'pointer', bgcolor: index === at ? 'action.selected' : 'transparent' }}>
-        <TabIcon tab={item} privateWindow={data.private} />
+        <TabIcon tab={isClosed ? { ...item, favicon: item.icon } : item} privateWindow={data.private} />
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Box className="tabRowTitle" translate={item.title ? 'no' : undefined} sx={{ fontSize: 13, ...LINE }}>{label}</Box>
           <Box sx={{ display: 'flex', fontSize: 12, color: 'text.secondary', minWidth: 0 }}>

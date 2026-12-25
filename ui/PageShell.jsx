@@ -3,6 +3,7 @@ import InputBase from '@mui/material/InputBase';
 import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
 import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
+import { SiteImage } from './SiteIcon.jsx';
 
 // The frame of every internal page (MD2): a 56px app bar with the title, an optional search field and the page's actions, and the content in a
 // centred column of at most 960px. The search field is a 40px pill on the bar.
@@ -37,4 +38,9 @@ export function Empty({ children }) {
 // A round letter in place of a favicon (the browser's own pages fetch no images).
 export function Letter({ text, size = 32 }) {
   return <Box aria-hidden="true" sx={{ width: size, height: size, flex: 'none', borderRadius: '50%', bgcolor: 'action.selected', color: 'text.secondary', fontSize: size / 2.2, lineHeight: `${size}px`, textAlign: 'center' }}>{text}</Box>;
+}
+
+// The stored icon of a site, or its letter. `box` is the place it takes (the letter fills it); the picture is `size` px.
+export function SiteIcon({ icon, text, size = 16, box = 32, sx }) {
+  return <SiteImage icon={icon} size={size} box={box} sx={sx} fallback={<Letter text={text} size={box} />} />;
 }

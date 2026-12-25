@@ -69,8 +69,8 @@ right edge on the button's.
 
 - **Content** (`main/tab-search.js`): a search field with the keyboard; "Open tabs", the tabs of this window in the order of the strip and then
   those of the other windows of the same kind, each with its icon or first letter, title, host (and "Window 2" for another window), a sound mark,
-  the agent mark and, on the highlighted row, a close button; then "Recently closed", up to five entries of the closed-tab list with how long ago.
-  For each tab the bubble gets its id, window id, title, address, icon address and those flags, nothing else.
+  the agent mark and, on the highlighted row, a close button; then "Recently closed", up to five entries of the closed-tab list with how long ago
+  and the stored icon of the site. For each open tab the bubble gets its id, window id, title, address, icon address and those flags, nothing else.
 - **Typing** filters both lists by title and address (case ignored, every typed word must match). "No tabs match" when nothing is left.
 - **Keys.** Up and Down move the highlight (it wraps), Return or a click goes to the tab (its window comes to the front) or reopens the closed
   one, Escape closes. The close button of a row closes that tab, with the page's question about unsaved changes when it has one.
@@ -88,7 +88,7 @@ visible around and under it. Before v3.5.0 the page in front was hidden while th
 
 - **The window's page keeps everything else** (`Toolbar.jsx`): asking for the rows, the completion, Up, Down, Return, Escape and Tab, the input
   method. It hands the rows and the highlight to the bubble whenever they change (`bubble:rows`), and no rows when the list closes. The rows are
-  drawn by `SuggestionRows.jsx`. The New Tab page's own list stays inside that page.
+  drawn by `SuggestionRows.jsx`; the main process adds the stored site icon to bookmark and history rows. The New Tab page's own list stays inside that page.
 - **No keyboard.** The bubble is shown without the focus (`takesFocus`), its view does not take it on loading (`focusOnNavigation: false`), and
   losing the focus or a window event does not close it (`closeOnBlur`, `closeWithWindow`): it closes when the window's page says so (the field
   lost the focus, Escape, a navigation started). Rows that arrive late do not replace a bubble that has the keyboard.

@@ -30,6 +30,9 @@ const twin = (id, accelerator, action, args) => ({ id, label: id, accelerator, a
 // A title (else the address) as a menu label: the person's own text, cut, with "&" kept as it is.
 const pageLabel = entry => String(entry.title || entry.url).slice(0, 60).replace(/&/g, '&&');
 
+// The picture of an entry's site, when it has one (menuIcon below).
+const iconOf = entry => (entry.icon ? { icon: entry.icon } : {});
+
 // Tabs and pages: Save Page As, View Source, Duplicate, Pin and Mute, and the closed tabs and visited pages of the History menu. Added to the
 // template below.
 function addTabItems(template, closedTabs, visited) {
@@ -43,12 +46,12 @@ function addTabItems(template, closedTabs, visited) {
     { id: 'pinTab', label: 'Pin or Unpin Tab', action: 'pinTab' },
     { id: 'muteTab', label: 'Mute or Unmute Tab', action: 'muteTab' });
   const closed = closedTabs.slice(0, 10).map((entry, back) => ({
-    id: `closedTab${back}`, user: true, label: pageLabel(entry), action: 'reopenClosedEntry', args: [back],
+    id: `closedTab${back}`, user: true, label: pageLabel(entry), action: 'reopenClosedEntry', args: [back], ...iconOf(entry),
   }));
   menu('history').push({ id: 'sepClosed', type: 'separator' }, ...(closed.length
     ? [{ id: 'recentlyClosed', label: 'Recently Closed', submenu: closed }]
     : [{ id: 'recentlyClosed', label: 'No Recently Closed Tabs', action: 'reopenClosedEntry', enabled: false }]));
-  const pages = visited.slice(0, 10).map((entry, at) => ({ id: `visitedPage${at}`, user: true, label: pageLabel(entry), action: 'openVisited', args: [entry.url] }));
+  const pages = visited.slice(0, 10).map((entry, at) => ({ id: `visitedPage${at}`, user: true, label: pageLabel(entry), action: 'openVisited', args: [entry.url], ...iconOf(entry) }));
   menu('history').push(...(pages.length
     ? [{ id: 'recentlyVisited', label: 'Recently Visited', submenu: pages }]
     : [{ id: 'recentlyVisited', label: 'No Recently Visited Pages', action: 'openVisited', enabled: false }]));
@@ -358,11 +361,19 @@ function toElectronItems(items, dispatch, t = text => text) {
     if (item.enabled === false) out.enabled = false;
     if (item.role) out.role = item.role;
     if (item.accelerator) out.accelerator = item.accelerator;
+    if (item.icon) out.icon = item.icon;
     if (item.hidden) { out.visible = false; out.acceleratorWorksWhenHidden = true; }
     if (item.action) out.click = () => { dispatch(item.action, ...(item.args || [])); };
     if (item.submenu) out.submenu = toElectronItems(item.submenu, dispatch, t);
     return out;
   });
+}
+
+// A stored site icon as a 16 px menu picture, or null. nativeImage reads PNG and JPEG; the whole picture is kept for a sharp Retina menu.
+function menuIcon(nativeImage, data) {
+  const image = nativeImage.createFromBuffer(data);
+  if (image.isEmpty()) return null;
+  return nativeImage.createFromBuffer(data, { scaleFactor: image.getSize().width / 16 });
 }
 
 // The Electron part: builds and sets the application menu. `dispatcher` is createDispatcher(...).
@@ -373,4 +384,4 @@ function installMenu(dispatcher, { appName, closedTabs, visited } = {}) {
   return menu;
 }
 
-module.exports = { ACTIONS, buildTemplate, flattenTemplate, createDispatcher, toElectronItems, installMenu };
+module.exports = { ACTIONS, buildTemplate, flattenTemplate, createDispatcher, toElectronItems, installMenu, menuIcon };

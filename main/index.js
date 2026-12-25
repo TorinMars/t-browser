@@ -9,7 +9,7 @@
 const path = require('node:path');
 const { app, session, dialog } = require('electron');
 const { createBrowser } = require('./window');
-const { createDispatcher, installMenu } = require('./menu');
+const { createDispatcher, installMenu, menuIcon } = require('./menu');
 const { createZoomStore, createPrivateZoom } = require('./zoom-store');
 const { createPrivateSession, createIconFetcher } = require('./private-session');
 const { windowFacade, registerPageIpc, watchTabs } = require('./page-actions');
@@ -23,6 +23,7 @@ const { registerInternalScheme } = require('./internal-pages');
 const { createDataHost, openInternal } = require('./data-host');
 const { createBridgeHost } = require('./bridge-host'); // item 2.2
 const { createBubbles } = require('./bubbles');
+const { hostKey } = require('./site-icons');
 const { createDiagnostics } = require('./diag-host');
 const { createDebugLog } = require('./debug-log-host');
 const { createPopup } = require('./popup-menu');
@@ -174,7 +175,7 @@ app.whenReady().then(async () => {
     extensionIds: () => extensionStore.list().map(entry => entry.id),
   });
   // The bubbles over the page: page info (the lock), the bookmark bubble (the star, Cmd+D) and tab search (Shift+Cmd+A).
-  bubbles = createBubbles({ electron: require('electron'), browser, privateSession, bookmarks: data.stores.bookmarks, sites: siteHost });
+  bubbles = createBubbles({ electron: require('electron'), browser, privateSession, bookmarks: data.stores.bookmarks, sites: siteHost, icons: data.stores.icons });
   // Item 2.2: the bridge to the T-Agent engine (agent sessions drive this browser) and its small pairing window; off in a test run.
   bridge = createBridgeHost({ electron: require('electron'), browser, userData, headless, version: app.getVersion(), session: profile, bookmarks: data.stores.bookmarks });
   bridgeRef = bridge; // the site host asks which tabs a session holds
@@ -215,18 +216,28 @@ app.whenReady().then(async () => {
   registerPageIpc({ dispatcher, shellOf: browser.everyShellOf });
   watchTabs({ session: profile, zoom, shells: browser.everyShell, privateSession, privateZoom });
   const visitedPages = () => data.stores.history.recent(10);
+  // The stored icon of an entry of the History menu; a kind that nativeImage cannot read (SVG, GIF) gives none.
+  const withIcon = entry => {
+    const icon = data.stores.icons.get(hostKey(entry.url));
+    const image = icon && menuIcon(require('electron').nativeImage, icon.data);
+    return image ? { ...entry, icon: image } : entry;
+  };
+  // What the list of visited pages shows, the icons included.
+  const visitedKey = visited => JSON.stringify(visited.map(entry => [entry.url, entry.title, data.stores.icons.get(hostKey(entry.url))?.source]));
   let shownVisited = '';
   const appMenu = () => {
     const visited = visitedPages();
-    shownVisited = JSON.stringify(visited);
-    installMenu(dispatcher, { closedTabs: browser.closedList(10), visited });
+    shownVisited = visitedKey(visited);
+    installMenu(dispatcher, { closedTabs: browser.closedList(10).map(withIcon), visited: visited.map(withIcon) });
   };
   appMenu();
   // The menu follows the history, at most about once a second, and only when its list of pages changes.
   let menuTimer = null;
-  data.onHistoryChange(() => {
-    menuTimer ||= setTimeout(() => { menuTimer = null; if (JSON.stringify(visitedPages()) !== shownVisited) appMenu(); }, 1000);
-  });
+  const followHistory = () => {
+    menuTimer ||= setTimeout(() => { menuTimer = null; if (visitedKey(visitedPages()) !== shownVisited) appMenu(); }, 1000);
+  };
+  data.onHistoryChange(followHistory);
+  data.onIconsChange(followHistory);
   browser.onClosedChange(() => setImmediate(appMenu));
   i18n.onLanguageChange(appMenu); // the Language setting: the menu bar is built again
   // The last session comes back (windows, tabs, the active tab); the start page of the environment joins it as one more tab.

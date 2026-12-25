@@ -87,7 +87,13 @@ function folderList(tree) {
 
 // createBubbles({ electron, browser, privateSession, bookmarks, sites, now, log })
 //   sites   { saved(origin, inPrivate) -> [{ kind, value }] }: the saved permission answers (site-host.js)
-function createBubbles({ electron, browser, privateSession = null, bookmarks, sites, now = Date.now }) {
+//   icons   the stored site icons (site-icons.js): read only, also for a private window
+function createBubbles({ electron, browser, privateSession = null, bookmarks, sites, icons = null, now = Date.now }) {
+  const iconOf = url => icons?.forUrl(url) || null;
+  const withIcon = row => {
+    const icon = row.kind === 'search' ? null : iconOf(row.url);
+    return icon ? { ...row, icon } : row;
+  };
   const { WebContentsView, ipcMain } = electron;
   const entries = new Map(); // shell id -> { shell, view, current, lastBlur, ticket }
   let openings = 0;
@@ -150,7 +156,7 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
 
   // What the bubble of a kind shows for the tab in front, or null when there is no such bubble for it.
   async function gather(shell, tab, kind, options) {
-    if (kind === 'tabSearch') return searchData(browser, shell, now());
+    if (kind === 'tabSearch') return searchData(browser, shell, now(), iconOf);
     if (kind === 'pageInfo') {
       const origin = originOf(tab.url);
       const contents = shell.tabs.contentsFor(tab.id);
@@ -229,7 +235,7 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
     }
     entry.ticket += 1; // a bubble whose data is being read does not come on top of the list
     entry.pending = null;
-    const data = { rows: cleaned, highlight: Number.isInteger(highlight) && highlight >= 0 && highlight < cleaned.length ? highlight : -1, private: shell.private };
+    const data = { rows: cleaned.map(withIcon), highlight: Number.isInteger(highlight) && highlight >= 0 && highlight < cleaned.length ? highlight : -1, private: shell.private };
     const { current } = entry;
     if (!current) { show(entry, { kind: 'suggestions', data, tabId: tab.id, url: tab.url, anchor }); return true; }
     Object.assign(current, { data, tabId: tab.id, url: tab.url, anchor: boxOf(anchor) });
@@ -327,7 +333,7 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
       entry.refresh = setImmediate(() => {
         entry.refresh = null;
         if (entry.current?.kind !== 'tabSearch' || entry.shell.win.isDestroyed()) return;
-        entry.current.data = searchData(browser, entry.shell, now());
+        entry.current.data = searchData(browser, entry.shell, now(), iconOf);
         send(entry);
       });
     }

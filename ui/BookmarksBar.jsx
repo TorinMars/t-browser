@@ -5,7 +5,8 @@ import IconButton from '@mui/material/IconButton';
 import Paper from '@mui/material/Paper';
 import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
 import './browser-icons.jsx';
-import { fittingCount } from './model.mjs';
+import { fittingCount, iconFor } from './model.mjs';
+import { SiteImage, useSiteIcons } from './SiteIcon.jsx';
 
 // The bookmarks bar (Cmd+Shift+B): the bookmarks and folders of the "Bookmarks bar" folder (api.bookmarks.bar()), asked again whenever the data changes.
 // A bookmark opens in the tab in front (a middle click opens a new tab). Folders, the items that do not fit ("»") and the right click menus are
@@ -25,6 +26,7 @@ export function BookmarksBar({ api, activeId, height }) {
   const row = useRef(null);
   const load = useCallback(() => api.bookmarks.bar().then(setItems).catch(() => setItems([])), [api]);
   useEffect(() => { load(); return api.data.on('bookmarks', load); }, [api, load]);
+  const icons = useSiteIcons(api, items.map(item => item.url).filter(Boolean));
   useEffect(() => api.page.on('bookmarkDeleted', setDeleted), [api]);
   useEffect(() => {
     if (!deleted) return undefined;
@@ -57,7 +59,9 @@ export function BookmarksBar({ api, activeId, height }) {
               onClick={event => open(event, item)} onContextMenu={event => menu(event, item.id)}
               onAuxClick={event => { if (event.button === 1 && item.kind !== 'folder') { event.preventDefault(); api.tabs.create(item.url); } }}
               sx={{ ...ITEM, ...(at >= fit && { visibility: 'hidden' }) }} tabIndex={at >= fit ? -1 : 0}>
-              <Icon name={item.kind === 'folder' ? 'folder' : 'star'} size={14} />
+              {item.kind === 'folder'
+                ? <Icon name="folder" size={14} />
+                : <SiteImage icon={iconFor(icons, item.url)} size={14} fallback={<Icon name="star" size={14} />} />}
               <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.title || item.url}</Box>
             </Button>
           ))

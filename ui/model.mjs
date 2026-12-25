@@ -136,6 +136,32 @@ export function initialOf(tab) {
   return text ? text.slice(0, 1).toUpperCase() : '';
 }
 
+// ---- Stored site icons (main/site-icons.js) ----
+
+const ICON_REQUEST = 200; // the most hosts one request takes
+
+// The key of an address's site: its host with the port, in lower case. '' for an address that is no web page.
+export function siteHost(url) {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.host.toLowerCase() : '';
+  } catch { return ''; }
+}
+
+// The hosts of a list's addresses, each once, in groups a request takes.
+export function iconHostGroups(urls) {
+  const hosts = [...new Set(urls.map(siteHost).filter(Boolean))].sort();
+  const groups = [];
+  for (let at = 0; at < hosts.length; at += ICON_REQUEST) groups.push(hosts.slice(at, at + ICON_REQUEST));
+  return groups;
+}
+
+// The icon of an address's site in the answer of a request, or null.
+export function iconFor(icons, url) {
+  const host = siteHost(url);
+  return Object.hasOwn(icons, host) ? icons[host] : null;
+}
+
 // ---- Tab search ----
 
 // The rows that match what is typed: every word, in the title or the address, case ignored.

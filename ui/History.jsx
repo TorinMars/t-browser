@@ -15,7 +15,9 @@ import Radio from '@mui/material/Radio';
 import RadioGroup from '@mui/material/RadioGroup';
 import Typography from '@mui/material/Typography';
 import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
-import { PageShell, Empty, Letter } from './PageShell.jsx';
+import { PageShell, Empty, SiteIcon } from './PageShell.jsx';
+import { useSiteIcons } from './SiteIcon.jsx';
+import { iconFor } from './model.mjs';
 import { CLEAR_KINDS, CLEAR_RANGES, dayKind, groupByDay, hostOfUrl, letterOf } from './internal-model.mjs';
 
 const PAGE = 100;
@@ -82,6 +84,7 @@ export function History({ api }) {
   };
   const clear = options => api.clearData(options).then(() => { setClearing(false); load(); });
 
+  const icons = useSiteIcons(api, (entries || []).map(entry => entry.url));
   const groups = groupByDay(entries || []);
   return (
     <PageShell
@@ -100,7 +103,7 @@ export function History({ api }) {
                 {group.entries.map(entry => (
                   <ListItem key={entry.id} className="visit" data-id={entry.id} divider sx={{ gap: 2, py: 0.5, minHeight: 56 }}>
                     <Typography className="time" variant="body2" color="text.secondary" sx={{ width: 56, flex: 'none' }}>{new Date(entry.time).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</Typography>
-                    <Letter text={letterOf(entry.title, entry.url)} />
+                    <SiteIcon icon={iconFor(icons, entry.url)} text={letterOf(entry.title, entry.url)} />
                     <Box component="a" className="link" href={entry.url} title={entry.url} sx={{ flex: 1, minWidth: 0, display: 'block', py: 0.5 }}>
                       <Typography className="title" variant="body1" noWrap>{entry.title || entry.url}</Typography>
                       <Typography className="host" variant="caption" color="text.secondary" noWrap component="div">{hostOfUrl(entry.url)}</Typography>

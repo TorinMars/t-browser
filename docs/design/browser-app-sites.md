@@ -49,7 +49,7 @@ The `login` event (basic and proxy authentication) opens a small window of the a
 
 ### Clearing browsing data
 
-The History page's "Clear browsing data": a time range and four kinds: browsing history, download history (both follow the range; running downloads stay), cookies and other site data, cached files (both always all time, and the dialog says so). Cookies and site data use `session.clearData` without the origins of installed extensions, plus the HTTP sign-in cache. The pairing with the engine (`bridge-pairing.json`), bookmarks, saved site permissions, extensions and their storage are not touched.
+The History page's "Clear browsing data": a time range and four kinds: browsing history, download history (both follow the range; running downloads stay), cookies and other site data, cached files (both always all time, and the dialog says so). Cookies and site data use `session.clearData` without the origins of installed extensions, plus the HTTP sign-in cache. The pairing with the engine (`bridge-pairing.json`), bookmarks, saved site permissions, extensions and their storage are not touched. Browsing history cleared for all time also removes the stored site icons of sites without a bookmark ("Site icons" in [browser-app-data.md](browser-app-data.md)).
 
 ## Not done
 

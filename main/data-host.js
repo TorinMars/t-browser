@@ -1,5 +1,5 @@
 'use strict';
-// The browser's data (item 1.5) put together: the three stores (bookmarks.js, history.js, downloads.js), the requests of the UI windows and of the
+// The browser's data (item 1.5) put together: the stores (bookmarks.js, history.js, downloads.js, site-icons.js), the requests of the UI windows and of the
 // browser's own pages (DATA_CHANNELS of ipc-surface.js), the history recording of every top-level navigation, the downloads of the profile, the
 // address suggestions, the menu items History / Downloads / Bookmark Manager / Bookmark This Page, and the bookmarks bar flag in the settings file.
 // Two layers: createDataApi() is plain logic (one function per channel; tested with real stores in test/browser-app-data.test.js), and
@@ -8,7 +8,8 @@ const fs = require('node:fs');
 const { DATA_CHANNELS, DATA_EVENT_CHANNEL, DATA_EVENTS, CHROME_CHANNELS, SETTINGS_CHANNELS, COMMAND_CHANNEL, COMMANDS } = require('./ipc-surface');
 const { changeSearch, normalizeSearch } = require('./search-engines');
 const { createBookmarkStore, BAR } = require('./bookmarks');
-const { createHistory, historyFile } = require('./history');
+const { createHistory, historyFile, recordable } = require('./history');
+const { createSiteIcons, createIconCollector, hostKey, dataUrl, siteIconsFile } = require('./site-icons');
 const { createDownloadList, watchDownloads } = require('./downloads');
 const { suggestions } = require('./suggest');
 const { createToolbarHost } = require('./toolbar-host');
@@ -24,8 +25,27 @@ const str = (value, max = 8192) => (typeof value === 'string' ? value.slice(0, m
 const optionalId = value => (typeof value === 'string' && value ? value.slice(0, 80) : undefined);
 const optionalIndex = value => (Number.isInteger(value) ? value : null);
 
+// The hosts a page asks icons for: at most 200 names of at most 255 characters.
+const MAX_ICON_HOSTS = 200;
+const iconHostList = hosts => (Array.isArray(hosts) ? hosts.slice(0, MAX_ICON_HOSTS).filter(host => typeof host === 'string' && host && host.length <= 255) : []);
+
+// Clear Browsing Data for all time also removes the icons, except those of bookmarked sites.
+function clearSiteIcons(icons, bookmarks) {
+  if (!icons) return 0;
+  return icons.keepOnly(bookmarks.all().filter(record => record.kind === 'bookmark').map(record => hostKey(record.url)).filter(Boolean));
+}
+
+// The address of the page whose icon may be kept, or '': the conditions of a history visit, in a tab of a normal window. The kind of the tab is
+// asked on its own as well, so that nothing of a private tab is ever fetched or written, whatever lists the windows.
+function iconPage(browser, contents) {
+  if (browser.isPrivateTab?.(contents) || contents.taErrorPage || contents.taLocal) return '';
+  if (![...browser.allShells()].some(each => each.tabs.ownsContents(contents))) return '';
+  const url = contents.getURL();
+  return recordable(url) ? url : '';
+}
+
 // The functions behind the channels. Input comes from a page and is checked here; nothing throws on bad input, it answers false / null / [].
-function createDataApi({ bookmarks, history, downloads, control, chrome = null, exists = () => true }) {
+function createDataApi({ bookmarks, history, downloads, control, chrome = null, exists = () => true, icons = null }) {
   const target = value => ({ parentId: optionalId(value && value.parentId) || BAR, index: optionalIndex(value && value.index) });
   return {
     [DATA_CHANNELS.bookmarksTree]: () => bookmarks.tree(),
@@ -45,7 +65,16 @@ function createDataApi({ bookmarks, history, downloads, control, chrome = null, 
     [DATA_CHANNELS.importRun]: options => (chrome ? chrome.run({ profile: str(options && options.profile, 80), bookmarks: Boolean(options && options.bookmarks), history: Boolean(options && options.history) }) : null),
     [DATA_CHANNELS.historyQuery]: options => history.query({ text: str(options && options.text, 200), limit: Number.isInteger(options && options.limit) ? options.limit : undefined, before: Number.isInteger(options && options.before) ? options.before : null }),
     [DATA_CHANNELS.historyRemove]: id => history.removeVisit(id),
-    [DATA_CHANNELS.historyClear]: range => history.clear(str(range, 20)),
+    [DATA_CHANNELS.historyClear]: range => {
+      const removed = history.clear(str(range, 20));
+      if (range === 'all') clearSiteIcons(icons, bookmarks);
+      return removed;
+    },
+    // Reading only: a host without a stored icon is not in the answer, and nothing is fetched.
+    [DATA_CHANNELS.siteIcons]: hosts => {
+      const found = icons ? icons.getMany(iconHostList(hosts)) : {};
+      return Object.fromEntries(Object.entries(found).map(([host, icon]) => [host, dataUrl(icon)]));
+    },
     [DATA_CHANNELS.downloadsList]: () => downloads.list(exists),
     [DATA_CHANNELS.downloadsPause]: id => control.pause(str(id, 80)),
     [DATA_CHANNELS.downloadsResume]: id => control.resume(str(id, 80)),
@@ -193,6 +222,9 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
   const historyListeners = new Set(); // the History menu's "Recently Visited"
   const history = createHistory({ file: historyFile(userData), onChange: () => { notify(DATA_EVENTS.history); for (const listener of historyListeners) listener(); } });
   const downloads = createDownloadList({ dir: userData, fs, onChange: () => notify(DATA_EVENTS.downloads) });
+  const iconListeners = new Set(); // the History menu
+  const icons = createSiteIcons({ file: siteIconsFile(userData), now, onChange: () => { notify(DATA_EVENTS.icons); for (const listener of iconListeners) listener(); } });
+  const collectIcon = createIconCollector({ store: icons, fetch: (address, options) => session.fetch(address, options), now });
 
   installInternalPages(session);
 
@@ -254,6 +286,10 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
     contents.on('did-navigate', (_navigation, url) => visit(url));
     contents.on('did-navigate-in-page', (_navigation, url, isMainFrame) => { if (isMainFrame) visit(url); });
     contents.on('page-title-updated', (_titleEvent, title) => { if (owned() && !contents.taErrorPage) history.setTitle(contents.getURL(), title); });
+    contents.on('page-favicon-updated', (_iconEvent, favicons) => {
+      const url = iconPage(browser, contents);
+      if (url) collectIcon(url, favicons).catch(() => {});
+    });
     contents.once('destroyed', () => lastVisit.delete(contents.id));
   });
 
@@ -262,7 +298,7 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
   browser.onBookmarksBarChange(visible => { settings.bookmarksBar = visible; saveSettings(settings); notify(DATA_EVENTS.settings); });
 
   const chrome = createChromeImporter({ dir: chromeDir({ env: process.env }), bookmarks, history });
-  const api = createDataApi({ bookmarks, history, downloads, control, chrome, exists: file => fs.existsSync(file) });
+  const api = createDataApi({ bookmarks, history, downloads, control, chrome, icons, exists: file => fs.existsSync(file) });
 
   // A request counts when it comes from a UI window, or from the main frame of a tab that shows one of the browser's own pages.
   const internalPageOf = event => {
@@ -333,7 +369,7 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
     }
     ipcMain.handle(SITE_CHANNELS.clear, (event, options) => {
       if (internalPageOf(event) !== 'history' || holds(event.sender)) throw new Error('Not allowed');
-      return clearBrowsingData(options && typeof options === 'object' ? options : {}, { history, downloads, session, extensionIds, now });
+      return clearBrowsingData(options && typeof options === 'object' ? options : {}, { history, downloads, session, extensionIds, now, clearIcons: () => clearSiteIcons(icons, bookmarks) });
     });
     // UI windows only: the suggestions.
     ipcMain.handle(CHROME_CHANNELS.suggest, (event, text) => {
@@ -342,7 +378,7 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
     });
     createToolbarHost({
       electron, browser, settings, saveSettings, headless, bookmarks, history, control, internalPageOf, holds,
-      openPage: name => openInternal(browser, name), downloadsSeen: () => notify(DATA_EVENTS.downloads),
+      openPage: name => openInternal(browser, name), downloadsSeen: () => notify(DATA_EVENTS.downloads), icons,
     });
   }
   registerIpc();
@@ -370,14 +406,15 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
 
   return {
     menuHandlers,
-    stores: { bookmarks, history, downloads },
+    stores: { bookmarks, history, downloads, icons },
     onBookmarksChange: listener => { bookmarkListeners.add(listener); },
     onHistoryChange: listener => { historyListeners.add(listener); },
+    onIconsChange: listener => { iconListeners.add(listener); },
     settingsChanged: () => notify(DATA_EVENTS.settings),
     control,
     flush: () => { downloads.flush(); },
-    stop: () => { history.close(); },
+    stop: () => { history.close(); icons.close(); },
   };
 }
 
-module.exports = { createDataApi, createSettingsApi, createNotifier, openInternal, openInternalUrl, openClearData, createDataHost };
+module.exports = { createDataApi, iconPage, createSettingsApi, createNotifier, openInternal, openInternalUrl, openClearData, createDataHost };

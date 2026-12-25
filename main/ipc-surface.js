@@ -126,6 +126,7 @@ const DATA_CHANNELS = Object.freeze({
   bookmarksRemove: 'bookmarks:remove',      // (id)                            the ids that were deleted (a folder takes its content), for restore
   bookmarksRestore: 'bookmarks:restore',    // (ids)                           how many came back
   bookmarksSearch: 'bookmarks:search',      // (text)                          [records]
+  siteIcons: 'icons:get',                   // (hosts: string[], at most 200)  { [host]: 'data:<mime>;base64,...' } of the hosts with a stored icon; fetches nothing
   importProfiles: 'import:profiles',        // ()                              item E.2: Chrome's profiles on this computer: [{ id, name }]
   importRun: 'import:run',                  // ({ profile, bookmarks?, history? })  { bookmarks?, history?, error? }: counts of what was imported
   historyQuery: 'history:query',            // ({ text?, limit?, before? })    { entries: [{ id, time, url, title }], more }: visits, newest first; before = the last id of the previous page
@@ -148,6 +149,7 @@ const DATA_EVENTS = Object.freeze({
   history: 'history',      // a visit was added or removed
   bookmarks: 'bookmarks',  // a bookmark or folder changed
   settings: 'settings',    // the search engine was changed
+  icons: 'icons',          // a site icon was stored or removed
 });
 
 // The Settings page (tagent-browser://settings). Requests count only from the main frame of a tab that shows that page: not from a UI window,

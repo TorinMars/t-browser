@@ -16,7 +16,7 @@ const EXTENSION_EVENT_CHANNEL = 'extensions:event';
 const EXTENSION_EVENT_NAMES = ['actions', 'changed'];
 
 const DATA_EVENT_CHANNEL = 'data:event';
-const DATA_EVENT_NAMES = ['downloads', 'history', 'bookmarks', 'settings'];
+const DATA_EVENT_NAMES = ['downloads', 'history', 'bookmarks', 'settings', 'icons'];
 
 // One ipcRenderer listener per channel, however many parts of the UI subscribe: an EventEmitter warns of a leak at the eleventh listener, and the
 // UI alone follows eleven tab events. The IPC listener is added with the first subscriber and removed with the last. Returns subscribe(receive),
@@ -62,6 +62,10 @@ const bookmarks = Object.freeze({
   remove: id => ipcRenderer.invoke('bookmarks:remove', text(id)),
   restore: list => ipcRenderer.invoke('bookmarks:restore', Array.isArray(list) ? list.map(text) : []),
   search: query => ipcRenderer.invoke('bookmarks:search', text(query)),
+});
+// The stored site icons as data: addresses, by host.
+const icons = Object.freeze({
+  get: hosts => ipcRenderer.invoke('icons:get', Array.isArray(hosts) ? hosts.map(text) : []),
 });
 const importChrome = Object.freeze({
   profiles: () => ipcRenderer.invoke('import:profiles'),
@@ -147,6 +151,7 @@ contextBridge.exposeInMainWorld('tagentBrowser', Object.freeze({
     downloadsMenu: () => ipcRenderer.invoke('chrome:downloads-menu'),
   }),
   bookmarks,
+  icons,
   history,
   downloads,
   // The bubbles over the page (main/bubbles.js): the lock, the star and tab search open theirs at the button that was pressed.

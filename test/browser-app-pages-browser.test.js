@@ -16,7 +16,7 @@ const { stale } = require('../scripts/build-browser-ui.js');
 const DIST = path.resolve(__dirname, '..', 'ui', 'dist');
 const SHOT_DIR = process.env.BROWSER_PAGES_SHOT || '';
 
-function fakeBrowser({ lang, noDiagnostics, privateWindow }) {
+function fakeBrowser({ lang, noDiagnostics, privateWindow, icons }) {
   if (lang) { try { localStorage.setItem('ta-lang', lang); } catch { /* blocked */ } }
   const calls = [];
   const listeners = {};
@@ -58,9 +58,15 @@ function fakeBrowser({ lang, noDiagnostics, privateWindow }) {
   const tree = () => [{ id: 'bar', kind: 'folder', title: 'Bookmarks bar', root: true, children: build('bar') }, { id: 'other', kind: 'folder', title: 'Other bookmarks', root: true, children: build('other') }];
   const touch = () => setTimeout(() => window.__emit('bookmarks'), 0);
 
+  // Stored site icons: one for the first history site and one for a bookmark, only where a test asks for them.
+  const pixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';
+  const stored = icons ? { 'site0.test': pixel, 'alpha.test': pixel } : {};
+  const tiles = icons ? [{ host: 'with.test', url: 'https://with.test/', title: 'With', icon: pixel }, { host: 'without.test', url: 'https://without.test/', title: 'Without' }] : [];
+
   window.tagentBrowser = {
+    icons: { get: hosts => { calls.push(['icons', hosts]); return Promise.resolve(Object.fromEntries(hosts.filter(host => stored[host]).map(host => [host, stored[host]]))); } },
     newtab: {
-      state: () => Promise.resolve(privateWindow ? { private: true, tiles: [], engine: 'Google' } : { tiles: [], engine: 'Google' }),
+      state: () => Promise.resolve(privateWindow ? { private: true, tiles: [], engine: 'Google' } : { tiles, engine: 'Google' }),
       remove: rec('removeTile'), suggest: rec('suggestNewTab', () => []), go: rec('go'),
     },
     data: { on },
@@ -115,7 +121,7 @@ function fakeBrowser({ lang, noDiagnostics, privateWindow }) {
 // The init script runs in the page, so it gets the function's text and its options.
 const initScript = options => `(${fakeBrowser.toString()})(${JSON.stringify(options)})`;
 
-async function open(browser, name, { lang, query = '', noDiagnostics = false, privateWindow = false } = {}) {
+async function open(browser, name, { lang, query = '', noDiagnostics = false, privateWindow = false, icons = false } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: SHOT_DIR ? 2 : 1 });
   await context.route(`http://${name}/**`, route => {
     const url = new URL(route.request().url());
@@ -129,7 +135,7 @@ async function open(browser, name, { lang, query = '', noDiagnostics = false, pr
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-  await page.addInitScript(initScript({ lang, noDiagnostics, privateWindow }));
+  await page.addInitScript(initScript({ lang, noDiagnostics, privateWindow, icons }));
   await page.goto(`http://${name}/${query}`);
   return { page, context, errors };
 }
@@ -459,4 +465,36 @@ test('the New Tab page of a private window says what it keeps and what it does n
   await chinese.page.waitForFunction(() => document.querySelector('#privateNewTab h1').textContent === '无痕窗口');
   assert.ok((await chinese.page.textContent('#privateNewTab')).includes('这里不启用代理和扩展程序'));
   await chinese.context.close();
+});
+
+test('stored site icons: the New Tab tiles, the history and the bookmarks show the picture, and the letter where there is none', { skip: SKIP }, async () => {
+  const tiles = await open(browser, 'newtab', { icons: true });
+  await tiles.page.waitForSelector('.tile');
+  assert.equal(await tiles.page.$$eval('.tile[data-host="with.test"] img[src^="data:image/"]', nodes => nodes.map(node => [node.offsetWidth, node.parentElement.offsetWidth]).join()), '32,48');
+  assert.equal(await tiles.page.$$eval('.tile[data-host="without.test"] img', nodes => nodes.length), 0);
+  assert.equal(await tiles.page.textContent('.tile[data-host="without.test"] [aria-hidden="true"]'), 'W');
+  await shot(tiles.page, 'newtab-icons');
+  assert.deepEqual(tiles.errors, []);
+  await tiles.context.close();
+
+  const history = await open(browser, 'history', { icons: true });
+  await history.page.waitForSelector('.visit img');
+  assert.equal(await history.page.$$eval('.visit img', nodes => nodes.map(node => node.offsetWidth).join()), '16');
+  assert.equal((await called(history.page, 'icons')).length, 1, 'one request for the list');
+  assert.equal((await called(history.page, 'icons'))[0][1].length, 100);
+  await clear(history.page);
+  await history.page.click('#loadMore');
+  await history.page.waitForFunction(() => window.__calls.some(call => call[0] === 'icons' && call[1].length === 130));
+  // A stored icon arrives: asked again.
+  await clear(history.page);
+  await history.page.evaluate(() => window.__emit('icons'));
+  await history.page.waitForFunction(() => window.__calls.some(call => call[0] === 'icons'));
+  assert.deepEqual(history.errors, []);
+  await history.context.close();
+
+  const bookmarks = await open(browser, 'bookmarks', { icons: true });
+  await bookmarks.page.waitForSelector('.item.bookmark img');
+  assert.equal(await bookmarks.page.$$eval('.item img', nodes => nodes.map(node => node.offsetWidth).join()), '16');
+  assert.deepEqual(bookmarks.errors, []);
+  await bookmarks.context.close();
 });

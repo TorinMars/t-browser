@@ -10,7 +10,7 @@ if (window.location.protocol === 'tagent-browser:' && window === window.top) {
   const applyLanguage = lang => { try { window.localStorage.setItem('ta-lang', lang === 'zh' ? 'zh' : 'en'); } catch { /* storage blocked: English */ } };
   applyLanguage(ipcRenderer.sendSync('i18n:language'));
   const DATA_EVENT_CHANNEL = 'data:event';
-  const DATA_EVENT_NAMES = ['downloads', 'history', 'bookmarks', 'settings'];
+  const DATA_EVENT_NAMES = ['downloads', 'history', 'bookmarks', 'settings', 'icons'];
   const ids = value => (Number.isInteger(value) ? value : -1);
   const text = value => String(value ?? '');
   const index = value => (Number.isInteger(value) ? value : null);
@@ -77,6 +77,9 @@ if (window.location.protocol === 'tagent-browser:' && window === window.top) {
       remove: id => ipcRenderer.invoke('bookmarks:remove', text(id)),
       restore: list => ipcRenderer.invoke('bookmarks:restore', Array.isArray(list) ? list.map(text) : []),
       search: query => ipcRenderer.invoke('bookmarks:search', text(query)),
+    }),
+    icons: Object.freeze({
+      get: hosts => ipcRenderer.invoke('icons:get', Array.isArray(hosts) ? hosts.map(text) : []),
     }),
     importChrome: Object.freeze({
       profiles: () => ipcRenderer.invoke('import:profiles'),

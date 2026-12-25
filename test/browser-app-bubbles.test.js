@@ -101,7 +101,7 @@ function fakeElectron() {
   return { electron: { WebContentsView: View, ipcMain }, handlers, views };
 }
 
-function setup({ shells = [fakeWindow()], clock = { value: 1000 }, saved = () => [] } = {}) {
+function setup({ shells = [fakeWindow()], clock = { value: 1000 }, saved = () => [], icons = null } = {}) {
   const { electron, handlers, views } = fakeElectron();
   const store = createBookmarkStore({ dir: tmp(), fs });
   let tabListener = () => {};
@@ -112,7 +112,7 @@ function setup({ shells = [fakeWindow()], clock = { value: 1000 }, saved = () =>
   const marked = [];
   const asked = [];
   const bubbles = createBubbles({
-    electron, browser, privateSession: { mark: contents => marked.push(contents) }, bookmarks: store,
+    electron, browser, privateSession: { mark: contents => marked.push(contents) }, bookmarks: store, icons,
     sites: { saved: (origin, inPrivate) => { asked.push([origin, inPrivate]); return saved(origin, inPrivate); } }, now: () => clock.value,
   });
   const from = contents => ({ sender: contents, senderFrame: contents.mainFrame });
@@ -520,4 +520,18 @@ test('a press picks a row shown last, also a moment after the list closed, and l
   assert.deepEqual(told('suggestionHover'), [{ index: 1 }]);
   for (const channel of [BUBBLE_CHANNELS.pick, BUBBLE_CHANNELS.hover]) await assert.rejects(call(channel, shell.win.webContents, ROWS[0].url), /Not allowed/);
   await assert.rejects(call(BUBBLE_CHANNELS.rows, view().webContents, FIELD, ROWS, -1), /Not allowed/);
+});
+
+test('the address field\'s list gets the stored icons of bookmark and history rows, in a private window too, and none from the page', async () => {
+  const icons = { forUrl: url => (url.startsWith('https://acme.test/') ? 'data:image/png;base64,AA==' : null) };
+  for (const isPrivate of [false, true]) {
+    const each = setup({ shells: [fakeWindow({ private: isPrivate })], icons });
+    await each.call(BUBBLE_CHANNELS.rows, each.shell.win.webContents, ANCHOR, [
+      { kind: 'history', title: '', url: 'https://acme.test/a', icon: 'https://elsewhere.test/i.png' },
+      { kind: 'bookmark', title: '', url: 'https://none.test/', icon: 'https://elsewhere.test/i.png' },
+      { kind: 'search', title: 'x', url: 'https://acme.test/search' },
+    ], -1);
+    const { data } = await each.state();
+    assert.deepEqual(data.rows.map(row => row.icon), ['data:image/png;base64,AA==', undefined, undefined]);
+  }
 });

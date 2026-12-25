@@ -24,7 +24,7 @@ Web Store, English and Chinese. Chrome has no counterpart to the agent sessions 
 | 6 | Cmd+D adds the bookmark without a bubble to rename it or choose its folder | Built in v3.4.0 |
 | 7 | No tab search (Shift+Cmd+A) | Built in v3.5.0 |
 | 8 | The address suggestions hide the page instead of lying over it | Built in v3.5.0 |
-| 9 | No stored site icons: the New Tab tiles, the history and the bookmarks show letters | Batch 1 |
+| 9 | No stored site icons: the New Tab tiles, the history and the bookmarks show letters | Built in v3.6.0 |
 | 10 | Menu gaps: Open File, New Private Window, JavaScript Console, Clear Browsing Data, the recently visited pages in the History menu | Built in v3.2.0; New Private Window in v3.3.0; Search Tabs in v3.5.0 |
 | 11 | No saved passwords and no autofill of the app's own (item 3.1; the Bitwarden extension is the way for now, item E.3) | Later |
 | 12 | Tab groups, tab hover cards, dragging a tab onto another window's strip, drag and drop in the bookmarks bar and manager, Bookmark All Tabs | Later |
@@ -83,8 +83,9 @@ outside, when the tab changes or navigates, and when the window loses focus. Wha
 
 ### 6. Site icons
 
-The icon of each visited site is stored by host in the profile (private windows never write). The New Tab tiles, the history, the bookmarks
-bar and manager, tab search and the History menu show it, with the letter as the fallback.
+Built in v3.6.0; the rules as built are in "Site icons" in [browser-app-data.md](browser-app-data.md). The icon of each visited site is stored
+by host in the profile (private windows never write). The New Tab tiles, the history, the bookmarks bar and manager, Site settings, tab
+search, the address suggestions and the History menu show it.
 
 ### 7. Menu and shortcut gaps
 
