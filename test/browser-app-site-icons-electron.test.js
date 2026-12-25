@@ -108,15 +108,7 @@ test('a visit stores the site icon for the pages and the menu, a private visit d
     assert.deepEqual(removed, [true], 'the one visit of the site');
     await until(stored, found => Object.keys(found).length === 0, 'the icon to go with the history entry');
 
-    // A new visit stores it again: the visit is recorded before the page names its icon.
-    await app.evaluate(({ webContents }) => {
-      globalThis.__taEvents = [];
-      for (const contents of webContents.getAllWebContents()) {
-        for (const name of ['did-navigate', 'did-finish-load', 'page-favicon-updated']) {
-          contents.on(name, (_event, value) => globalThis.__taEvents.push([contents.id, name, String(value ?? '').slice(0, 60), contents.getURL().slice(0, 60)]));
-        }
-      }
-    });
+    // A new visit in the same tab stores it again, although Electron sends no icon event for the same list: the visit is recorded first.
     await navigate(ui, `http://${normalHost}/again`);
     // A failure says which step is missing: the page, its visit, its icon or the fetch.
     const state = async () => ({
@@ -124,7 +116,6 @@ test('a visit stores the site icon for the pages and the menu, a private visit d
       tabs: (await ui.evaluate(() => window.tagentBrowser.tabs.list())).tabs.map(({ url, title, favicon }) => ({ url, title, favicon: String(favicon).slice(0, 60) })),
       visits: (await ui.evaluate(() => window.tagentBrowser.history.query({}))).entries.map(entry => entry.url),
       fetched: await fetched(),
-      events: await app.evaluate(() => globalThis.__taEvents),
     });
     await until(state, found => found.stored.includes(normalHost), 'the icon of the new visit');
 

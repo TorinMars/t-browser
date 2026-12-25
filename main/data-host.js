@@ -45,6 +45,27 @@ function iconPage(browser, contents) {
   return recordable(url) ? url : '';
 }
 
+// Keeps the icons the tabs name. Electron does not send `page-favicon-updated` again when a tab loads a page whose list of icons equals the last
+// one it reported for that tab, so the list is remembered per tab and collected again when a page of the same host has loaded. A list is never
+// used for another host. Which pages count is iconPage's decision alone.
+function createTabIcons({ browser, collect }) {
+  const reported = new Map(); // webContents id -> { host, favicons }
+  const keep = (url, favicons) => { collect(url, favicons).catch(() => {}); };
+  return {
+    named(contents, favicons) {
+      reported.set(contents.id, { host: hostKey(contents.getURL()), favicons });
+      const url = iconPage(browser, contents);
+      if (url) keep(url, favicons);
+    },
+    loaded(contents) {
+      const last = reported.get(contents.id);
+      const url = last ? iconPage(browser, contents) : '';
+      if (url && hostKey(url) === last.host) keep(url, last.favicons);
+    },
+    forget(contents) { reported.delete(contents.id); },
+  };
+}
+
 // The functions behind the channels. Input comes from a page and is checked here; nothing throws on bad input, it answers false / null / [].
 function createDataApi({ bookmarks, history, downloads, control, chrome = null, exists = () => true, icons = null }) {
   const target = value => ({ parentId: optionalId(value && value.parentId) || BAR, index: optionalIndex(value && value.index) });
@@ -224,6 +245,8 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
   const icons = createSiteIcons({ file: siteIconsFile(userData), now, onChange: () => { notify(DATA_EVENTS.icons); for (const listener of iconListeners) listener(); } });
   const collectIcon = createIconCollector({ store: icons, fetch: (address, options) => session.fetch(address, options), now, visited: host => history.hasHost(host) });
 
+  const tabIcons = createTabIcons({ browser, collect: collectIcon });
+
   installInternalPages(session);
 
   const front = () => browser.frontWindow();
@@ -284,11 +307,10 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
     contents.on('did-navigate', (_navigation, url) => visit(url));
     contents.on('did-navigate-in-page', (_navigation, url, isMainFrame) => { if (isMainFrame) visit(url); });
     contents.on('page-title-updated', (_titleEvent, title) => { if (owned() && !contents.taErrorPage) history.setTitle(contents.getURL(), title); });
-    contents.on('page-favicon-updated', (_iconEvent, favicons) => {
-      const url = iconPage(browser, contents);
-      if (url) collectIcon(url, favicons).catch(() => {});
-    });
-    contents.once('destroyed', () => lastVisit.delete(contents.id));
+    contents.on('page-favicon-updated', (_iconEvent, favicons) => tabIcons.named(contents, favicons));
+    contents.on('did-finish-load', () => tabIcons.loaded(contents));
+    const { id } = contents;
+    contents.once('destroyed', () => { lastVisit.delete(id); tabIcons.forget({ id }); });
   });
 
   // The bookmarks bar: one profile-wide flag, kept in the settings file.
@@ -415,4 +437,4 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
   };
 }
 
-module.exports = { createDataApi, keepSiteIcons, iconPage, createSettingsApi, createNotifier, openInternal, openInternalUrl, openClearData, createDataHost };
+module.exports = { createDataApi, keepSiteIcons, iconPage, createTabIcons, createSettingsApi, createNotifier, openInternal, openInternalUrl, openClearData, createDataHost };

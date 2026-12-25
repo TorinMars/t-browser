@@ -174,7 +174,7 @@ function createIconCollector({ store, fetch, now = Date.now, timeoutMs = TIMEOUT
     if (!store.ready() || !recordable(pageUrl)) return false;
     const host = hostKey(pageUrl);
     const address = (Array.isArray(favicons) ? favicons : []).find(entry => typeof entry === 'string' && /^(https?|data):/i.test(entry));
-    if (!host || !address || !visited(host)) return false;
+    if (!host || !address) return false;
     const inline = /^data:/i.test(address);
     // An address written into the page can be long: its digest names it.
     const source = inline ? `data:${crypto.createHash('sha256').update(address).digest('hex')}` : address;
@@ -182,8 +182,10 @@ function createIconCollector({ store, fetch, now = Date.now, timeoutMs = TIMEOUT
     if (stored && stored.source === source && now() - stored.updated < FRESH_MS) return false;
     const generation = store.generation();
     if (generation !== seen) { seen = generation; tried.clear(); }
+    if (!inline && tried.has(host) && now() - tried.get(host) < RETRY_MS) return false;
+    // Asked last: this runs on every page load, and this check reads more than those above.
+    if (!visited(host)) return false;
     if (!inline) {
-      if (tried.has(host) && now() - tried.get(host) < RETRY_MS) return false;
       tried.delete(host);
       tried.set(host, now());
       if (tried.size > MAX_TRIES) tried.delete(tried.keys().next().value);

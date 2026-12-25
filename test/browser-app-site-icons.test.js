@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createSiteIcons, createIconCollector, iconType, hostKey, MAX_ICON, MAX_HOSTS, FRESH_MS, RETRY_MS } = require('../main/site-icons');
-const { createDataApi, keepSiteIcons, iconPage } = require('../main/data-host');
+const { createDataApi, keepSiteIcons, iconPage, createTabIcons } = require('../main/data-host');
 const { createBookmarkStore } = require('../main/bookmarks');
 const { createHistory } = require('../main/history');
 const { clearBrowsingData } = require('../main/clear-data');
@@ -313,6 +313,49 @@ test('the collecting stores nothing for a host without a history entry, and an a
   waiting = collect('https://other.test/c', ['https://other.test/i']);
   answer(new Response(PNG));
   assert.equal(await waiting, true);
+});
+
+test('a page that loads without a new icon event is collected with the list its tab named last, for the same host only', () => {
+  let url = 'https://a.test/page';
+  const tab = { id: 1, getURL: () => url };
+  const browser = { isPrivateTab: () => false, allShells: () => [{ tabs: { ownsContents: each => each === tab } }] };
+  const collected = [];
+  const icons = createTabIcons({ browser, collect: async (...args) => { collected.push(args); } });
+  icons.loaded(tab);
+  assert.deepEqual(collected, [], 'nothing named yet');
+  icons.named(tab, ['https://a.test/i.png']);
+  url = 'https://a.test/again';
+  icons.loaded(tab);
+  assert.deepEqual(collected, [['https://a.test/page', ['https://a.test/i.png']], ['https://a.test/again', ['https://a.test/i.png']]]);
+  url = 'https://b.test/';
+  icons.loaded(tab);
+  url = 'https://a.test:8443/';
+  icons.loaded(tab);
+  url = 'tagent-browser://history/';
+  icons.loaded(tab);
+  url = 'https://a.test/';
+  tab.taErrorPage = true;
+  icons.loaded(tab);
+  assert.equal(collected.length, 2, 'another host, another port, the browser\'s own page, an error page');
+  delete tab.taErrorPage;
+  icons.forget(tab);
+  icons.loaded(tab);
+  assert.equal(collected.length, 2, 'forgotten with the tab');
+});
+
+test('a page load with nothing to do reads the stored icon only: no look into the history and no fetch', async () => {
+  const { store, clock } = setup();
+  const { fetch, asked } = server({ 'https://a.test/i': { body: PNG } });
+  const looked = [];
+  const collect = createIconCollector({ store, fetch, now: () => clock.value, visited: host => { looked.push(host); return true; } });
+  assert.equal(await collect('https://a.test/', ['https://a.test/i']), true);
+  looked.length = 0;
+  assert.equal(await collect('https://a.test/again', ['https://a.test/i']), false, 'stored and fresh');
+  assert.equal(await collect('https://f.test/', ['https://f.test/missing']), false);
+  looked.length = 0;
+  assert.equal(await collect('https://f.test/', ['https://f.test/missing']), false, 'tried within 10 minutes');
+  assert.deepEqual(looked, []);
+  assert.equal(asked.length, 2);
 });
 
 test('recently closed rows and the History menu carry the stored icon', () => {
