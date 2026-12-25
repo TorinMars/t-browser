@@ -1,6 +1,6 @@
 // Starts the real T-Agent Browser (Electron, headless, a temporary profile) and checks the stored site icons: a visit stores the icon, the browser's
-// pages and the History menu show it, a private visit stores and fetches nothing for the profile, and clearing all time removes what has no
-// bookmark. "Site icons" in docs/design/browser-app-data.md. Part of `npm run test:electron`.
+// pages and the History menu show it, a private visit stores and fetches nothing for the profile, the icon goes with the site's last history
+// entry, and clearing all time removes what has no bookmark. "Site icons" in docs/design/browser-app-data.md. Part of `npm run test:electron`.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -40,7 +40,7 @@ function startServer() {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port })));
 }
 
-test('a visit stores the site icon for the pages and the menu, a private visit does not, and clearing all time keeps bookmarked sites', { timeout: 180000 }, async t => {
+test('a visit stores the site icon for the pages and the menu, a private visit does not, and it goes with the history unless bookmarked', { timeout: 180000 }, async t => {
   const reason = skipReason();
   if (reason) { t.skip(reason); return; }
   const { _electron } = require('playwright');
@@ -100,6 +100,18 @@ test('a visit stores the site icon for the pages and the menu, a private visit d
     await navigate(ui, 'tagent-browser://newtab/');
     await until(() => inPage('tagent-browser://newtab', "document.querySelector('.tile img')?.getAttribute('src') || ''"), src => String(src).startsWith('data:image/png'), "the tile's icon");
 
+    // Removing the site's history entry with the History page's own request removes its icon.
+    await navigate(ui, 'tagent-browser://history/');
+    await until(() => inPage('tagent-browser://history', "Boolean(document.querySelector('.visit'))"), Boolean, 'the History page');
+    const removed = await inPage('tagent-browser://history', `window.tagentBrowser.history.query({}).then(({ entries }) =>
+      Promise.all(entries.filter(entry => new URL(entry.url).host === '${normalHost}').map(entry => window.tagentBrowser.history.remove(entry.id))))`);
+    assert.deepEqual(removed, [true], 'the one visit of the site');
+    await until(stored, found => Object.keys(found).length === 0, 'the icon to go with the history entry');
+
+    // A new visit stores it again: the visit is recorded before the page names its icon.
+    await navigate(ui, `http://${normalHost}/again`);
+    await until(stored, found => Boolean(found[normalHost]), 'the icon of the new visit');
+
     // Clearing all time: a bookmarked site keeps its icon, another loses it.
     await navigate(ui, 'tagent-browser://history/');
     await until(() => inPage('tagent-browser://history', "Boolean(window.tagentBrowser.clearData) && Boolean(document.querySelector('.visit'))"), Boolean, 'the History page');
@@ -108,8 +120,7 @@ test('a visit stores the site icon for the pages and the menu, a private visit d
     assert.equal(await clearAll(), true);
     assert.ok((await stored())[normalHost], 'bookmarked: kept');
     await ui.evaluate(address => window.tagentBrowser.bookmarks.state(address).then(({ id }) => window.tagentBrowser.bookmarks.remove(id)), `http://${normalHost}/page`);
-    assert.equal(await clearAll(), true);
-    assert.deepEqual(await stored(), {});
+    await until(stored, found => Object.keys(found).length === 0, 'the icon to go with the bookmark, as the history holds nothing');
   } finally {
     if (app) await app.close().catch(() => {});
     server.closeAllConnections();

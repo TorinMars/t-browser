@@ -274,6 +274,40 @@ test('history: suggest ranks by visits then recency, and a file on disk survives
   history.close();
 });
 
+test('history: the hosts it holds, one host asked for, and the call after every removal', () => {
+  let removals = 0;
+  const history = createHistory({ file: ':memory:', onRemove: () => { removals += 1; } });
+  history.addVisit('https://A.test:8443/x', '', 1000);
+  history.addVisit('http://a.test/?next=b.test', '', 2000);
+  assert.deepEqual([...history.hosts()].sort(), ['a.test', 'a.test:8443']);
+  for (const host of ['a.test', 'a.test:8443']) assert.equal(history.hasHost(host), true, host);
+  for (const host of ['b.test', 'test', 'a.test:1', '', '%', undefined]) assert.equal(history.hasHost(host), false, String(host));
+  assert.equal(history.removeVisit(999), false);
+  assert.equal(history.removeUrl('https://none.test/'), 0);
+  assert.equal(history.clear('hour'), 0);
+  assert.equal(removals, 0, 'nothing went');
+  history.removeVisit(history.query().entries[0].id);
+  history.removeUrl('https://A.test:8443/x');
+  assert.equal(removals, 2);
+  history.addVisit('https://c.test/');
+  history.clear('hour');
+  assert.equal(removals, 3);
+  assert.equal(history.hosts().size, 0);
+  history.close();
+  assert.equal(history.hosts().size, 0);
+  assert.equal(history.hasHost('c.test'), false);
+});
+
+test('history: the hosts of 50,000 addresses', t => {
+  const history = createHistory({ file: ':memory:' });
+  history.importVisits(Array.from({ length: 50000 }, (_, n) => ({ url: `https://h${n % 5000}.test/page/${n}`, time: n + 1 })));
+  const start = performance.now();
+  const hosts = history.hosts();
+  t.diagnostic(`hosts() took ${(performance.now() - start).toFixed(1)} ms`);
+  assert.equal(hosts.size, 5000);
+  history.close();
+});
+
 test('history: a file that cannot be opened turns the history off without throwing', () => {
   const quiet = console.error;
   console.error = () => {};

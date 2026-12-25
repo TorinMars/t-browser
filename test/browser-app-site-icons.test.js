@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createSiteIcons, createIconCollector, iconType, hostKey, MAX_ICON, MAX_HOSTS, FRESH_MS, RETRY_MS } = require('../main/site-icons');
-const { createDataApi, iconPage } = require('../main/data-host');
+const { createDataApi, keepSiteIcons, iconPage } = require('../main/data-host');
 const { createBookmarkStore } = require('../main/bookmarks');
 const { createHistory } = require('../main/history');
 const { clearBrowsingData } = require('../main/clear-data');
@@ -190,17 +190,22 @@ test('only a tab of a normal window that shows a recorded web page has its icon 
   }
 });
 
-function stores() {
-  const bookmarks = createBookmarkStore({ dir: tmp(), fs });
-  const history = createHistory({ file: ':memory:' });
-  const { store } = setup();
+// The three stores wired as data-host.js wires them: a removal from the history or of a bookmark drops the icons nothing holds any more.
+function stores({ now = Date.now } = {}) {
+  let history = null;
+  let icons = null;
+  const drop = () => keepSiteIcons(icons, bookmarks, history);
+  const bookmarks = createBookmarkStore({ dir: tmp(), fs, onRemove: drop });
+  history = createHistory({ file: ':memory:', now, onRemove: drop });
+  icons = setup().store;
   bookmarks.add({ title: 'Kept', url: 'https://kept.test/page' });
   const folder = bookmarks.addFolder({ title: 'F' });
   bookmarks.add({ title: 'Inside', url: 'http://inside.test:8080/', parentId: folder.id });
-  for (const host of ['kept.test', 'inside.test:8080', 'other.test']) store.put(host, icon());
-  return { bookmarks, history, icons: store };
+  for (const host of ['kept.test', 'inside.test:8080', 'other.test']) icons.put(host, icon());
+  return { bookmarks, history, icons, folder };
 }
-const left = icons => Object.keys(icons.getMany(['kept.test', 'inside.test:8080', 'other.test'])).sort();
+const left = icons => Object.keys(icons.getMany(['kept.test', 'inside.test:8080', 'other.test', 'old.test', 'new.test'])).sort();
+const BOOKMARKED = ['inside.test:8080', 'kept.test'];
 
 test('the request answers data addresses for the stored hosts, and checks the list', () => {
   const { bookmarks, history, icons } = stores();
@@ -213,24 +218,101 @@ test('the request answers data addresses for the stored hosts, and checks the li
   assert.deepEqual(createDataApi({ bookmarks, history, downloads: {}, control: {} })[DATA_CHANNELS.siteIcons](['kept.test']), {});
 });
 
-test('clearing all time removes the icons of sites without a bookmark; other ranges and one entry keep them', async () => {
+test('removing the only history entry of a host removes its icon, one of two keeps it, and a bookmarked host keeps it', () => {
+  const { bookmarks, history, icons } = stores();
+  const api = createDataApi({ bookmarks, history, downloads: {}, control: {}, icons });
+  const remove = url => api[DATA_CHANNELS.historyRemove](history.query().entries.find(entry => entry.url === url).id);
+  history.addVisit('https://other.test/one', '', 1000);
+  history.addVisit('https://OTHER.test/two', '', 2000);
+  history.addVisit('https://kept.test/page', '', 3000);
+  remove('https://other.test/one');
+  assert.deepEqual(left(icons), ['inside.test:8080', 'kept.test', 'other.test'], 'one entry of the host is left');
+  remove('https://kept.test/page');
+  assert.deepEqual(left(icons), ['inside.test:8080', 'kept.test', 'other.test']);
+  remove('https://OTHER.test/two');
+  assert.deepEqual(left(icons), BOOKMARKED);
+  icons.put('other.test', icon());
+  history.addVisit('https://other.test/three');
+  assert.equal(history.removeUrl('https://other.test/three'), 1);
+  assert.deepEqual(left(icons), BOOKMARKED, 'removeUrl too');
+});
+
+test('clearing a range removes the icons of the hosts it emptied, and all time all without a bookmark, in the page and in the dialog', async () => {
+  const HOUR = 60 * 60 * 1000;
+  const now = 100 * 24 * HOUR;
+  const ago = { hour: HOUR / 2, day: 5 * HOUR, week: 3 * 24 * HOUR, month: 20 * 24 * HOUR };
   for (const viaDialog of [false, true]) {
-    const { bookmarks, history, icons } = stores();
-    const api = createDataApi({ bookmarks, history, downloads: {}, control: {}, icons });
-    const session = {};
-    const clearIcons = () => icons.keepOnly(bookmarks.all().filter(record => record.kind === 'bookmark').map(record => hostKey(record.url)));
-    const clear = async range => (viaDialog ? clearBrowsingData({ range, history: true }, { history, downloads: {}, session, clearIcons }) : api[DATA_CHANNELS.historyClear](range));
-    history.addVisit('https://other.test/');
-    api[DATA_CHANNELS.historyRemove](history.query().entries[0].id);
-    for (const range of ['hour', 'day', 'week', 'month', 'nonsense']) await clear(range);
-    assert.equal(left(icons).length, 3, 'kept');
-    if (viaDialog) {
-      await clearBrowsingData({ range: 'all', history: false }, { history, downloads: {}, session, clearIcons });
-      assert.equal(left(icons).length, 3, 'history not ticked');
+    for (const range of ['hour', 'day', 'week', 'month', 'all']) {
+      const { bookmarks, history, icons } = stores({ now: () => now });
+      const api = createDataApi({ bookmarks, history, downloads: {}, control: {}, icons });
+      const clear = async value => (viaDialog ? clearBrowsingData({ range: value, history: true }, { history, downloads: {}, session: {} }) : api[DATA_CHANNELS.historyClear](value));
+      icons.put('new.test', icon());
+      icons.put('old.test', icon());
+      const at = now - (ago[range] || HOUR);
+      history.addVisit('https://new.test/', '', at);
+      history.addVisit('https://kept.test/', '', at);
+      history.addVisit('https://old.test/', '', at);
+      history.addVisit('https://old.test/before', '', now - 50 * 24 * HOUR);
+      const all = ['inside.test:8080', 'kept.test', 'new.test', 'old.test', 'other.test'];
+      await clear('nonsense');
+      if (viaDialog) await clearBrowsingData({ range, history: false }, { history, downloads: {}, session: {} });
+      assert.deepEqual(left(icons), all, 'nothing removed');
+      await clear(range);
+      // other.test never had an entry: the first removal takes it.
+      assert.deepEqual(left(icons), range === 'all' ? BOOKMARKED : [...BOOKMARKED, 'old.test'], `${range} ${viaDialog}`);
     }
-    await clear('all');
-    assert.deepEqual(left(icons), ['inside.test:8080', 'kept.test']);
   }
+});
+
+test('clearing all time of an empty history still removes the icons without a bookmark; a range that removes nothing does not', () => {
+  const { history, icons } = stores();
+  history.clear('hour');
+  assert.equal(left(icons).length, 3);
+  history.clear('all');
+  assert.deepEqual(left(icons), BOOKMARKED);
+});
+
+test('a deleted bookmark takes the icon with it when neither the history nor another bookmark holds the host, also after a merge', () => {
+  const { bookmarks, history, icons, folder } = stores();
+  history.addVisit('https://kept.test/');
+  bookmarks.remove(bookmarks.findByUrl('https://kept.test/page').id);
+  assert.ok(icons.get('kept.test'), 'the history holds it');
+  const second = bookmarks.add({ title: 'Twice', url: 'http://inside.test:8080/other' });
+  bookmarks.remove(folder.id);
+  assert.ok(icons.get('inside.test:8080'), 'another bookmark holds it');
+  const record = bookmarks.exportRecords().find(each => each.id === second.id);
+  bookmarks.merge([{ ...record, deleted: true, updatedAt: record.updatedAt + 1 }]);
+  assert.equal(icons.get('inside.test:8080'), null);
+});
+
+test('the collecting stores nothing for a host without a history entry, and an answer on its way during a removal is not written', async () => {
+  const { history, icons } = stores();
+  icons.remove(['other.test']);
+  let answer;
+  const asked = [];
+  const collect = createIconCollector({ store: icons, visited: host => history.hasHost(host), fetch: address => { asked.push(address); return new Promise(resolve => { answer = resolve; }); } });
+  history.addVisit('https://elsewhere.test/?back=other.test');
+  assert.equal(await collect('https://other.test/', ['https://other.test/i']), false, 'no entry');
+  assert.equal(await collect('https://other.test/', [`data:image/png;base64,${PNG.toString('base64')}`]), false);
+  assert.deepEqual(asked, []);
+  history.addVisit('https://other.test/a');
+  history.addVisit('https://other.test/b');
+  const entry = url => history.query().entries.find(each => each.url === url).id;
+  // One of two entries goes while the answer is on its way: dropped as well (the clean-up counts, not the host).
+  let waiting = collect('https://other.test/a', ['https://other.test/i']);
+  history.removeVisit(entry('https://other.test/a'));
+  answer(new Response(PNG));
+  assert.equal(await waiting, false);
+  // The last one goes.
+  waiting = collect('https://other.test/b', ['https://other.test/i']);
+  history.removeVisit(entry('https://other.test/b'));
+  answer(new Response(PNG));
+  assert.equal(await waiting, false);
+  assert.equal(icons.get('other.test'), null);
+  history.addVisit('https://other.test/c');
+  waiting = collect('https://other.test/c', ['https://other.test/i']);
+  answer(new Response(PNG));
+  assert.equal(await waiting, true);
 });
 
 test('recently closed rows and the History menu carry the stored icon', () => {

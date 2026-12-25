@@ -8,14 +8,11 @@ const SITE_DATA = Object.freeze(['cookies', 'localStorage', 'indexedDB', 'fileSy
 const RUNNING = new Set(['progressing', 'paused']);
 
 // options: { range, history, cookies, cache, downloads }. Returns { ok, history, downloads }: the numbers removed.
-async function clearBrowsingData(options, { history, downloads, session, extensionIds = () => [], now = Date.now, clearIcons = () => {} }) {
+async function clearBrowsingData(options, { history, downloads, session, extensionIds = () => [], now = Date.now }) {
   const range = String(options && options.range);
   if (range !== 'all' && !Object.prototype.hasOwnProperty.call(RANGES, range)) return { ok: false, history: 0, downloads: 0 };
   const result = { ok: true, history: 0, downloads: 0 };
-  if (options.history === true) {
-    result.history = history.clear(range);
-    if (range === 'all') clearIcons(); // the icons of sites without a bookmark
-  }
+  if (options.history === true) result.history = history.clear(range); // the site icons follow (history.js, onRemove)
   if (options.downloads === true) {
     const from = range === 'all' ? 0 : now() - RANGES[range];
     for (const entry of downloads.list()) if (!RUNNING.has(entry.state) && entry.startTime >= from && downloads.remove(entry.id)) result.downloads += 1;

@@ -4,7 +4,7 @@
 // data: address from here. No Electron import here. "Site icons" in docs/design/browser-app-data.md.
 const crypto = require('node:crypto');
 const path = require('node:path');
-const { recordable } = require('./history');
+const { recordable, hostKey } = require('./history');
 
 const FILE_NAME = 'site-icons.sqlite';
 const MAX_ICON = 100 * 1024;
@@ -13,14 +13,6 @@ const FRESH_MS = 7 * 24 * 60 * 60 * 1000; // an icon with the same address is no
 const RETRY_MS = 10 * 60 * 1000; // a host is asked at most once in this time, also after a failure
 const TIMEOUT_MS = 10000;
 const MAX_TRIES = 5000; // hosts whose last try is remembered
-
-// The key of a page's icon: its host with the port, in lower case. '' for an address that is no web page.
-function hostKey(pageUrl) {
-  try {
-    const url = new URL(String(pageUrl ?? ''));
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.host.toLowerCase() : '';
-  } catch { return ''; }
-}
 
 const dataUrl = icon => `data:${icon.mime};base64,${icon.data.toString('base64')}`;
 
@@ -105,7 +97,7 @@ function createSiteIcons({ file, now = Date.now, open = openDatabase, maxHosts =
     return removed;
   }
 
-  // Clear Browsing Data for all time: every icon whose host is not in `hosts` goes. Returns how many went.
+  // After a removal from the history or of a bookmark: every icon whose host is not in `hosts` goes. Returns how many went.
   function keepOnly(hosts) {
     if (!ready()) return 0;
     generation += 1;
@@ -163,10 +155,11 @@ async function readLimited(response) {
   }
 }
 
-// createIconCollector({ store, fetch, now }) -> collect(pageUrl, favicons): what the browser does with the icons a page names. The caller decides
+// createIconCollector({ store, fetch, now, visited }) -> collect(pageUrl, favicons): what the browser does with the icons a page names. The caller decides
 // which pages count (data-host.js); here are the rules of the address, the times, the size and the kind. Resolves to whether an icon was written.
 //   fetch   (address, options) => Response, with the profile's session
-function createIconCollector({ store, fetch, now = Date.now, timeoutMs = TIMEOUT_MS }) {
+//   visited (host) => whether the history holds the host: without an entry nothing is fetched or written
+function createIconCollector({ store, fetch, now = Date.now, timeoutMs = TIMEOUT_MS, visited = () => true }) {
   const tried = new Map(); // host -> when it was asked last
   let seen = store.generation();
 
@@ -181,7 +174,7 @@ function createIconCollector({ store, fetch, now = Date.now, timeoutMs = TIMEOUT
     if (!store.ready() || !recordable(pageUrl)) return false;
     const host = hostKey(pageUrl);
     const address = (Array.isArray(favicons) ? favicons : []).find(entry => typeof entry === 'string' && /^(https?|data):/i.test(entry));
-    if (!host || !address) return false;
+    if (!host || !address || !visited(host)) return false;
     const inline = /^data:/i.test(address);
     // An address written into the page can be long: its digest names it.
     const source = inline ? `data:${crypto.createHash('sha256').update(address).digest('hex')}` : address;
@@ -197,7 +190,7 @@ function createIconCollector({ store, fetch, now = Date.now, timeoutMs = TIMEOUT
     }
     let found = null;
     try { found = inline ? decodeData(address) : await download(address); } catch { return false; }
-    if (!found || !found.bytes.length || found.bytes.length > MAX_ICON || store.generation() !== generation) return false;
+    if (!found || !found.bytes.length || found.bytes.length > MAX_ICON || store.generation() !== generation || !visited(host)) return false;
     const mime = iconType(found.bytes, found.header);
     return mime ? store.put(host, { mime, data: found.bytes, source }) : false;
   };

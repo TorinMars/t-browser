@@ -75,12 +75,13 @@ function newerRecord(a, b) {
 
 const bySiblingOrder = (a, b) => (a.position - b.position) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-// createBookmarkStore({ dir, fs, now, newId, onChange })
+// createBookmarkStore({ dir, fs, now, newId, onChange, onRemove })
 //   dir       the folder of bookmarks.json
 //   now       () => milliseconds (injected for the tests)
 //   newId     () => a new stable id
 //   onChange  called after every change that is kept
-function createBookmarkStore({ dir, fs, now = Date.now, newId = () => `bk_${crypto.randomUUID()}`, onChange = () => {} }) {
+//   onRemove  called after records were deleted, here or by a merge
+function createBookmarkStore({ dir, fs, now = Date.now, newId = () => `bk_${crypto.randomUUID()}`, onChange = () => {}, onRemove = () => {} }) {
   const file = path.join(dir, FILE_NAME);
   const records = new Map();
 
@@ -207,6 +208,7 @@ function createBookmarkStore({ dir, fs, now = Date.now, newId = () => `bk_${cryp
       item.updatedAt = Math.max(stamp, item.updatedAt + 1);
     }
     changed();
+    onRemove();
     return ids;
   }
 
@@ -337,17 +339,19 @@ function createBookmarkStore({ dir, fs, now = Date.now, newId = () => `bk_${cryp
   const exportRecords = () => [...records.values()].map(view);
   function merge(remote) {
     let count = 0;
+    let deleted = 0;
     for (const raw of Array.isArray(remote) ? remote : []) {
       const incoming = cleanRecord(raw);
       if (!incoming) continue;
       const current = records.get(incoming.id);
       const winner = newerRecord(current, incoming);
-      if (winner !== current) { records.set(incoming.id, winner); count++; }
+      if (winner !== current) { records.set(incoming.id, winner); count++; if (winner.deleted && live(current)) deleted++; }
     }
     breakCircles();
     // A record whose folder is gone for good (deleted or never seen) goes to "Other bookmarks" rather than vanishing.
     for (const record of records.values()) if (live(record) && !isLiveFolder(record.parentId)) record.parentId = OTHER;
     if (count) changed();
+    if (deleted) onRemove();
     return count;
   }
 

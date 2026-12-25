@@ -29,6 +29,14 @@ function recordable(value) {
   try { const url = new URL(text); return url.protocol === 'http:' || url.protocol === 'https:'; } catch { return false; }
 }
 
+// The host of a web address, with its port, in lower case. '' for an address that is no web page. The key of a site's icon (site-icons.js).
+function hostKey(pageUrl) {
+  try {
+    const url = new URL(String(pageUrl ?? ''));
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.host.toLowerCase() : '';
+  } catch { return ''; }
+}
+
 // LIKE patterns: % and _ in the person's text are literal.
 const like = text => `%${String(text).replace(/[\\%_]/g, char => `\\${char}`)}%`;
 
@@ -37,12 +45,13 @@ function openDatabase(file) {
   return new DatabaseSync(file);
 }
 
-// createHistory({ file, now, open, onChange })
+// createHistory({ file, now, open, onChange, onRemove })
 //   file      the database file, or ':memory:'
 //   now       () => milliseconds
 //   open      (file) => a DatabaseSync (injected by tests that want to break it)
+//   onRemove  called after visits left the history (and after every "clear all", also of an empty one): data-host.js drops the site icons with it
 // Returns null-safe methods: when the file cannot be opened (damaged, no disk space) the history is simply off and every method does nothing.
-function createHistory({ file, now = Date.now, open = openDatabase, onChange = () => {} }) {
+function createHistory({ file, now = Date.now, open = openDatabase, onChange = () => {}, onRemove = () => {} }) {
   let db = null;
   try {
     db = open(file);
@@ -190,12 +199,32 @@ function createHistory({ file, now = Date.now, open = openDatabase, onChange = (
     `);
   }
 
+  // The hosts the history still holds (hostKey). Empty when the history is off.
+  function hosts() {
+    const found = new Set();
+    if (!ready()) return found;
+    try {
+      for (const row of prepare('allUrls', 'SELECT url FROM urls').iterate()) found.add(hostKey(row.url));
+    } catch { /* what could be read */ }
+    found.delete('');
+    return found;
+  }
+
+  // Whether the history holds an address of this host. SQLite picks the addresses that contain the text, so only those are parsed.
+  function hasHost(host) {
+    if (!ready() || typeof host !== 'string' || !host) return false;
+    try {
+      for (const row of prepare('withHost', "SELECT url FROM urls WHERE url LIKE ? ESCAPE '\\'").iterate(like(host))) if (hostKey(row.url) === host) return true;
+    } catch { /* unknown: not held */ }
+    return false;
+  }
+
   // Removes one visit (a row of the history page). Returns whether it existed.
   function removeVisit(id) {
     if (!ready() || !Number.isInteger(id)) return false;
     try {
       const info = db.prepare('DELETE FROM visits WHERE id = ?').run(id);
-      if (info.changes) { tidy(); onChange(); }
+      if (info.changes) { tidy(); onRemove(); onChange(); }
       return info.changes > 0;
     } catch { return false; }
   }
@@ -205,7 +234,7 @@ function createHistory({ file, now = Date.now, open = openDatabase, onChange = (
     if (!ready()) return 0;
     try {
       const info = db.prepare('DELETE FROM visits WHERE url_id IN (SELECT id FROM urls WHERE url = ?)').run(String(url ?? ''));
-      if (info.changes) { tidy(); onChange(); }
+      if (info.changes) { tidy(); onRemove(); onChange(); }
       return Number(info.changes);
     } catch { return 0; }
   }
@@ -225,7 +254,9 @@ function createHistory({ file, now = Date.now, open = openDatabase, onChange = (
     }
     try {
       const info = db.prepare('DELETE FROM visits WHERE visit_time >= ? AND visit_time <= ?').run(from, to);
-      if (info.changes) { tidy(); onChange(); }
+      if (info.changes) tidy();
+      if (info.changes || range === 'all') onRemove();
+      if (info.changes) onChange();
       return Number(info.changes);
     } catch { return 0; }
   }
@@ -233,9 +264,9 @@ function createHistory({ file, now = Date.now, open = openDatabase, onChange = (
   const count = () => { try { return ready() ? Number(db.prepare('SELECT COUNT(*) AS n FROM visits').get().n) : 0; } catch { return 0; } };
   const close = () => { try { if (db) db.close(); } catch { /* already closed */ } db = null; };
 
-  return { recent, topPages, addVisit, importVisits, setTitle, query, suggest, removeVisit, removeUrl, clear, count, close, isOn: ready, RANGES };
+  return { recent, topPages, addVisit, importVisits, setTitle, query, suggest, hosts, hasHost, removeVisit, removeUrl, clear, count, close, isOn: ready, RANGES };
 }
 
 const historyFile = dir => path.join(dir, FILE_NAME);
 
-module.exports = { FILE_NAME, RANGES, recordable, createHistory, historyFile };
+module.exports = { FILE_NAME, RANGES, recordable, hostKey, createHistory, historyFile };
