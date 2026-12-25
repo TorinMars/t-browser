@@ -62,6 +62,7 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
   let held = () => false; // bridge-host.js: (tabId, contents) of a tab an agent session has
   let closedListener = () => {}; // menu.js rebuilds the History menu when the closed-tab stack changes
   const tabListeners = new Set(); // item 2.5: the gate hears about tabs that close, move or come to the front
+  const shellTabListeners = new Set(); // bubbles.js: the tab events of every window, also a private one
   const observer = { added: (contents, win) => { if (tabObserver) tabObserver.added(contents, win); }, activated: contents => { if (tabObserver) tabObserver.activated(contents); } };
 
   const store = new SessionStore({ fs, file: path.join(userDataDir, SESSION_FILE) });
@@ -153,6 +154,7 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
 
     const emit = (name, payload) => {
       if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(EVENT_CHANNEL, { name, payload });
+      for (const listener of shellTabListeners) listener(shell, name, payload);
       if (isPrivate) return; // the session file and the listeners (the gate, the bridge) never hear of a private tab
       if (CHANGES.has(name)) saver.schedule();
       for (const listener of tabListeners) listener(name, payload);
@@ -388,6 +390,8 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
     isPrivateTab: contents => everyShell().some(shell => shell.private && shell.tabs.ownsContents(contents)),
     setInternalOpener: opener => { internalOpener = opener; },
     onTabEvent: listener => { tabListeners.add(listener); },
+    // (shell, name, payload) of every window's tab events, private windows too: only for what draws in that same window.
+    onShellTabEvent: listener => { shellTabListeners.add(listener); },
     extensionApi,
   };
 }

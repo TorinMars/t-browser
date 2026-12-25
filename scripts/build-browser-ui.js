@@ -7,6 +7,7 @@
 //   confirm.js, confirm.html  the confirmation window of extension support (ui/confirm-entry.jsx, main/confirm-window.js)
 //   signin.js, signin.html  the HTTP sign-in window (ui/signin-entry.jsx, main/signin-window.js)
 //   overlay.js, overlay.html  the view above a tab an agent session has: take over and the questions (item 2.5; ui/overlay-entry.jsx)
+//   bubble.js, bubble.html  the bubble over a page: page info and the bookmark bubble (main/bubbles.js; ui/bubble-entry.jsx)
 // The output is committed (as public/js/h5-shell.js is in t-agent), so the app runs without a build step; `node scripts/build-browser-ui.js --check` fails when it is stale.
 // `npm run build:browser-ui` runs this file.
 const fs = require('node:fs');
@@ -24,7 +25,7 @@ const I18N_SOURCES = ['vendor/t-agent/public/js/local-keys.js', 'vendor/t-agent/
 function buildOptions(extra = {}) {
   return {
     absWorkingDir: ROOT,
-    entryPoints: { ui: 'ui/entry.jsx', internal: 'ui/internal-entry.jsx', overlay: 'ui/overlay-entry.jsx', confirm: 'ui/confirm-entry.jsx', signin: 'ui/signin-entry.jsx' },
+    entryPoints: { ui: 'ui/entry.jsx', internal: 'ui/internal-entry.jsx', overlay: 'ui/overlay-entry.jsx', confirm: 'ui/confirm-entry.jsx', signin: 'ui/signin-entry.jsx', bubble: 'ui/bubble-entry.jsx' },
     bundle: true,
     format: 'iife',
     minify: true,
@@ -51,6 +52,7 @@ async function buildInMemory() {
   files.set('overlay.html', fs.readFileSync(path.join(UI, 'overlay.html')));
   files.set('confirm.html', fs.readFileSync(path.join(UI, 'confirm.html')));
   files.set('signin.html', fs.readFileSync(path.join(UI, 'signin.html')));
+  files.set('bubble.html', fs.readFileSync(path.join(UI, 'bubble.html')));
   return files;
 }
 

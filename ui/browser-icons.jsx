@@ -12,3 +12,5 @@ DRAWN.tabMuted = 'M3.5 9h3.5l5-4v14l-5-4H3.5z M15.5 9.5l5 5 M20.5 9.5l-5 5';
 DRAWN.mask = 'M3 8.5c3-1.2 6-1.8 9-1.8s6 .6 9 1.8v3c0 3-2 5.3-4.6 5.3-1.8 0-2.8-1.3-4.4-1.3s-2.6 1.3-4.4 1.3C5 16.8 3 14.5 3 11.5z M7.5 11.5h1.5 M15 11.5h1.5';
 // Self-drawn: an agent's head struck through, for "agents and extensions are off here".
 DRAWN.agentsOff = 'M7 9h10v10H7z M12 9V5.5 M10 13.5h.5 M13.5 13.5h.5 M3.5 3.5l17 17';
+// Self-drawn: stored data (a drum), for the cookies of a site. 24 grid, stroke 1.5.
+DRAWN.siteData = 'M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 7v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3';

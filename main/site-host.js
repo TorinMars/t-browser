@@ -15,9 +15,10 @@ const EXTERNAL_PAUSE_MS = 1500; // a remembered "always open" runs at most this 
 // createSiteHost({ electron, session, browser, userData, agent, text, headless, fs, privateSession })
 //   privateSession  private-session.js: the same handlers work there, with answers and certificate exceptions of its own that are kept in
 //                   memory and dropped when it ends; the profile's saved answers do not count there
+//   bubbleSite  (event) => { origin, private, close() } when the sender is the page info bubble (bubbles.js), else null
 //   agent   { state(contents) -> { held, covered }, note(contents, sentence) }: what the gate knows about a tab (bridge-host.js)
 //   text    (sentence) -> the sentence in the person's language (i18n.js)
-function createSiteHost({ electron, session, browser, userData, agent, text = value => value, headless = false, fs = require('node:fs'), ask = null, privateSession = null }) {
+function createSiteHost({ electron, session, browser, userData, agent, text = value => value, headless = false, fs = require('node:fs'), ask = null, privateSession = null, bubbleSite = () => null }) {
   const { app, dialog, shell, ipcMain, BrowserWindow, Menu, desktopCapturer, systemPreferences, WebContentsView, webContents } = electron;
   const store = permissions.createSiteStore({ fs, dir: userData });
   const exceptions = errors.createCertExceptions();
@@ -429,6 +430,13 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
     return permissions.originOf(tabs.find(tab => tab.id === activeId)?.url);
   }
 
+  // The saved answers of one site, in the order the settings page lists them; a private window has its own.
+  function saved(origin, inPrivate = false) {
+    const entry = (inPrivate ? privateNotes : profileNotes).store.entry(origin);
+    const order = [...permissions.KINDS, ...Object.keys(entry).filter(kind => !permissions.KINDS.includes(kind)).sort()];
+    return order.filter(kind => entry[kind]).map(kind => ({ kind, value: entry[kind] }));
+  }
+
   function registerIpc() {
     const fromPage = event => {
       const frame = event.senderFrame;
@@ -438,15 +446,29 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
     const listed = () => ({ kinds: permissions.KINDS, sites: store.list() });
     handle(SITE_CHANNELS.list, listed);
     // A change is a choice of the person: refused from a tab an agent session holds.
+    // The page info bubble changes its own site only, in the answers of its window's kind.
     const change = (channel, run) => ipcMain.handle(channel, (event, ...args) => {
+      const bubble = bubbleSite(event);
+      if (bubble) {
+        if (channel === SITE_CHANNELS.reset || String(args[0]) !== bubble.origin) throw new Error('Not allowed');
+        run((bubble.private ? privateNotes : profileNotes).store, ...args);
+        return { permissions: saved(bubble.origin, bubble.private) };
+      }
       if (!fromPage(event) || agentState(event.sender).held) throw new Error('Not allowed');
-      run(...args);
+      run(store, ...args);
       return listed();
     });
-    change(SITE_CHANNELS.set, (origin, kind, value) => { store.set(String(origin), String(kind), String(value)); forgetOnce(String(origin)); });
-    change(SITE_CHANNELS.remove, origin => { store.remove(String(origin)); forgetOnce(String(origin)); });
-    change(SITE_CHANNELS.reset, () => { store.reset(); forgetOnce(); });
+    change(SITE_CHANNELS.set, (answers, origin, kind, value) => { answers.set(String(origin), String(kind), String(value)); forgetOnce(String(origin)); });
+    change(SITE_CHANNELS.remove, (answers, origin) => { answers.remove(String(origin)); forgetOnce(String(origin)); });
+    change(SITE_CHANNELS.reset, answers => { answers.reset(); forgetOnce(); });
     ipcMain.handle(SITE_CHANNELS.open, event => {
+      const bubble = bubbleSite(event);
+      if (bubble) {
+        // Not offered in a private window: that page shows the profile's answers.
+        if (bubble.private) throw new Error('Not allowed');
+        bubble.close();
+        return openSettings(bubble.origin);
+      }
       const each = (browser.everyShellOf || browser.shellOf)(event);
       if (!each) throw new Error('Not allowed');
       return openSettings(each.private ? null : currentOrigin(each));
@@ -462,7 +484,7 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
   }
 
   return {
-    store, request, check, registerIpc, openSettings,
+    store, saved, request, check, registerIpc, openSettings,
     menuHandlers: { siteSettings: () => { const front = anyWindow(); if (front) openSettings(front.private ? null : currentOrigin(front)); } },
     openExternal, exceptions,
   };

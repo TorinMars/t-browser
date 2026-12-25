@@ -14,9 +14,36 @@ import { PRIVATE } from './private-theme.jsx';
 
 const NAV = { width: 32, height: 32, color: 'text.primary', '&.Mui-disabled': { color: 'text.disabled' } };
 
+// The bubble over the page that hangs from a button (main/bubbles.js): pressing the button opens it, pressing it again closes it, and the button
+// looks pressed while it is open.
+function useBubble(api, kind) {
+  const [open, setOpen] = useState(false);
+  const wasOpen = useRef(false); // at the press: the press itself takes the focus from the bubble, which closes it
+  useEffect(() => api.page.on('bubble', payload => setOpen(payload.kind === kind)), [api, kind]);
+  const show = useCallback((element, options) => {
+    if (!element) return;
+    const box = element.getBoundingClientRect();
+    api.bubble.open(kind, { x: box.x, y: box.y, width: box.width, height: box.height }, options).catch(() => {});
+  }, [api, kind]);
+  return {
+    open,
+    show,
+    props: {
+      'aria-expanded': open,
+      onPointerDown: () => { wasOpen.current = open; },
+      onClick: event => {
+        const closing = event.detail > 0 && wasOpen.current;
+        wasOpen.current = false;
+        if (closing) api.bubble.close('anchor').catch(() => {}); else show(event.currentTarget);
+      },
+    },
+  };
+}
+
 // The lock of the address field. A tab the person took past a certificate warning (a field of the tab model, when there is one) is not secure.
-// A click opens the settings of the site, when the app has that page.
+// For a web page a click opens the page info bubble; elsewhere the settings of the site, when the app has that page.
 function Lock({ api, tab }) {
+  const bubble = useBubble(api, 'pageInfo');
   const url = tab && tab.url;
   if (!url || url === 'about:blank') return null;
   const state = tab.certificateError ? 'insecure' : lockState(url);
@@ -32,11 +59,15 @@ function Lock({ api, tab }) {
     );
   }
   const icon = state === 'insecure' ? 'warning' : state === 'secure' ? 'lock' : 'infoCircle';
+  const web = /^https?:\/\//i.test(url);
+  const insecure = state === 'insecure';
   return (
-    <ButtonBase type="button" className={`lock ${state}`} data-lock={state} aria-label={label} title={label} onClick={() => { if (api.chrome.siteSettings) api.chrome.siteSettings().catch(() => {}); }}
-      sx={{ display: 'flex', alignItems: 'center', flex: 'none', ml: 0.5, height: 24, px: 0.5, gap: 0.5, borderRadius: '12px', color: state === 'insecure' ? 'warning.main' : 'text.secondary', '&:hover': { bgcolor: 'action.hover' } }}>
+    <ButtonBase type="button" className={`lock ${state}`} data-lock={state} aria-label={label} title={label}
+      {...(web ? bubble.props : { onClick: () => { if (api.chrome.siteSettings) api.chrome.siteSettings().catch(() => {}); } })}
+      sx={{ display: 'flex', alignItems: 'center', flex: 'none', ml: 0.5, height: 24, px: insecure ? 1 : 0.5, gap: 0.5, borderRadius: '12px', fontSize: 12,
+        color: insecure ? 'warning.main' : 'text.secondary', bgcolor: bubble.open ? 'action.selected' : insecure ? 'rgba(255, 167, 38, 0.16)' : 'transparent', '&:hover': { bgcolor: bubble.open ? 'action.selected' : 'action.hover' } }}>
       <Icon name={icon} size={16} />
-      {tab.certificateError && <Box component="span" sx={{ fontSize: 12 }}>{LOCK_LABELS.insecure}</Box>}
+      {insecure && <Box component="span">{LOCK_LABELS.insecure}</Box>}
     </ButtonBase>
   );
 }
@@ -159,18 +190,22 @@ function StoreButton({ api, tab }) {
   );
 }
 
-// The star of the address field: filled when the page is bookmarked; pressing it adds the page to the bookmarks bar, or removes its bookmark.
+// The star of the address field: filled when the page is bookmarked. Pressing it (or Cmd+D) opens the bookmark bubble; on a page that is not
+// bookmarked the main process adds the bookmark first. Removing is the bubble's Remove.
 function BookmarkStar({ api, tab }) {
   const url = tab ? tab.url : '';
   const allowed = canBookmark(url);
   const [marked, setMarked] = useState(false);
+  const bubble = useBubble(api, 'bookmark');
+  const button = useRef(null);
   const load = useCallback(() => { if (allowed) api.bookmarks.state(url).then(result => setMarked(Boolean(result && result.bookmarked))).catch(() => setMarked(false)); else setMarked(false); }, [api, url, allowed]);
   useEffect(() => { load(); return api.data.on('bookmarks', load); }, [api, load]);
-  const label = marked ? 'Remove bookmark' : 'Bookmark this page';
+  const show = bubble.show;
+  useEffect(() => api.page.on('bookmarkBubble', ({ added }) => { if (allowed) show(button.current, { added }); }), [api, allowed, show]);
+  const label = marked ? 'Edit bookmark' : 'Bookmark this page';
   return (
-    <IconButton id="bookmark" className={marked ? 'marked' : ''} size="small" disabled={!allowed} aria-label={label} aria-pressed={marked} title={label}
-      onClick={() => api.bookmarks.toggle(url, tab.title).then(result => setMarked(Boolean(result && result.bookmarked)))}
-      sx={{ width: 28, height: 28, mr: 0.5, flex: 'none', color: marked ? 'primary.main' : 'inherit' }}>
+    <IconButton id="bookmark" ref={button} className={marked ? 'marked' : ''} size="small" disabled={!allowed} aria-label={label} title={label} {...bubble.props}
+      sx={{ width: 28, height: 28, mr: 0.5, flex: 'none', color: marked ? 'primary.main' : 'inherit', bgcolor: bubble.open ? 'action.selected' : 'transparent' }}>
       <Icon name={marked ? 'starFilled' : 'star'} size={16} />
     </IconButton>
   );

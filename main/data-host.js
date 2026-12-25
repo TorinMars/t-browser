@@ -5,7 +5,7 @@
 // Two layers: createDataApi() is plain logic (one function per channel; tested with real stores in test/browser-app-data.test.js), and
 // createDataHost() is the Electron wiring around it. "Data host" in docs/design/browser-app-data.md.
 const fs = require('node:fs');
-const { DATA_CHANNELS, DATA_EVENT_CHANNEL, DATA_EVENTS, CHROME_CHANNELS, SETTINGS_CHANNELS } = require('./ipc-surface');
+const { DATA_CHANNELS, DATA_EVENT_CHANNEL, DATA_EVENTS, CHROME_CHANNELS, SETTINGS_CHANNELS, COMMAND_CHANNEL, COMMANDS } = require('./ipc-surface');
 const { changeSearch, normalizeSearch } = require('./search-engines');
 const { createBookmarkStore, BAR } = require('./bookmarks');
 const { createHistory, historyFile } = require('./history');
@@ -169,10 +169,11 @@ async function openClearData(browser) {
 //   browser        the window manager (window.js)
 //   settings       the object of browser-settings.js; its `bookmarksBar` and `search` are read and written here
 // Returns { menuHandlers, stores, flush, stop }; menuHandlers go into createDispatcher({ handlers }).
+//   bubbleBookmark (event) => the id of the bookmark when the sender is the bookmark bubble (bubbles.js), else null
 //   holds          (webContents) => true when an agent session has that tab: choices of the person are refused from it
 //   isAgentDownload  (item, webContents) => true when an agent session started the download
 //   hooks          { makeDefault(), openPairing(), zoomChanged(), diagnosticsChanged(on), debugLogChanged(), debugLogPath(), copyDebugLog(), showDebugLog() }: what the Settings page's buttons and choices do outside this host
-function createDataHost({ electron, session, browser, userData, settings, saveSettings, headless = false, now = Date.now, holds = () => false, isAgentDownload = () => false, hooks = {}, extensionIds = () => [], privateSession = null, sessionTab = holds }) {
+function createDataHost({ electron, session, browser, userData, settings, saveSettings, headless = false, now = Date.now, holds = () => false, isAgentDownload = () => false, hooks = {}, extensionIds = () => [], privateSession = null, sessionTab = holds, bubbleBookmark = () => null }) {
   const { app, ipcMain, webContents, shell, Notification } = electron;
   const { installInternalPages } = require('./internal-pages');
 
@@ -310,10 +311,13 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
   const refuse = event => { if (holds(event.sender)) throw new Error('Not allowed'); };
   // A request of a UI window, also of a private one (its toolbar, its bookmarks bar and its suggestions work as in any window).
   const uiShell = event => (browser.everyShellOf || browser.shellOf)(event);
+  // The bookmark bubble changes the one bookmark it shows, nothing else.
+  const bubbleChannels = [DATA_CHANNELS.bookmarksUpdate, DATA_CHANNELS.bookmarksMove, DATA_CHANNELS.bookmarksRemove];
+  const fromBubble = (event, channel, id) => bubbleChannels.includes(channel) && typeof id === 'string' && bubbleBookmark(event) === id;
   function registerIpc() {
     for (const [channel, run] of Object.entries(api)) {
       ipcMain.handle(channel, (event, ...args) => {
-        if (!uiShell(event) && !fromInternalPage(event)) throw new Error('Not allowed');
+        if (!uiShell(event) && !fromBubble(event, channel, args[0]) && !fromInternalPage(event)) throw new Error('Not allowed');
         if (channel === DATA_CHANNELS.downloadsOpen) refuse(event);
         // A tab of an agent session does not get the downloads of private windows: it must not learn that there is one.
         if (channel === DATA_CHANNELS.downloadsList && sessionTab(event.sender)) return run(...args).filter(entry => !entry.private);
@@ -357,13 +361,16 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
     openBookmarks: () => { openInternal(browser, 'bookmarks'); },
     openImport: () => { openInternal(browser, 'import'); },
     clearBrowsingData: () => { void openClearData(browser); },
-    // Cmd+D: bookmarks the page in front (it does nothing when it is bookmarked already, as in Chrome the bubble only edits).
+    // Cmd+D: bookmarks the page in front (when it is bookmarked already, it is only edited) and opens the bubble at the star (the window's page
+    // knows where that is).
     bookmarkThisPage: () => {
       const each = frontAny();
       if (!each) return;
       const { tabs, activeId } = each.tabs.list();
       const tab = tabs.find(item => item.id === activeId);
-      if (tab && !bookmarks.findByUrl(tab.url)) bookmarks.add({ title: tab.title, url: tab.url, parentId: BAR });
+      if (!tab) return;
+      const added = !bookmarks.findByUrl(tab.url) && Boolean(bookmarks.add({ title: tab.title, url: tab.url, parentId: BAR }));
+      if (!each.win.webContents.isDestroyed?.()) each.win.webContents.send?.(COMMAND_CHANNEL, { name: COMMANDS.bookmarkBubble, payload: { added } });
     },
   };
 

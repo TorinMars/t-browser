@@ -66,7 +66,21 @@ const COMMANDS = Object.freeze({
   bookmarkDeleted: 'bookmarkDeleted',  // { ids, title }               a menu of the bar deleted a bookmark or folder: the bar offers Undo
   windowButtons: 'windowButtons',  // { visible }                  the macOS traffic lights came over the tab strip, or left it (full screen)
   addressDone: 'addressDone',    // {}                               "Paste and Go" navigated: the address field lets go
+  bubble: 'bubble',              // { kind }                         a bubble opened (its kind) or closed (null): its button looks pressed
+  bookmarkBubble: 'bookmarkBubble', // { added }                     Cmd+D: open the bookmark bubble at the star; added: the page was just bookmarked
 });
+
+// The bubble layer (bubbles.js): boxes over the page, in a view of their own. `open` only from a UI window; `close` from a UI window or a bubble;
+// the others only from the main frame of a bubble view of a known window. A bubble also calls bookmarks:update / move / remove (for its own
+// bookmark), site:set / remove (for its own site) and chrome:site-settings.
+const BUBBLE_CHANNELS = Object.freeze({
+  open: 'bubble:open',   // (kind: 'pageInfo' | 'bookmark', anchor: { x, y, width, height }, { added? })  resolves to { open }; again for the same kind closes it
+  close: 'bubble:close', // (reason: 'escape' | 'done' | 'remove' | 'button' | 'outside' | 'anchor')
+  state: 'bubble:state', // ()                 { opening, kind, data, shown } of the window's bubble, or null
+  size: 'bubble:size',   // (opening, height)  the natural height of the box: the first report of an opening shows the view
+  draft: 'bubble:draft', // (opening, { title, parentId })  the bookmark bubble's fields: kept in memory, saved when a click outside closes it
+});
+const BUBBLE_EVENT_CHANNEL = 'bubble:event'; // the same object as bubble:state, sent to the bubble view whenever it changes
 
 // The chrome UI's own state (item 1.4): what the main process decides and the UI only draws.
 const CHROME_CHANNELS = Object.freeze({
@@ -89,7 +103,7 @@ const NEWTAB_CHANNELS = Object.freeze({
   go: 'newtab:go',            // (text)  the same navigation as the address field, in this tab
 });
 
-// Item 1.5: the browser's data. Requests come from a UI window or from one of the browser's own pages (tagent-browser://downloads, history,
+// Item 1.5: the browser's data. Requests come from a UI window, from the bookmark bubble (three of them), or from one of the browser's own pages (tagent-browser://downloads, history,
 // bookmarks: the main frame of a tab on one of those addresses), never from another page. Ids of bookmarks are strings (`bar` and `other` are
 // the two top folders); ids of downloads are strings; ids of history visits are integers. Nothing here takes a file path.
 const DATA_CHANNELS = Object.freeze({
@@ -198,4 +212,4 @@ const SIGNIN_CHANNELS = Object.freeze({
   answer: 'signin:answer', // ({ username, password } | null)  the window closes
 });
 
-module.exports = { PASSKEY_CHANNEL, SITE_CHANNELS, SIGNIN_CHANNELS, MENU_CHANNELS, NEWTAB_CHANNELS, GATE_CHANNELS, GATE_EVENT_CHANNEL, CHANNELS, EVENT_CHANNEL, EVENTS, PAGE_CHANNELS, COMMAND_CHANNEL, COMMANDS, CHROME_CHANNELS, DATA_CHANNELS, DATA_EVENT_CHANNEL, DATA_EVENTS, SETTINGS_CHANNELS, EXTENSION_CHANNELS, CONFIRM_CHANNELS, EXTENSION_EVENT_CHANNEL, EXTENSION_EVENTS };
+module.exports = { BUBBLE_CHANNELS, BUBBLE_EVENT_CHANNEL, PASSKEY_CHANNEL, SITE_CHANNELS, SIGNIN_CHANNELS, MENU_CHANNELS, NEWTAB_CHANNELS, GATE_CHANNELS, GATE_EVENT_CHANNEL, CHANNELS, EVENT_CHANNEL, EVENTS, PAGE_CHANNELS, COMMAND_CHANNEL, COMMANDS, CHROME_CHANNELS, DATA_CHANNELS, DATA_EVENT_CHANNEL, DATA_EVENTS, SETTINGS_CHANNELS, EXTENSION_CHANNELS, CONFIRM_CHANNELS, EXTENSION_EVENT_CHANNEL, EXTENSION_EVENTS };

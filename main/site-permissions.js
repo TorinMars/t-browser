@@ -126,6 +126,7 @@ function createSiteStore({ fs, dir }) {
       return true;
     },
     remove(origin) { if (!sites.delete(origin)) return false; save(); return true; },
+    entry: origin => ({ ...sites.get(origin) }),
     reset() { sites.clear(); save(); },
     list: () => [...sites].sort(([a], [b]) => a.localeCompare(b)).map(([origin, entry]) => ({ origin, permissions: { ...entry } })),
   };
@@ -137,10 +138,14 @@ function createMemoryStore() {
   return {
     get: (origin, kind) => sites.get(origin)?.[kind],
     set(origin, kind, value) {
-      if (originOf(origin) !== origin || !isKind(kind) || !['allow', 'block'].includes(value)) return false;
-      sites.set(origin, { ...sites.get(origin), [kind]: value });
+      if (originOf(origin) !== origin || !isKind(kind) || !['allow', 'block', 'ask'].includes(value)) return false;
+      const entry = { ...sites.get(origin) };
+      if (value === 'ask') delete entry[kind]; else entry[kind] = value;
+      if (Object.keys(entry).length) sites.set(origin, entry); else sites.delete(origin);
       return true;
     },
+    remove: origin => sites.delete(origin),
+    entry: origin => ({ ...sites.get(origin) }),
     clear() { sites.clear(); },
   };
 }

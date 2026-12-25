@@ -71,6 +71,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
   let banner = 0; // item 2.5: the height of the session banner above the page
   let rightInset = 0; // item 2.5: the width of the session panel beside the page
   let overlay = null; // item 2.5: the gate's view above the page in front (overlay.js)
+  let bubble = null; // the bubble above everything else of the window (bubbles.js), which also sizes it
 
   // True when the patch changed something of the tab (an event is sent only then).
   const update = (id, patch) => {
@@ -111,6 +112,8 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     for (const [id, view] of covers) { view.setVisible(id === model.activeId && !covered); if (id === model.activeId) win.contentView.addChildView(view); }
     // Item 2.5: the gate's overlay lies above the page in front.
     if (overlay) { overlay.setVisible(Boolean(active) && !covered); win.contentView.addChildView(overlay); }
+    // The bubble lies above the page, a crash cover and the gate's overlay. bubbles.js shows and hides it.
+    if (bubble) win.contentView.addChildView(bubble);
   }
 
   function pushNavigationState(id) {
@@ -497,6 +500,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
   function destroy() {
     destroyed = true;
     overlay = null;
+    bubble = null;
     for (const id of [...views.keys()]) destroyView(id);
   }
 
@@ -565,6 +569,13 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
       if (overlay && !win.isDestroyed()) win.contentView.removeChildView(overlay);
       overlay = view;
       if (overlay) { win.contentView.addChildView(overlay); layout(); }
+      stack();
+    },
+    setBubbleView(view) {
+      if (bubble === view) return;
+      if (view) leaveFullScreen();
+      if (bubble && !win.isDestroyed()) win.contentView.removeChildView(bubble);
+      bubble = view;
       stack();
     },
     destroy,

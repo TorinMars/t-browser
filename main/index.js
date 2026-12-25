@@ -22,6 +22,7 @@ const { createExtensionHost } = require('./extensions');
 const { registerInternalScheme } = require('./internal-pages');
 const { createDataHost, openInternal } = require('./data-host');
 const { createBridgeHost } = require('./bridge-host'); // item 2.2
+const { createBubbles } = require('./bubbles');
 const { createDiagnostics } = require('./diag-host');
 const { createDebugLog } = require('./debug-log-host');
 const { createPopup } = require('./popup-menu');
@@ -82,6 +83,7 @@ app.whenReady().then(async () => {
   let extensionHost = null;
   let siteHost = null;
   let bridgeRef = null;
+  let bubbles = null; // made below; the site and data hosts ask it who a bubble's request is from
   // The session of the private windows (private-session.js): made when the first one opens. The modules below register what they install on it.
   const privateSession = createPrivateSession({
     app, fromPartition: (name, options) => session.fromPartition(name, options), allContents: () => require('electron').webContents.getAllWebContents(),
@@ -111,6 +113,7 @@ app.whenReady().then(async () => {
   browser.registerIpc();
   siteHost = require('./site-host').createSiteHost({
     electron: require('electron'), session: profile, browser, userData, headless, privateSession,
+    bubbleSite: event => bubbles?.siteOfSender(event) || null,
     agent: {
       state: contents => (bridgeRef ? bridgeRef.agentState(contents) : { held: false, covered: false }),
       note: (contents, sentence) => { if (bridgeRef) bridgeRef.agentNote(contents, sentence); },
@@ -150,6 +153,7 @@ app.whenReady().then(async () => {
     electron: require('electron'), session: profile, browser, userData, settings, headless, privateSession,
     sessionTab: contents => Boolean(bridge) && (bridge.holdsContents(contents) || bridge.ownsContents(contents)),
     holds: contents => Boolean(bridge) && bridge.holdsContents(contents),
+    bubbleBookmark: event => bubbles?.bookmarkOfSender(event) || null,
     isAgentDownload: (item, contents) => Boolean(bridge) && bridge.isAgentDownload(item, contents),
     hooks: {
       makeDefault,
@@ -169,6 +173,8 @@ app.whenReady().then(async () => {
     saveSettings: next => saveSettings({ fs: require('node:fs'), dir: userData }, next),
     extensionIds: () => extensionStore.list().map(entry => entry.id),
   });
+  // The bubbles over the page: page info (the lock) and the bookmark bubble (the star, Cmd+D).
+  bubbles = createBubbles({ electron: require('electron'), browser, privateSession, bookmarks: data.stores.bookmarks, sites: siteHost });
   // Item 2.2: the bridge to the T-Agent engine (agent sessions drive this browser) and its small pairing window; off in a test run.
   bridge = createBridgeHost({ electron: require('electron'), browser, userData, headless, version: app.getVersion(), session: profile, bookmarks: data.stores.bookmarks });
   bridgeRef = bridge; // the site host asks which tabs a session holds

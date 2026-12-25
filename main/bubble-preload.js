@@ -1,0 +1,37 @@
+'use strict';
+// The preload of the bubble view above a page (ui/bubble.html, main/bubbles.js). Only what its bubbles need: its own state, size and close,
+// the changes of the bookmark it shows and of the permissions of the site it shows. The main process checks every request again (the bubble's
+// kind and what it is about). The names match ipc-surface.js.
+const { contextBridge, ipcRenderer } = require('electron');
+
+// The language of the Settings page, stored where i18n.js reads it before the page's scripts run (language-host.js).
+const applyLanguage = lang => { try { window.localStorage.setItem('ta-lang', lang === 'zh' ? 'zh' : 'en'); } catch { /* storage blocked: English */ } };
+applyLanguage(ipcRenderer.sendSync('i18n:language'));
+
+const text = value => String(value ?? '');
+const number = value => (Number.isFinite(value) ? value : 0);
+
+contextBridge.exposeInMainWorld('tagentBrowser', Object.freeze({
+  bubble: Object.freeze({
+    state: () => ipcRenderer.invoke('bubble:state'),
+    on(callback) {
+      if (typeof callback !== 'function') throw new Error('A function is needed');
+      const listener = (_event, state) => callback(state);
+      ipcRenderer.on('bubble:event', listener);
+      return () => { ipcRenderer.removeListener('bubble:event', listener); };
+    },
+    size: (opening, height) => ipcRenderer.invoke('bubble:size', number(opening), number(height)),
+    draft: (opening, value) => ipcRenderer.invoke('bubble:draft', number(opening), { title: text(value && value.title), parentId: text(value && value.parentId) }),
+    close: reason => ipcRenderer.invoke('bubble:close', text(reason)),
+  }),
+  bookmarks: Object.freeze({
+    update: (id, patch) => ipcRenderer.invoke('bookmarks:update', text(id), { title: text(patch && patch.title) }),
+    move: (id, target) => ipcRenderer.invoke('bookmarks:move', text(id), { parentId: text(target && target.parentId) }),
+    remove: id => ipcRenderer.invoke('bookmarks:remove', text(id)),
+  }),
+  site: Object.freeze({
+    set: (origin, kind, value) => ipcRenderer.invoke('site:set', text(origin), text(kind), text(value)),
+    remove: origin => ipcRenderer.invoke('site:remove', text(origin)),
+    settings: () => ipcRenderer.invoke('chrome:site-settings'),
+  }),
+}));

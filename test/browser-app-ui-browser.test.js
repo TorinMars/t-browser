@@ -3,7 +3,7 @@
 // Checks: the committed bundle is fresh; the tabs, the active one, select, close (button and middle click), new tab, reorder by dragging (move());
 // the address field (shows the address, Enter navigates, Escape reverts, the lock states), Back / Forward / Reload / Stop, the zoom indicator (shown
 // off 100%, reset on press), the bookmarks bar toggle with its hint and with bookmarks, a folder and Other bookmarks, the star, the address suggestions, the find bar (search, count, Escape), the extension
-// buttons with a badge and their click, Cmd+Left, the Chinese texts, and no horizontal overflow. BROWSER_UI_SHOT=<file.png> saves a 1280x800 screenshot.
+// buttons with a badge and their click, Cmd+Left, the lock and the star that open bubbles, the bubble page itself (page info and the bookmark bubble), the Chinese texts, and no horizontal overflow. BROWSER_UI_SHOT=<file.png> saves a 1280x800 screenshot.
 // This file came from scripts/test-browser-ui-browser.cjs in t-agent.
 const { test, before, after } = require('node:test');
 const { chromium } = require('playwright');
@@ -73,6 +73,9 @@ function fakeBrowser({ bookmarks, lang, windowButtons = false, privateWindow = f
   // Item 1.5: the bookmarks group. `bookmarks` fills the bar; the star keeps a set of bookmarked addresses.
   const marked = new Set();
   const bar = bookmarks ? [{ id: 'b1', kind: 'bookmark', title: 'Docs', url: 'https://docs.test/' }, { id: 'f1', kind: 'folder', title: 'Work' }, { id: 'b2', kind: 'bookmark', title: 'Mail', url: 'https://mail.test/' }] : [];
+  api.bubble = { open: rec('bubbleOpen', { open: true }), close: rec('bubbleClose', true) };
+  // The fake's bookmarks are changed by the test (window.__mark), as the bubble and the main process do.
+  window.__mark = (url, on) => { if (on) marked.add(url); else marked.delete(url); window.__emit('data', 'bookmarks', {}); };
   api.bookmarks = {
     restore: rec('restore', 1),
     bar: () => Promise.resolve(bar),
@@ -248,7 +251,30 @@ test('tabs, address field, star, suggestions, find bar, extension buttons and la
   await emit(page, 'page', 'zoom', { percent: 100 });
   await page.waitForFunction(() => !document.querySelector('#zoom'));
 
-  // The star: disabled on a blank page, filled when the page is bookmarked, and pressing it adds or removes the bookmark.
+  // The lock: an http page says "Not secure" in words; a press opens the page info bubble at the button, which looks pressed while it is open, and
+  // a press while it is open closes it. Other pages have no bubble.
+  await emit(page, 'tabs', 'url', { id: 2, url: 'http://plain.test/', canGoBack: true, canGoForward: true });
+  await page.waitForFunction(() => document.querySelector('.lock').dataset.lock === 'insecure');
+  assert.equal((await page.textContent('.lock')).trim(), 'Not secure');
+  await clear(page);
+  await page.click('.lock');
+  const lock = await page.locator('.lock').boundingBox();
+  const [, kind, anchor] = (await called(page, 'bubbleOpen'))[0];
+  assert.equal(kind, 'pageInfo');
+  assert.deepEqual([Math.round(anchor.x), Math.round(anchor.y), Math.round(anchor.width)], [Math.round(lock.x), Math.round(lock.y), Math.round(lock.width)]);
+  assert.equal((await called(page, 'siteSettings')).length, 0);
+  await emit(page, 'page', 'bubble', { kind: 'pageInfo' });
+  await page.waitForSelector('.lock[aria-expanded="true"]');
+  assert.equal(await page.getAttribute('#bookmark', 'aria-expanded'), 'false');
+  await clear(page);
+  await page.click('.lock');
+  assert.deepEqual(await calls(page), [['bubbleClose', 'anchor']]);
+  await emit(page, 'page', 'bubble', { kind: null });
+  await page.waitForSelector('.lock[aria-expanded="false"]');
+  await emit(page, 'tabs', 'url', { id: 2, url: 'https://secure.test/', canGoBack: true, canGoForward: true });
+  await page.waitForFunction(() => document.querySelector('.lock').dataset.lock === 'secure');
+
+  // The star: disabled on a blank page, filled when the page is bookmarked; pressing it, or Cmd+D, opens the bookmark bubble.
   await emit(page, 'tabs', 'activated', { id: 3 });
   await page.waitForFunction(() => document.getElementById('bookmark').disabled);
   await emit(page, 'tabs', 'activated', { id: 2 });
@@ -256,10 +282,17 @@ test('tabs, address field, star, suggestions, find bar, extension buttons and la
   assert.equal(await page.getAttribute('#bookmark', 'aria-label'), 'Bookmark this page');
   await clear(page);
   await page.click('#bookmark');
-  assert.deepEqual((await called(page, 'toggle'))[0], ['toggle', 'https://secure.test/', 'Plain site']);
+  assert.equal((await called(page, 'bubbleOpen'))[0][1], 'bookmark');
+  assert.equal((await called(page, 'toggle')).length, 0, 'a press of the star removes nothing');
+  await page.evaluate(() => window.__mark('https://secure.test/', true));
   await page.waitForFunction(() => document.getElementById('bookmark').classList.contains('marked'));
-  assert.equal(await page.getAttribute('#bookmark', 'aria-label'), 'Remove bookmark');
-  await page.click('#bookmark');
+  assert.equal(await page.getAttribute('#bookmark', 'aria-label'), 'Edit bookmark');
+  await clear(page);
+  await emit(page, 'page', 'bookmarkBubble', { added: true });
+  const [opened] = await called(page, 'bubbleOpen');
+  assert.deepEqual([opened[1], opened[3]], ['bookmark', { added: true }]);
+  assert.ok(opened[2].width > 0, 'at the star');
+  await page.evaluate(() => window.__mark('https://secure.test/', false));
   await page.waitForFunction(() => !document.getElementById('bookmark').classList.contains('marked'));
 
   // The suggestions: bookmarks and history under the field while typing; the page in front is hidden while the list is open; arrows and Enter pick.
@@ -414,5 +447,153 @@ test('the toolbar and tab strip of a private window: the tint, the chip, no exte
   assert.ok(chip.x + chip.width <= 1280 && chip.x > 1100, JSON.stringify(chip));
   if (SHOT) await page.screenshot({ path: SHOT.replace(/\.png$/, '-private.png') });
   assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// ---- The bubble over a page (ui/dist/bubble.html; main/bubbles.js) ----
+
+const BUBBLE = `file://${path.resolve(__dirname, '..', 'ui', 'dist', 'bubble.html')}`;
+
+// The fake of window.tagentBrowser of main/bubble-preload.js; window.__show(state) sends the bubble what to draw, as the main process does.
+function fakeBubble({ lang }) {
+  if (lang) { try { localStorage.setItem('ta-lang', lang); } catch { /* blocked */ } }
+  const calls = [];
+  const listeners = new Set();
+  window.__calls = calls;
+  window.__show = state => listeners.forEach(callback => callback(state));
+  const rec = name => (...args) => { calls.push([name, ...args]); return Promise.resolve(true); };
+  window.tagentBrowser = {
+    bubble: { state: () => Promise.resolve(null), on: callback => { listeners.add(callback); return () => listeners.delete(callback); }, size: rec('size'), draft: rec('draft'), close: rec('close') },
+    bookmarks: { update: rec('update'), move: rec('move'), remove: rec('remove') },
+    site: { set: rec('set'), remove: rec('removeSite'), settings: rec('settings') },
+  };
+}
+
+async function openBubble(browser, state, options = {}) {
+  const context = await browser.newContext({ viewport: { width: 374, height: 600 }, deviceScaleFactor: SHOT ? 2 : 1 });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  await page.addInitScript(fakeBubble, options);
+  await page.goto(BUBBLE);
+  await page.waitForFunction(() => typeof window.__show === 'function');
+  let opening = 0;
+  const show = async next => {
+    opening += 1;
+    const message = { opening, ...next, shown: false };
+    await page.evaluate(value => window.__show(value), message);
+    await page.waitForSelector(`#bubble[data-kind="${next.kind}"]`);
+    await page.waitForFunction(n => window.__calls.some(call => call[0] === 'size' && call[1] === n), opening);
+    await page.evaluate(value => window.__show(value), { ...message, shown: true });
+    await page.waitForFunction(() => document.querySelector('#bubble').contains(document.activeElement));
+    await clear(page);
+  };
+  await show(state);
+  return { page, context, errors, show };
+}
+
+const INFO = { kind: 'pageInfo', data: { host: 'acme.test', origin: 'https://acme.test', connection: 'secure', warningPage: false, cookies: 14, private: false, permissions: [{ kind: 'camera', value: 'allow' }, { kind: 'notifications', value: 'block' }] } };
+const BOOKMARK = { kind: 'bookmark', data: { id: 'bk_1', title: 'Invoices', parentId: 'bar', added: true, private: false, folders: [{ id: 'bar', title: 'Bookmarks bar', depth: 0 }, { id: 'w', title: 'Work', depth: 1 }, { id: 'other', title: 'Other bookmarks', depth: 0 }] } };
+
+test('the page info bubble: the connection, the permissions, the cookies, Site settings, the size report, Escape and Tab', { skip: SKIP }, async () => {
+  const { page, context, errors, show } = await openBubble(browser, INFO);
+  const text = selector => page.textContent(selector);
+  assert.equal(await text('#bubbleTitle'), 'acme.test');
+  assert.match(await text('#connection'), /Connection is secure.*What you send to this site is private on the way\./);
+  assert.equal(await text('#cookieCount'), '14 cookies in use');
+  assert.deepEqual(await page.$$eval('.permission', rows => rows.map(row => [row.dataset.kind, row.querySelector('p').textContent, row.querySelector('select').value])),
+    [['camera', 'Camera', 'allow'], ['notifications', 'Notifications', 'block']]);
+  if (SHOT) await page.screenshot({ path: SHOT.replace(/\.png$/, '-page-info.png') });
+
+  // The size report is the natural height of the box.
+  await show(INFO);
+  const sized = await page.evaluate(() => document.querySelector('#pageInfo').offsetHeight);
+  assert.ok(sized > 150 && sized < 600, String(sized));
+  await page.selectOption('.permission[data-kind="camera"] select', 'block');
+  assert.deepEqual((await called(page, 'set'))[0], ['set', 'https://acme.test', 'camera', 'block']);
+  await page.click('#siteSettings');
+  assert.equal((await called(page, 'settings')).length, 1);
+  await page.click('#bubbleClose');
+  assert.deepEqual((await called(page, 'close'))[0], ['close', 'button']);
+
+  // Tab stays inside the box.
+  await clear(page);
+  for (let i = 0; i < 12; i += 1) {
+    await page.keyboard.press('Tab');
+    assert.ok(await page.evaluate(() => document.querySelector('#bubble').contains(document.activeElement)), `Tab ${i}`);
+  }
+  await page.keyboard.press('Escape');
+  assert.deepEqual((await called(page, 'close'))[0], ['close', 'escape']);
+  // The transparent margin lies over what is behind: a press there is a click outside.
+  await clear(page);
+  await page.mouse.click(3, 3);
+  assert.deepEqual((await called(page, 'close'))[0], ['close', 'outside']);
+
+  await page.click('#resetPermissions');
+  assert.deepEqual((await called(page, 'removeSite'))[0], ['removeSite', 'https://acme.test']);
+  await page.waitForSelector('#noPermissions');
+  assert.equal(await text('#noPermissions'), 'This site has asked for nothing yet.');
+
+  await show({ kind: 'pageInfo', data: { ...INFO.data, connection: 'insecure', cookies: 1, permissions: [] } });
+  assert.match(await text('#connection'), /Connection is not secure.*Do not type passwords or card numbers on this site\. Others on the network can read what you send\./);
+  assert.equal(await text('#cookieCount'), '1 cookie in use');
+  await show({ kind: 'pageInfo', data: { ...INFO.data, connection: 'certificate', cookies: 0, private: true } });
+  assert.match(await text('#connection'), /Certificate problem.*You chose to open this site although its certificate could not be checked\./);
+  assert.equal(await text('#cookieCount'), 'No cookies in use');
+  assert.equal(await page.$('#siteSettings'), null, 'not in a private window');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the bookmark bubble: the name selected, the folders, Done, Return, Remove, Escape', { skip: SKIP }, async () => {
+  const { page, context, errors, show } = await openBubble(browser, BOOKMARK);
+  assert.equal(await page.textContent('#bubbleTitle'), 'Bookmark added');
+  assert.equal(await page.inputValue('#bookmarkName'), 'Invoices');
+  await show(BOOKMARK);
+  assert.deepEqual(await page.evaluate(() => [document.activeElement.id, document.activeElement.selectionStart, document.activeElement.selectionEnd]), ['bookmarkName', 0, 8]);
+  assert.deepEqual(await page.$$eval('#bookmarkFolder option', nodes => nodes.map(node => node.textContent.replace(/\u00a0/g, '.'))), ['Bookmarks bar', '....Work', 'Other bookmarks']);
+  if (SHOT) await page.screenshot({ path: SHOT.replace(/\.png$/, '-bookmark.png') });
+
+  // Typing writes nothing: only the draft is told. Done saves the name and the folder.
+  await page.keyboard.type('Bills');
+  await page.selectOption('#bookmarkFolder', 'w');
+  assert.equal((await called(page, 'update')).length + (await called(page, 'move')).length, 0);
+  assert.deepEqual((await called(page, 'draft')).at(-1)[2], { title: 'Bills', parentId: 'w' });
+  await page.click('#bookmarkDone');
+  await page.waitForFunction(() => window.__calls.some(call => call[0] === 'close'));
+  assert.deepEqual((await calls(page)).filter(call => ['update', 'move', 'close'].includes(call[0])), [['update', 'bk_1', { title: 'Bills' }], ['move', 'bk_1', { parentId: 'w' }], ['close', 'done']]);
+
+  // Return in the name does the same; an unchanged bookmark is not written.
+  await show({ kind: 'bookmark', data: { ...BOOKMARK.data, added: false } });
+  assert.equal(await page.textContent('#bubbleTitle'), 'Edit bookmark');
+  await page.press('#bookmarkName', 'Enter');
+  await page.waitForFunction(() => window.__calls.some(call => call[0] === 'close'));
+  assert.deepEqual(await calls(page), [['close', 'done']]);
+
+  await show(BOOKMARK);
+  await page.click('#bookmarkRemove');
+  await page.waitForFunction(() => window.__calls.some(call => call[0] === 'close'));
+  assert.deepEqual((await calls(page)).filter(call => call[0] !== 'size'), [['remove', 'bk_1'], ['close', 'remove']]);
+
+  await show(BOOKMARK);
+  await page.keyboard.type('x');
+  await page.keyboard.press('Escape');
+  assert.deepEqual((await calls(page)).filter(call => ['update', 'move', 'close'].includes(call[0])), [['close', 'escape']]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the Chinese texts of the bubbles', { skip: SKIP }, async () => {
+  const { page, context, show } = await openBubble(browser, INFO, { lang: 'zh' });
+  await page.waitForFunction(() => document.querySelector('#connection').textContent.includes('\u8fde\u63a5\u662f\u5b89\u5168\u7684'));
+  const body = () => page.textContent('#bubble');
+  for (const part of ['\u6743\u9650', '\u6444\u50cf\u5934', '\u5141\u8bb8', '\u963b\u6b62', '\u91cd\u7f6e\u6743\u9650', 'Cookie \u548c\u7f51\u7ad9\u6570\u636e', '14 \u4e2a Cookie \u4f7f\u7528\u4e2d', '\u7f51\u7ad9\u8bbe\u7f6e']) {
+    assert.ok((await body()).includes(part), part);
+  }
+  if (SHOT) await page.screenshot({ path: SHOT.replace(/\.png$/, '-page-info-zh.png') });
+  await show(BOOKMARK);
+  await page.waitForFunction(() => document.querySelector('#bubbleTitle').textContent === '\u5df2\u6dfb\u52a0\u4e66\u7b7e');
+  for (const part of ['\u540d\u79f0', '\u6587\u4ef6\u5939', '\u4e66\u7b7e\u680f', '\u5176\u4ed6\u4e66\u7b7e', '\u79fb\u9664', '\u5b8c\u6210', 'Work']) assert.ok((await body()).includes(part), part);
   await context.close();
 });

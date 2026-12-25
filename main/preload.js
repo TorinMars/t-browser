@@ -10,7 +10,7 @@ applyLanguage(ipcRenderer.sendSync('i18n:language'));
 const EVENT_CHANNEL = 'tabs:event';
 const EVENT_NAMES = ['created', 'closed', 'activated', 'title', 'url', 'loading', 'favicon', 'moved', 'flags', 'agent', 'security'];
 const COMMAND_CHANNEL = 'page:command';
-const COMMAND_NAMES = ['focusAddress', 'openFind', 'found', 'zoom', 'bookmarksBar', 'bookmarkDeleted', 'windowButtons', 'addressDone'];
+const COMMAND_NAMES = ['focusAddress', 'openFind', 'found', 'zoom', 'bookmarksBar', 'bookmarkDeleted', 'windowButtons', 'addressDone', 'bubble', 'bookmarkBubble'];
 
 const EXTENSION_EVENT_CHANNEL = 'extensions:event';
 const EXTENSION_EVENT_NAMES = ['actions', 'changed'];
@@ -151,6 +151,13 @@ contextBridge.exposeInMainWorld('tagentBrowser', Object.freeze({
   bookmarks,
   history,
   downloads,
+  // The bubbles over the page (main/bubbles.js): the lock and the star open theirs at the button that was pressed.
+  bubble: Object.freeze({
+    open: (kind, anchor, options) => ipcRenderer.invoke('bubble:open', text(kind), {
+      x: Number(anchor && anchor.x) || 0, y: Number(anchor && anchor.y) || 0, width: Number(anchor && anchor.width) || 0, height: Number(anchor && anchor.height) || 0,
+    }, { added: Boolean(options && options.added) }),
+    close: reason => ipcRenderer.invoke('bubble:close', text(reason)),
+  }),
   // Item 2.5: the permission gate's banner and panel (the overlay above a tab has the same group, gate-preload.js).
   gate: Object.freeze({
     state: () => ipcRenderer.invoke('gate:state'),
