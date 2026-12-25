@@ -11,7 +11,7 @@ const main = file => require(`../main/${file}`);
 const { FIELDS, DEFAULTS, normalizeSettings, loadSettings, saveSettings, FILE } = main('browser-settings');
 const i18n = main('i18n');
 const { mayAskEngine, parseEngineSuggestions, decodeAnswer, fetchEngineSuggestions, ENDPOINTS } = main('suggest');
-const { suggestEndpoint } = main('toolbar-host');
+const { suggestEndpoint, createToolbarHost } = main('toolbar-host');
 const { mayOpen, NEVER_OPENED } = main('download-types');
 const { mostVisited } = main('most-visited');
 const { addressMenuItems, historyMenuEntries, downloadLabel } = main('toolbar-menus');
@@ -83,6 +83,17 @@ test('suggestions: what may be sent to the search engine', () => {
   for (const no of ['', '   ', 'x'.repeat(201), 'https://example.com', 'see http://a.test/x', 'file:///etc/hosts', 'file:x', 'tagent-browser://settings', 'about:blank', 'data:text/html,x',
     'example.com/path', 'example.com/?token=1', 'user:pass@example.com', 'me@example.com', 'localhost', 'localhost:3000', 'nas.local', 'wiki.corp', 'db.internal',
     '192.168.1.1', '10.0.0.1:8080', '[::1]', '/Users/me/file', '~/notes', 'a\u0000b']) assert.equal(mayAskEngine(no), false, no);
+});
+
+test('suggestions: text that names a local file makes no request to the search engine', async () => {
+  const asked = [];
+  const fetch = async url => { asked.push(url); return { ok: true, arrayBuffer: async () => new TextEncoder().encode('["example",["example one"]]').buffer, headers: { get: () => 'application/json' } }; };
+  const electron = { ipcMain: { handle() {} }, session: { fromPartition: () => ({ fetch }) } };
+  const host = createToolbarHost({ electron, settings: { searchSuggestions: true, search: { engine: 'google' } }, headless: false });
+  for (const text of ['/Users/a/b.html', '~/b.html', 'file:///tmp/b.html']) assert.deepEqual(await host.engineRows(text), [], text);
+  assert.deepEqual(asked, []);
+  assert.deepEqual((await host.engineRows('example')).map(row => row.title), ['example one']);
+  assert.equal(asked.length, 1);
 });
 
 test('suggestions: the answer of each engine, and the fetch', async () => {
