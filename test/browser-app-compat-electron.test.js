@@ -159,14 +159,15 @@ test('a local file opens through File > Open File, stays out of the agent sessio
       assert.deepEqual(await seen(), [`${base}/a.html`]);
 
       // A link to another local file works in that tab.
-      await inPage(address, 'document.getElementById("next").click()');
+      // (inPage answers null while the page still loads: asked until the click is made.)
+      await until(() => inPage(address, 'document.getElementById("next").click(), true'), Boolean, 'the click on the link');
       await until(list, state => state.tabs.some(tab => tab.title === 'Other local page'), 'the second local file');
       assert.deepEqual(await seen(), [`${base}/a.html`]);
 
       // The web page cannot send its tab, or a new one, to the file.
       const web = opened.tabs.find(tab => tab.url === `${base}/a.html`);
       await ui.evaluate(id => window.tagentBrowser.tabs.activate(id), web.id);
-      await inPage(`${base}/a.html`, `location.href = ${JSON.stringify(address)}; window.open(${JSON.stringify(address)}); 'asked'`);
+      await until(() => inPage(`${base}/a.html`, `location.href = ${JSON.stringify(address)}; window.open(${JSON.stringify(address)}); 'asked'`), Boolean, 'the web page asking');
       await new Promise(resolve => setTimeout(resolve, 1000));
       const after = await list();
       assert.equal(after.tabs.length, opened.tabs.length);
