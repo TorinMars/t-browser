@@ -35,3 +35,4 @@ are files of [t-agent](https://github.com/TorinMars/t-agent).
 - **3.0.1** (2026-12-25): Bring the copies of t-agent files up to date with t-agent 2.348.0, count the certificate script among the build inputs and stop the ignore rule from covering the built UI
 - **3.1.0** (2026-12-25): The app is installed and updated from its own repository and releases are plain
 - **3.2.0** (2026-12-25): Pages see Chrome's user agent, PDF files open in a tab, the person can open local files, and the menu gained Open File, JavaScript Console, Clear Browsing Data and Recently Visited
+- **3.2.1** (2026-12-25): A tab that opened a local file stays the person's until it closes, a tab still recorded never opens one, what is collected from a hidden tab stops, and local file paths are never sent for search suggestions
