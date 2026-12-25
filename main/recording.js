@@ -223,6 +223,7 @@ function createRecording({ host, shared, net, send = () => {}, loadSource = load
       await stop(id, null);
       throw failure(error.code || 'DEBUGGER_BUSY', `The recording could not start: ${error.message}`);
     }
+    if (r.dropped) throw failure('TAB_NOT_ALLOWED', 'The person took this tab back'); // drop() ended it while this waited
     const on = (event, listener) => { contents.on(event, listener); r.handlers.push([event, listener]); };
     on('did-navigate', (_event, to) => navigated(id, to, 'navigation'));
     on('did-navigate-in-page', (_event, to, isMainFrame) => { if (isMainFrame) navigated(id, to, 'history'); });
@@ -243,12 +244,14 @@ function createRecording({ host, shared, net, send = () => {}, loadSource = load
     if (!/^https?:\/\//i.test(to)) void stop(id, 'page not scriptable');
   }
 
-  // Ends a recording at once, for a tab sessions may no longer see (bridge-commands.js hide): what was not sent yet is thrown away, and the
-  // page is not asked for its last items. Returns false when the tab has no recording.
-  function drop(id, reason) {
+  // Ends a recording at once, for a tab a session loses (bridge-commands.js: Take back, hide): the page is not asked for its last items.
+  // `keep` sends what was not sent yet (Take back: it was made while the session had the tab); without it that is thrown away.
+  // Returns false when the tab has no recording.
+  function drop(id, reason, { keep = false } = {}) {
     const r = recordings.get(id);
     if (!r) return false;
     r.dropped = true;
+    if (keep) flush(r);
     r.queue.length = 0;
     recordings.delete(id);
     clearInterval(r.timer);

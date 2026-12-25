@@ -40,11 +40,12 @@ function cleanTarget(target, { redact, cut }) {
   return clean;
 }
 
-// createGateControl({ host, shared, emit, onChange, isRecording, timers })
+// createGateControl({ host, shared, emit, onChange, onTakeBack, isRecording, timers })
 //   emit(name, data)  an `event` of the wire (approval.requested, cmd.held, tab.state, tab.handed, ...)
 //   onChange()        something the banner, the panel or the overlay draws changed
+//   onTakeBack(id)    the person takes the tab back: end what is collected from it now
 //   timers            { now, setTimer, clearTimer } of the gate (tests pass a fake clock)
-function createGateControl({ host, shared, emit = () => {}, onChange = () => {}, onMute = () => {}, isRecording = () => false, timers = {} }) {
+function createGateControl({ host, shared, emit = () => {}, onChange = () => {}, onMute = () => {}, onTakeBack = () => {}, isRecording = () => false, timers = {} }) {
   const gate = shared.createGate({
     siteOf: shared.siteOf, stepOf: shared.stepOf, stepText: shared.stepText, stepImperative: shared.stepImperative,
     emit, onChange, onMute,
@@ -99,10 +100,12 @@ function createGateControl({ host, shared, emit = () => {}, onChange = () => {},
     emit('tab.closed', { tab_id: id });
   }
 
-  // "Take back": the tab is the person's again for good; the session's question ends as taken back, a running command stops.
+  // "Take back": the tab is the person's again for good; the session's question ends as taken back, a running command stops, and
+  // nothing the person does in the tab from now on is recorded or kept (onTakeBack, before `tab.released` is sent).
   function takeBack(id) {
     if (!owners.has(id)) return false;
     if (!gate.closeApproval(id, 'cancelled', 'taken_back', null, 'panel')) gate.stop(id);
+    onTakeBack(id);
     drop(id);
     released.add(id);
     gate.forget(id);

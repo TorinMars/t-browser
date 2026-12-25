@@ -79,7 +79,9 @@ async function loadShared({ dirs = [path.join(__dirname, '..', 'shared')], exist
 function createCommands({ host, shared, approve = null, onActivity = () => {}, onChange = () => {}, emit = () => {}, loadRecorder, timers }) {
   const net = createNetCapture({ host, shared });
   const recording = createRecording({ host, shared, net, send: emit, ...(loadRecorder ? { loadSource: loadRecorder } : {}) });
-  const control = createGateControl({ host, shared, emit, onChange, timers, isRecording: id => recording.isRecording(id), onMute: (id, muted) => { net.mute(id, muted); recording.mute(id, muted); host.mute?.(id, muted); } });
+  // The tab is the person's again: what was recorded so far is sent, then nothing more is collected from it.
+  const letGo = id => { recording.drop(id, 'taken back', { keep: true }); net.drop(id); host.detach?.(id); };
+  const control = createGateControl({ host, shared, emit, onChange, timers, onTakeBack: letGo, isRecording: id => recording.isRecording(id), onMute: (id, muted) => { net.mute(id, muted); recording.mute(id, muted); host.mute?.(id, muted); } });
   const { gate, owners, handed } = control;
   const current = new AsyncLocalStorage(); // the command being run: { meta }
   const last = new Map(); // session key -> the tab it used last
@@ -362,7 +364,11 @@ function createCommands({ host, shared, approve = null, onActivity = () => {}, o
         gate.startStep(meta);
         if (waited) { meta.check(); gate.preflight(meta, method, pinned, host.tab(tab.id) || tab); }
       }
-      const result = await Promise.race([run(pinned), meta.cancel]);
+      const running = run(pinned);
+      // A command that was still running at Take back (record.start, net.start) may start collecting after it: end that too.
+      const after = () => { if (control.released.has(tab.id) && !owners.has(tab.id)) letGo(tab.id); };
+      running.then(after, after);
+      const result = await Promise.race([running, meta.cancel]);
       gate.nameStep(meta, result);
       if (handed.has(tab.id) && !shared.isRead(method, pinned)) {
         const url = host.tab(tab.id)?.url;
@@ -431,7 +437,7 @@ function createCommands({ host, shared, approve = null, onActivity = () => {}, o
     // A tab closed by the person or by a page: it is no one's any more.
     forget(id) { control.closed(id); for (const [key, tab] of last) if (tab === id) last.delete(key); },
     // A tab no session may see any more (bridge-host.js, a local file): its recording ends, its network capture is dropped and the debugger
-    // is detached, so nothing more from it is kept or sent; then the session loses it. A tab the person took back may still be recorded.
+    // is detached, so nothing more from it is kept or sent; then the session loses it.
     hide(id) {
       const recorded = recording.drop(id, 'detached');
       const captured = Boolean(net.get(id));
@@ -441,8 +447,6 @@ function createCommands({ host, shared, approve = null, onActivity = () => {}, o
       if (owners.has(id)) this.forget(id);
     },
     ownerOf: id => (owners.has(id) ? owners.get(id) : null),
-    // Also true for a tab the person took back while its recording goes on.
-    isRecording: id => recording.isRecording(id),
   };
 }
 

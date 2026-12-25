@@ -700,16 +700,96 @@ test('hide: the recording and the network capture of the tab end, and nothing mo
   await assert.rejects(f.run('net.list', { tab_id: 10 }), { code: 'TAB_NOT_ALLOWED' });
 });
 
-test('hide: a tab the person took back is no longer recorded either; a tab with nothing collected is left alone', async () => {
+test('hide: a tab with nothing collected is left alone', async () => {
   const f = await captureFixture();
-  await f.run('tabs.open', { url: 'https://example.com/a' });
-  const { recording_id: id } = await f.run('record.start', {});
-  f.commands.control.takeBack(10);
-  const from = f.events.length;
-  f.commands.hide(10);
-  assert.deepEqual(f.events.slice(from), [['record.stopped', { recording_id: id, reason: 'detached' }]]);
   f.commands.hide(1);
-  assert.deepEqual(f.host.log.filter(entry => entry[0] === 'detach'), [['detach', 10]]);
+  assert.deepEqual(f.events, []);
+  assert.deepEqual(f.host.log.filter(entry => entry[0] === 'detach'), []);
+});
+
+// A session records a tab and captures its network; one request is collected and not sent yet. `takeBack` is one of the callers.
+async function takenBackWhileRecorded({ handed = false, takeBack }) {
+  const f = await captureFixture();
+  const id = handed ? 1 : (await f.run('tabs.open', { url: 'https://example.com/a' })).tab.tab_id;
+  if (handed) f.commands.control.handOver(id, f.A, 'ask');
+  await f.run('net.start', { tab_id: id });
+  const { recording_id: recordingId } = await f.run('record.start', { tab_id: id });
+  const contents = f.contents.get(id);
+  await contents.cdp('Runtime.executionContextCreated', { context: { id: 7, name: 'ta_record', auxData: { frameId: 'main' } } });
+  await playRequest(contents, 'before');
+  assert.equal(f.events.some(([event]) => event === 'record.items'), false);
+  const from = f.events.length;
+  await takeBack(f, id);
+  const after = f.events.slice(from).filter(([event]) => event.startsWith('record.') || event === 'tab.released');
+  assert.deepEqual(after.map(([event]) => event), ['record.items', 'record.stopped', 'tab.released']);
+  assert.deepEqual(after[0][1].items.map(item => item.kind), ['request', 'response']);
+  assert.deepEqual(after[1][1], { recording_id: recordingId, reason: 'taken back' });
+  assert.ok(f.host.log.some(entry => entry[0] === 'detach' && entry[1] === id));
+  assert.equal(contents.debugger.listenerCount('message'), 0);
+  const sent = f.events.length;
+  await contents.cdp('Runtime.bindingCalled', { name: '__taRecord', payload: JSON.stringify({ type: 'record.item', recording_id: recordingId, item: { kind: 'click', url: 'https://example.com/a' } }), executionContextId: 7 });
+  contents.emit('did-navigate', {}, 'https://example.com/next');
+  await playRequest(contents, 'after');
+  await new Promise(resolve => setTimeout(resolve, 1100)); // past the recording's send interval
+  assert.equal(f.events.slice(sent).some(([event]) => event.startsWith('record.')), false);
+  // The network log went with it: the tab handed over again has none.
+  f.commands.control.handOver(id, f.A, 'ask');
+  await assert.rejects(f.run('net.list', { tab_id: id }), { code: 'NOT_CAPTURING' });
+}
+
+test('Take back ends the recording and the network capture at once: what was queued is sent, nothing after it is kept', async () => {
+  await takenBackWhileRecorded({ takeBack: (f, id) => assert.equal(f.commands.control.takeBack(id), true) });
+});
+
+test('Take back as the answer of a site question ends the recording too', async () => {
+  await takenBackWhileRecorded({
+    handed: true,
+    async takeBack(f, id) {
+      f.commands.control.navigated(id, 'https://elsewhere.test/');
+      assert.ok(f.commands.control.view(id).crossing);
+      await f.commands.control.answerCrossing(id, 'take_back');
+    },
+  });
+});
+
+test('tabs.close on a handed tab gives it back and ends the recording', async () => {
+  await takenBackWhileRecorded({ handed: true, takeBack: async (f, id) => assert.deepEqual(await f.run('tabs.close', { tab_id: id }), { released: true }) });
+});
+
+// The capture is not there yet (Network.enable), or the recording is and its last step runs (Page.createIsolatedWorld).
+for (const step of ['Network.enable', 'Page.createIsolatedWorld']) {
+  test(`Take back while record.start waits for ${step}: what it starts ends too`, async () => {
+    const f = await captureFixture();
+    const { tab } = await f.run('tabs.open', { url: 'https://example.com/a' });
+    const contents = f.host.contents(tab.tab_id);
+    const send = contents.debugger.sendCommand;
+    let release;
+    let reached;
+    const waiting = new Promise(resolve => { reached = resolve; });
+    contents.debugger.sendCommand = async (method, params) => {
+      if (method === step) { reached(); await new Promise(resolve => { release = resolve; }); }
+      return send(method, params);
+    };
+    const started = assert.rejects(f.run('record.start', {}), { code: 'STOPPED_BY_USER' });
+    await waiting;
+    f.commands.control.takeBack(tab.tab_id);
+    await started;
+    release();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(contents.debugger.listenerCount('message'), 0);
+    assert.equal(contents.listenerCount('did-navigate'), 0);
+    assert.deepEqual(f.events.filter(([event]) => event.startsWith('record.')).map(([event, data]) => `${event}:${data.reason}`), ['record.stopped:taken back']);
+    assert.ok(f.host.log.some(entry => entry[0] === 'detach'));
+  });
+}
+
+test('Take back of a tab without a recording', async () => {
+  const f = await captureFixture();
+  const { tab } = await f.run('tabs.open', { url: 'https://example.com/a' });
+  const from = f.events.length;
+  assert.equal(f.commands.control.takeBack(tab.tab_id), true);
+  assert.deepEqual(f.events.slice(from).filter(([event]) => event.startsWith('record.') || event === 'tab.released'), [['tab.released', { tab_id: tab.tab_id }]]);
+  await assert.rejects(f.run('record.start', { tab_id: tab.tab_id }), { code: 'TAB_NOT_ALLOWED', message: 'The person took this tab back' });
 });
 
 test('downloads: one from a tab no session may see is not a session\'s', async () => {
