@@ -441,6 +441,8 @@ function createCommands({ host, shared, approve = null, onActivity = () => {}, o
       if (owners.has(id)) this.forget(id);
     },
     ownerOf: id => (owners.has(id) ? owners.get(id) : null),
+    // Also true for a tab the person took back while its recording goes on.
+    isRecording: id => recording.isRecording(id),
   };
 }
 

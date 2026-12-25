@@ -314,8 +314,8 @@ function createBridgeHost({ electron, browser, userData, headless = false, env =
   // Whether an agent session holds a tab (its input is kept off the page, or its own input is arriving): the menus of tab-menus.js and context-menu.js ask.
   const holds = (tabId, contents) => Boolean(commands?.control.covered(tabId)) || Boolean(contents && marks.busy(contents));
 
-  // Whether a session owns the tab of this web contents at all, also one the person took over: a local file opens elsewhere.
-  const ownsContents = contents => { const id = tabHost.tabIdOf(contents); return id !== null && (tabHost.opening.has(id) || Boolean(commands?.control.owners.has(id))); };
+  // Whether a session owns the tab of this web contents at all, also one the person took over, or still records it: a local file opens elsewhere.
+  const ownsContents = contents => { const id = tabHost.tabIdOf(contents); return id !== null && (tabHost.opening.has(id) || Boolean(commands?.control.owners.has(id) || commands?.isRecording(id))); };
 
   // Whether an agent session has the tab of this web contents now: choices that only the person may make are refused from it (toolbar-host.js, data-host.js).
   const holdsContents = contents => {

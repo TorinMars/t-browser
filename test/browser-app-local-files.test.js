@@ -207,6 +207,40 @@ test("a session's tab the person took over: a typed path opens in a new tab and 
   assert.equal(host.tab(id).id, id);
 });
 
+test('a tab that is still recorded after Take back: a typed path opens in a new tab and the recorded tab keeps its page', async () => {
+  const { createTabHost } = require('../main/bridge-host');
+  const { createCommands, loadShared } = require('../main/bridge-commands');
+  let holds = () => false; // ownsContents of bridge-host.js
+  const tabs = makeTabs({ held: (_id, contents) => holds(contents) });
+  const host = createTabHost({ browser: { allShells: () => [{ id: 1, tabs }], frontWindow: () => ({ id: 1, tabs }) } });
+  const { id } = tabs.create('https://a.test/');
+  const contents = tabs.contentsFor(id);
+  let attached = false;
+  contents.debugger = Object.assign(new EventEmitter(), {
+    isAttached: () => attached,
+    attach: () => { attached = true; },
+    detach: () => { attached = false; },
+    sendCommand: async () => ({}),
+  });
+  const commands = createCommands({ host, shared: await loadShared(), loadRecorder: async () => 'function () {}' });
+  holds = each => { const tab = host.tabIdOf(each); return commands.control.owners.has(tab) || commands.isRecording(tab); };
+  commands.setWelcome({ features: ['session.bind'], ownOrigins: [] });
+  const session = { key: 'eng|1|a' };
+  commands.control.adopt(id, session);
+  await commands.dispatch({ method: 'record.start', params: { tab_id: id }, session });
+  assert.equal(commands.control.takeBack(id), true);
+  assert.equal(commands.ownerOf(id), null);
+  assert.equal(commands.isRecording(id), true);
+  assert.equal(tabs.navigate(id, '/tmp/a.html', { local: true }), 'file:///tmp/a.html');
+  assert.equal(tabs.count(), 2);
+  assert.equal(contents.getURL(), 'https://a.test/');
+  assert.notEqual(contents.taLocal, true);
+  commands.hide(id); // ends the recording's send timer
+  assert.equal(commands.isRecording(id), false);
+  // The app's own check asks the same.
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'main', 'bridge-host.js'), 'utf8'), /const ownsContents = .*commands\?\.isRecording\(id\)/);
+});
+
 test('the loader past the guard loads only local files', async () => {
   const tabs = makeTabs();
   const contents = tabs.contentsFor(tabs.create('/tmp/a.html', { local: true }).id);
