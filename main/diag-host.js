@@ -84,6 +84,7 @@ function createDiagnostics({ app, fs = require('node:fs'), userData, enabled = t
     const known = Object.values(recorder.known() || {}).find(entry => entry.id === id);
     return known ? { name: known.name, version: known.version } : {};
   };
+  let ignored = () => false; // (webContents) => true for what belongs to a private window: nothing of it is recorded
   let sink = null; // the debug log, while it is on
   const record = safe(event => {
     const id = /^extension:(.*)$/.exec(event.source || '');
@@ -109,6 +110,7 @@ function createDiagnostics({ app, fs = require('node:fs'), userData, enabled = t
   // ---- Windows, pages and processes ----
   const onContents = safe((_event, contents) => {
     contents.on('console-message', safe(details => {
+      if (ignored(contents)) return;
       const level = details.level;
       const serious = level === 'warning' || level === 'error';
       if (!serious && !sink) return;
@@ -125,11 +127,12 @@ function createDiagnostics({ app, fs = require('node:fs'), userData, enabled = t
       });
     }));
     contents.on('preload-error', safe((_preload, preloadPath, error) => {
+      if (ignored(contents)) return;
       record({ kind: 'preload-error', source: 'main', level: 'error', message: `Unable to load preload script ${path.basename(String(preloadPath))}: ${error && error.message}`, detail: error && error.stack });
     }));
   });
   const onRenderGone = safe((_event, contents, details) => {
-    if (!details || details.reason === 'clean-exit') return;
+    if (!details || details.reason === 'clean-exit' || ignored(contents)) return;
     let source = null;
     try { source = sourceOfUrl(contents.getURL(), uiDir); } catch { source = null; }
     record({ kind: 'render-gone', source: source || 'main', level: 'error', message: `The process of ${source ? 'a browser or extension page' : 'a web page'} ended: ${details.reason} (exit code ${details.exitCode})` });
@@ -207,6 +210,7 @@ function createDiagnostics({ app, fs = require('node:fs'), userData, enabled = t
     recorder,
     record,
     apiCall,
+    setIgnore(check) { ignored = check; },
     // { event(cleaned), extensionLine(source, level, message, ext), pageLine(url, level, message) } or null: the debug log.
     setSink(next) { sink = next; },
     // The profile session: the lines and the life of the extensions' workers.

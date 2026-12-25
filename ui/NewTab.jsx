@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
+import GlobalStyles from '@mui/material/GlobalStyles';
 import IconButton from '@mui/material/IconButton';
 import InputBase from '@mui/material/InputBase';
 import Paper from '@mui/material/Paper';
@@ -8,12 +9,14 @@ import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
 import { Letter } from './PageShell.jsx';
 import { moveHighlight, suggestionLabel } from './model.mjs';
 import { letterOf } from './internal-model.mjs';
+import './browser-icons.jsx';
+import { PrivateTheme, PRIVATE } from './private-theme.jsx';
 
 // tagent-browser://newtab: a search field with the address field's suggestions and navigation, and the most visited sites. Nothing else, and
 // nothing from the network. The keyboard stays in the address field, as before.
 const ICONS = { bookmark: 'star', history: 'clockCircle', search: 'search' };
 
-function SearchField({ api, engine }) {
+function SearchField({ api, engine, maxWidth = 560, fill }) {
   const [text, setText] = useState('');
   const [rows, setRows] = useState([]);
   const [highlight, setHighlight] = useState(-1);
@@ -28,9 +31,9 @@ function SearchField({ api, engine }) {
   const go = value => { if (value.trim()) api.newtab.go(value).catch(() => {}); setRows([]); };
   const label = engine ? `Search ${engine} or enter address` : 'Search or enter address';
   return (
-    <Box sx={{ position: 'relative', width: '100%', maxWidth: 560 }}>
+    <Box sx={{ position: 'relative', width: '100%', maxWidth }}>
       <Paper component="form" id="newTabSearch" onSubmit={event => { event.preventDefault(); go(highlight >= 0 && rows[highlight] ? rows[highlight].url : text); }}
-        variant="outlined" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, height: 48, px: 2, borderRadius: '24px', '&:focus-within': { borderColor: 'primary.main' } }}>
+        variant="outlined" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, height: 48, px: 2, borderRadius: '24px', ...(fill && { bgcolor: fill, borderColor: 'transparent' }), '&:focus-within': { borderColor: 'primary.main' } }}>
         <Box sx={{ display: 'flex', color: 'text.secondary' }}><Icon name="search" size={20} /></Box>
         <InputBase id="newTabText" value={text} placeholder={label} inputProps={{ 'aria-label': label, spellCheck: false, autoComplete: 'off' }} sx={{ flex: 1, fontSize: 16 }}
           onChange={event => setText(event.target.value)}
@@ -57,6 +60,40 @@ function SearchField({ api, engine }) {
   );
 }
 
+const Card = ({ title, children, sx }) => (
+  <Box sx={{ p: 2, borderRadius: 1, bgcolor: PRIVATE.card, ...sx }}>
+    <Box component="h2" sx={{ m: 0, mb: 0.5, fontSize: 14, fontWeight: 600 }}>{title}</Box>
+    <Box sx={{ color: 'text.secondary', fontSize: 14, lineHeight: '20px' }}>{children}</Box>
+  </Box>
+);
+const Lines = ({ items }) => items.map(item => <div key={item}>{item}</div>);
+
+// The New Tab page of a private window: the search field and what such a window keeps and does not. No tiles.
+function PrivateNewTab({ api, engine }) {
+  return (
+    <PrivateTheme on>
+      <GlobalStyles styles={{ 'html, body': { background: `${PRIVATE.page} !important` } }} />
+      <Box id="privateNewTab" sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minHeight: '100vh', boxSizing: 'border-box', gap: 3, px: 3, py: 6, bgcolor: PRIVATE.page, color: 'text.primary' }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, textAlign: 'center', maxWidth: 560 }}>
+          <Box sx={{ display: 'flex', color: 'primary.main' }}><Icon name="mask" size={48} /></Box>
+          <Box component="h1" sx={{ m: 0, fontSize: 24, fontWeight: 600 }}>Private window</Box>
+          <Box sx={{ color: 'text.secondary', fontSize: 14 }}>Pages you open here are not kept in history. Cookies and site data are removed when you close the last private window.</Box>
+        </Box>
+        <SearchField api={api} engine={engine} maxWidth={640} fill={PRIVATE.bar} />
+        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5, width: '100%', maxWidth: 640 }}>
+          <Card title="Not kept"><Lines items={['The history of the pages you open', 'Cookies and site data', 'The tabs of this window']} /></Card>
+          <Card title="Kept"><Lines items={['Files you download', 'Bookmarks you add']} /></Card>
+          <Card title="Still visible to others" sx={{ gridColumn: '1 / -1', mt: 1.5 }}>The websites you visit, and your network provider or employer, can still see what you do.</Card>
+          <Box sx={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 2, p: 2, borderRadius: 1, bgcolor: PRIVATE.card }}>
+            <Box sx={{ display: 'flex', flex: 'none', color: 'primary.main' }}><Icon name="agentsOff" size={24} /></Box>
+            <Card title="Agents and extensions are off here" sx={{ p: 0 }}>Agent sessions cannot see or use the tabs of this window, and extensions do not run in it.</Card>
+          </Box>
+        </Box>
+      </Box>
+    </PrivateTheme>
+  );
+}
+
 export function NewTab({ api }) {
   const [state, setState] = useState(null);
   const load = useCallback(() => api.newtab.state().then(setState).catch(() => setState({ tiles: [], engine: '' })), [api]);
@@ -66,6 +103,7 @@ export function NewTab({ api }) {
     document.addEventListener('visibilitychange', load);
     return () => document.removeEventListener('visibilitychange', load);
   }, [load]);
+  if (state?.private) return <PrivateNewTab api={api} engine={state.engine} />;
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5, px: 3, pt: '18vh' }}>
       <SearchField api={api} engine={state ? state.engine : ''} />

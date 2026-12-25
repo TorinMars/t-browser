@@ -122,10 +122,12 @@ function createNotifier(send, delayMs = 120) {
 }
 
 // The tab to show for a menu item that opens one of the browser's own pages: the tab that already shows it, else the blank tab in front, else a new tab.
+// Always in a normal window (frontWindow), which comes before a private one that is in front.
 function openInternal(browser, name) {
   const url = internalPageUrl(name);
   const shell = browser.frontWindow();
   if (!shell) { browser.openWindow({ startUrl: url }); return true; }
+  browser.raise?.(shell);
   const { tabs, activeId } = shell.tabs.list();
   const same = tabs.find(tab => internalPageName(tab.url) === name);
   if (same) return shell.tabs.activate(same.id);
@@ -134,12 +136,24 @@ function openInternal(browser, name) {
   return Boolean(shell.tabs.create(url));
 }
 
+// A browser page asked for in a private window (tabs.js): by name as above, or a new tab of a normal window when the address says more.
+async function openInternalUrl(browser, url) {
+  const name = internalPageName(url);
+  if (!name || name === 'newtab') return false;
+  if (url === internalPageUrl(name)) return openInternal(browser, name);
+  const shell = browser.frontWindow() || browser.openWindow({});
+  await shell.ready;
+  browser.raise?.(shell);
+  return Boolean(shell.tabs.create(url, { internal: true }));
+}
+
 // History > Clear Browsing Data: the history page with its dialog open (the address the Settings page uses too). The query is kept, which
 // opening a page by name would drop.
 async function openClearData(browser) {
   const url = `${internalPageUrl('history')}?clear=1`;
   const shell = browser.frontWindow() || browser.openWindow({});
   await shell.ready;
+  browser.raise?.(shell);
   const { tabs, activeId } = shell.tabs.list();
   const active = tabs.find(tab => tab.id === activeId);
   const reuse = tabs.find(tab => internalPageName(tab.url) === 'history') || (active && (!active.url || active.url === ABOUT_BLANK) ? active : null);
@@ -158,14 +172,14 @@ async function openClearData(browser) {
 //   holds          (webContents) => true when an agent session has that tab: choices of the person are refused from it
 //   isAgentDownload  (item, webContents) => true when an agent session started the download
 //   hooks          { makeDefault(), openPairing(), zoomChanged(), diagnosticsChanged(on), debugLogChanged(), debugLogPath(), copyDebugLog(), showDebugLog() }: what the Settings page's buttons and choices do outside this host
-function createDataHost({ electron, session, browser, userData, settings, saveSettings, headless = false, now = Date.now, holds = () => false, isAgentDownload = () => false, hooks = {}, extensionIds = () => [] }) {
+function createDataHost({ electron, session, browser, userData, settings, saveSettings, headless = false, now = Date.now, holds = () => false, isAgentDownload = () => false, hooks = {}, extensionIds = () => [], privateSession = null, sessionTab = holds }) {
   const { app, ipcMain, webContents, shell, Notification } = electron;
   const { installInternalPages } = require('./internal-pages');
 
   // Every window of the UI and every page of the browser's own that is open hears "ask again".
   const listeners = () => {
     const out = [];
-    for (const each of browser.allShells()) if (!each.win.isDestroyed() && !each.win.webContents.isDestroyed()) out.push(each.win.webContents);
+    for (const each of (browser.everyShell || browser.allShells)()) if (!each.win.isDestroyed() && !each.win.webContents.isDestroyed()) out.push(each.win.webContents);
     for (const contents of webContents.getAllWebContents()) {
       if (!contents.isDestroyed() && contents.session === session && isInternalPage(contents.getURL())) out.push(contents);
     }
@@ -182,6 +196,7 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
   installInternalPages(session);
 
   const front = () => browser.frontWindow();
+  const frontAny = () => (browser.frontAny || browser.frontWindow)();
   const defaultFolder = () => app.getPath('downloads');
   // The person's folder, or the Downloads folder when none is chosen or the chosen one is gone.
   const downloadFolder = () => {
@@ -207,12 +222,20 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
     shell,
     Notification: headless ? null : Notification,
     dock: app.dock || null,
+    onPrivateDone: () => privateSession?.settled(),
     // The person is not looking at the tab that started it: no window has the focus, or another tab is in front.
     shouldNotify: contents => {
-      const each = front();
+      const each = frontAny();
       return !each || !each.win.isFocused() || each.tabs.activeContents() !== contents;
     },
   });
+
+  // The private session serves the New Tab page alone, saves downloads like the profile's, and forgets their entries when it ends.
+  if (privateSession) {
+    privateSession.onSetup(made => { installInternalPages(made, { only: ['newtab'] }); control.watchPrivate(made); });
+    privateSession.onEnd(() => { downloads.dropPrivate(); });
+    privateSession.keepConnectionsWhile(() => control.privateRunning() > 0);
+  }
 
   // The history: every top-level navigation of a tab of the profile. The title arrives after the navigation and is stored on the address.
   const lastVisit = new Map(); // webContents id -> { url, time }
@@ -243,8 +266,10 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
   // A request counts when it comes from a UI window, or from the main frame of a tab that shows one of the browser's own pages.
   const internalPageOf = event => {
     const frame = event.senderFrame;
-    if (!frame || frame !== event.sender.mainFrame || event.sender.session !== session) return null;
-    return internalPageName(frame.url);
+    if (!frame || frame !== event.sender.mainFrame) return null;
+    if (event.sender.session === session) return internalPageName(frame.url);
+    // A private tab counts for its New Tab page and nothing else.
+    return privateSession?.owns(event.sender) && internalPageName(frame.url) === 'newtab' ? 'newtab' : null;
   };
   // The New Tab page has its own small group (toolbar-host.js) and none of the data channels.
   const fromInternalPage = event => { const page = internalPageOf(event); return page !== null && page !== 'newtab'; };
@@ -283,11 +308,15 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
   });
   // What an agent session's tab may not do: open a downloaded file, or change a setting.
   const refuse = event => { if (holds(event.sender)) throw new Error('Not allowed'); };
+  // A request of a UI window, also of a private one (its toolbar, its bookmarks bar and its suggestions work as in any window).
+  const uiShell = event => (browser.everyShellOf || browser.shellOf)(event);
   function registerIpc() {
     for (const [channel, run] of Object.entries(api)) {
       ipcMain.handle(channel, (event, ...args) => {
-        if (!browser.shellOf(event) && !fromInternalPage(event)) throw new Error('Not allowed');
+        if (!uiShell(event) && !fromInternalPage(event)) throw new Error('Not allowed');
         if (channel === DATA_CHANNELS.downloadsOpen) refuse(event);
+        // A tab of an agent session does not get the downloads of private windows: it must not learn that there is one.
+        if (channel === DATA_CHANNELS.downloadsList && sessionTab(event.sender)) return run(...args).filter(entry => !entry.private);
         return run(...args);
       });
     }
@@ -304,11 +333,11 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
     });
     // UI windows only: the suggestions and the overlay switch.
     ipcMain.handle(CHROME_CHANNELS.suggest, (event, text) => {
-      if (!browser.shellOf(event)) throw new Error('Not allowed');
+      if (!uiShell(event)) throw new Error('Not allowed');
       return suggestions({ text: str(text, 200), bookmarks, history });
     });
     ipcMain.handle(CHROME_CHANNELS.overlay, (event, open) => {
-      const each = browser.shellOf(event);
+      const each = uiShell(event);
       if (!each) throw new Error('Not allowed');
       each.tabs.setCovered(open === true);
       return true;
@@ -319,6 +348,7 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
     });
   }
   registerIpc();
+  browser.setInternalOpener?.(url => { void openInternalUrl(browser, url); });
 
   const menuHandlers = {
     openSettings: () => { openInternal(browser, 'settings'); },
@@ -329,7 +359,7 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
     clearBrowsingData: () => { void openClearData(browser); },
     // Cmd+D: bookmarks the page in front (it does nothing when it is bookmarked already, as in Chrome the bubble only edits).
     bookmarkThisPage: () => {
-      const each = front();
+      const each = frontAny();
       if (!each) return;
       const { tabs, activeId } = each.tabs.list();
       const tab = tabs.find(item => item.id === activeId);
@@ -349,4 +379,4 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
   };
 }
 
-module.exports = { createDataApi, createSettingsApi, createNotifier, openInternal, openClearData, createDataHost };
+module.exports = { createDataApi, createSettingsApi, createNotifier, openInternal, openInternalUrl, openClearData, createDataHost };

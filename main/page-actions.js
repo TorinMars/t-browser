@@ -21,6 +21,7 @@ function windowFacade(shell) {
       contents: () => shell.tabs.activeContents(),
       send,
       close: () => { if (!shell.win.isDestroyed()) shell.win.close(); },
+      private: shell.private === true, // menu.js: its zoom is not saved
     };
   }
   return shell.facade;
@@ -41,13 +42,16 @@ function registerPageIpc({ dispatcher, shellOf }) {
   handle(PAGE_CHANNELS.resetZoom, win => dispatcher.resetZoom(win));
 }
 
-// Tabs of the profile: apply the remembered zoom of a site when a page of it loads, and report find results to the window of the tab.
-function watchTabs({ session, zoom, shells }) {
+// Tabs of the profile and of the private session: apply the remembered zoom of a site when a page of it loads (a private page uses the
+// private zoom, which saves nothing), and report find results to the window of the tab.
+function watchTabs({ session, zoom, shells, privateSession = null, privateZoom = null }) {
   app.on('web-contents-created', (_event, contents) => {
-    if (contents.session !== session) return;
+    const inPrivate = Boolean(privateSession?.owns(contents));
+    if (contents.session !== session && !inPrivate) return;
+    const levels = inPrivate ? privateZoom : zoom;
     contents.on('did-navigate', () => {
       const host = hostOf(contents.getURL());
-      if (host) contents.setZoomFactor(zoom.get(host) / 100);
+      if (host && levels) contents.setZoomFactor(levels.get(host) / 100);
       // The UI's zoom indicator follows the active tab of the window that owns this page.
       const shell = [...shells()].find(candidate => candidate.tabs.ownsContents(contents));
       if (shell && shell.tabs.activeContents() === contents) windowFacade(shell).send(COMMANDS.zoom, { percent: Math.round(contents.getZoomFactor() * 100) });

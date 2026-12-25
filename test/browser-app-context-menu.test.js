@@ -33,7 +33,12 @@ test('the page itself: navigation, saving, printing, the source and Inspect last
 });
 
 test('a link, an image, a video: their own groups, and only addresses a tab may load open', () => {
-  assert.deepEqual(ids(pageMenuTemplate(params({ linkURL: 'https://b.test/x' }), ctx)), ['openLinkInTab', 'openLinkInWindow', 'copyText', 'saveAs', '-', 'inspect']);
+  assert.deepEqual(ids(pageMenuTemplate(params({ linkURL: 'https://b.test/x' }), ctx)), ['openLinkInTab', 'openLinkInWindow', 'openLinkInPrivateWindow', 'copyText', 'saveAs', '-', 'inspect']);
+  // In a private window "Open Link in New Window" is a private window already, and no word goes into the dictionary.
+  assert.deepEqual(ids(pageMenuTemplate(params({ linkURL: 'https://b.test/x' }), { ...ctx, private: true })), ['openLinkInTab', 'openLinkInWindow', 'copyText', 'saveAs', '-', 'inspect']);
+  const misspelled = params({ isEditable: true, misspelledWord: 'x', dictionarySuggestions: ['y'] });
+  assert.ok(ids(pageMenuTemplate(misspelled, ctx)).includes('addWord'));
+  assert.ok(!ids(pageMenuTemplate(misspelled, { ...ctx, private: true })).includes('addWord'));
   assert.deepEqual(ids(pageMenuTemplate(params({ linkURL: 'mailto:a@b.test' }), ctx)), ['copyText', '-', 'inspect']);
   const image = pageMenuTemplate(params({ mediaType: 'image', srcURL: 'https://a.test/i.png' }), ctx);
   assert.deepEqual(image.filter(item => item.label).map(item => item.label), ['Open Image in New Tab', 'Save Image As\u2026', 'Copy Image', 'Copy Image Address', 'Inspect']);

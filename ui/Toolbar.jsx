@@ -8,7 +8,9 @@ import InputBase from '@mui/material/InputBase';
 import LinearProgress from '@mui/material/LinearProgress';
 import Paper from '@mui/material/Paper';
 import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
-import { addressText, isLocalFile, lockState, LOCK_LABELS, zoomLabel, canBookmark, moveHighlight, suggestionLabel, inlineCompletion } from './model.mjs';
+import './browser-icons.jsx';
+import { addressText, isLocalFile, lockState, LOCK_LABELS, zoomLabel, canBookmark, moveHighlight, suggestionLabel, inlineCompletion, windowParts } from './model.mjs';
+import { PRIVATE } from './private-theme.jsx';
 
 const NAV = { width: 32, height: 32, color: 'text.primary', '&.Mui-disabled': { color: 'text.disabled' } };
 
@@ -194,7 +196,18 @@ function Suggestions({ items, highlight, onPick }) {
   );
 }
 
-export function Toolbar({ api, state, tab, zoom, zoomShown, height, panelOpen = false, onPanel = null }) {
+// Said at the right end of a private window's toolbar.
+function PrivateChip() {
+  return (
+    <Box id="privateChip" sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: 'none', height: 28, px: 1.5, borderRadius: '14px', bgcolor: PRIVATE.chip, color: PRIVATE.accent, fontSize: 12, fontWeight: 500 }}>
+      <Icon name="mask" size={16} />
+      <span>Private</span>
+    </Box>
+  );
+}
+
+export function Toolbar({ api, state, tab, zoom, zoomShown, height, panelOpen = false, onPanel = null, privateWindow = false }) {
+  const parts = windowParts(privateWindow);
   const id = state.activeId;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -303,10 +316,11 @@ export function Toolbar({ api, state, tab, zoom, zoomShown, height, panelOpen = 
         {editing && <Suggestions items={suggestions} highlight={highlight} onPick={item => go(item.url)} />}
       </Paper>
       <FindBar api={api} open={find.open} seed={find.seed} onClose={() => setFind(current => ({ ...current, open: false }))} />
-      <StoreButton api={api} tab={tab} />
+      {parts.extensions && <StoreButton api={api} tab={tab} />}
       <DownloadButton api={api} />
-      <ExtensionButtons api={api} />
+      {parts.extensions && <ExtensionButtons api={api} />}
       {onPanel && <IconButton id="sessionPanelToggle" aria-label="Session panel" title="Session panel" aria-pressed={panelOpen} onClick={onPanel} sx={{ ...NAV, color: panelOpen ? 'primary.main' : 'text.primary' }}><Icon name="shield" size={20} /></IconButton>}
+      {parts.chip && <PrivateChip />}
       {tab && tab.loading && <LinearProgress sx={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2 }} />}
     </Paper>
   );

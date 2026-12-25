@@ -99,7 +99,7 @@ function createTabActions({ browser, holds }) {
 // The menu bar's items on the tab in front (menu.js). They do nothing for a tab an agent session holds.
 function tabMenuHandlers({ browser, actions, pages }) {
   const onFront = run => () => {
-    const shell = browser.frontWindow();
+    const shell = (browser.frontAny || browser.frontWindow)();
     const id = shell ? shell.tabs.list().activeId : null;
     return id === null || !shell || actions.held(shell, id) ? undefined : run(shell, id);
   };
@@ -117,7 +117,7 @@ function tabMenuHandlers({ browser, actions, pages }) {
 function createTabMenus({ electron, browser, popup, holds }) {
   const actions = createTabActions({ browser, holds });
   const handle = (channel, run) => electron.ipcMain.handle(channel, (event, ...args) => {
-    const shell = browser.shellOf(event);
+    const shell = (browser.everyShellOf || browser.shellOf)(event); // the strip of a private window has its menus too
     if (!shell) throw new Error('Not allowed');
     return run(shell, ...args);
   });

@@ -115,6 +115,20 @@ export function shouldDetach({ dropEffect, clientY, stripHeight, windowHeight, c
   return clientY < -margin || clientY > stripHeight + margin || clientX < -margin || clientX > windowWidth + margin || clientY > windowHeight;
 }
 
+// ---- A private window ----
+
+// What the chrome of a window shows that depends on its kind. `kind` is null until the main process has said: then neither is shown.
+export const windowParts = privateWindow => ({
+  extensions: privateWindow === false, // the extension buttons and the store button
+  sessions: privateWindow === false, // the session banner, the session panel and its button
+  chip: privateWindow === true,
+});
+// The name of a tab in the strip: an empty tab of a private window says so.
+export const isNewTab = url => isBlank(url) || url === 'tagent-browser://newtab/';
+export const tabLabel = (tab, privateWindow) => (privateWindow && isNewTab(tab.url) ? 'New private tab' : tabTitle(tab));
+// The picture the strip may load: a private window's page only ever draws one that came with the tab (a data: address).
+export const iconSource = (tab, privateWindow) => (tab.favicon && (!privateWindow || /^data:/i.test(tab.favicon)) ? tab.favicon : null);
+
 // The first letter shown in place of a missing favicon.
 export function initialOf(tab) {
   const host = /^[a-z][a-z0-9+.-]*:\/\/([^/?#:]+)/i.exec(tab.url || '');

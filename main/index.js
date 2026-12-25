@@ -10,7 +10,8 @@ const path = require('node:path');
 const { app, session, dialog } = require('electron');
 const { createBrowser } = require('./window');
 const { createDispatcher, installMenu } = require('./menu');
-const { createZoomStore } = require('./zoom-store');
+const { createZoomStore, createPrivateZoom } = require('./zoom-store');
+const { createPrivateSession, createIconFetcher } = require('./private-session');
 const { windowFacade, registerPageIpc, watchTabs } = require('./page-actions');
 const { isAllowedUrl } = require('./tab-model');
 const { loadSettings, saveSettings } = require('./browser-settings');
@@ -81,6 +82,19 @@ app.whenReady().then(async () => {
   let extensionHost = null;
   let siteHost = null;
   let bridgeRef = null;
+  // The session of the private windows (private-session.js): made when the first one opens. The modules below register what they install on it.
+  const privateSession = createPrivateSession({
+    app, fromPartition: (name, options) => session.fromPartition(name, options), allContents: () => require('electron').webContents.getAllWebContents(),
+  });
+  diagnostics.setIgnore(contents => privateSession.has(contents)); // nothing of a private window is recorded
+  // Its pages are asked as web pages are, with answers of their own; no extension runs there.
+  privateSession.onSetup(made => createPermissionPolicy({
+    permissionsOf: () => null,
+    web: {
+      request: (contents, permission, callback, details) => { if (siteHost) siteHost.request(contents, permission, callback, details, true); else callback(false); },
+      check: (contents, permission, origin, details) => Boolean(siteHost) && siteHost.check(contents, permission, origin, details, true),
+    },
+  }).install(made));
   createPermissionPolicy({
     permissionsOf: id => (extensionHost ? extensionHost.manifestPermissions(id) : null),
     web: {
@@ -90,10 +104,13 @@ app.whenReady().then(async () => {
   }).install(profile);
   // One settings object for the whole run: what the Settings page changes counts at once in every window.
   const settings = loadSettings({ fs: require('node:fs'), dir: userData });
-  const browser = createBrowser({ session: profile, userDataDir: userData, headless, searchUrl: () => searchTemplate(settings.search) });
+  const browser = createBrowser({
+    session: profile, userDataDir: userData, headless, searchUrl: () => searchTemplate(settings.search),
+    privateSession, iconData: createIconFetcher({ current: () => privateSession.current() }),
+  });
   browser.registerIpc();
   siteHost = require('./site-host').createSiteHost({
-    electron: require('electron'), session: profile, browser, userData, headless,
+    electron: require('electron'), session: profile, browser, userData, headless, privateSession,
     agent: {
       state: contents => (bridgeRef ? bridgeRef.agentState(contents) : { held: false, covered: false }),
       note: (contents, sentence) => { if (bridgeRef) bridgeRef.agentNote(contents, sentence); },
@@ -117,7 +134,7 @@ app.whenReady().then(async () => {
   const i18n = require('./i18n');
   i18n.setLanguage(i18n.effectiveLanguage(settings.language, app.getLocale()));
   require('./language-host').installLanguage({ electron: require('electron'), i18n });
-  require('./gestures').installGestures({ electron: require('electron'), session: profile, browser, headless });
+  require('./gestures').installGestures({ electron: require('electron'), session: profile, browser, headless, privateSession });
   const makeDefault = () => require('./default-browser').makeDefaultBrowser({ execFile: require('node:child_process').execFile, showError: (title, message) => dialog.showErrorBox(i18n.t(title), i18n.t(message)) });
   let bridge = null; // made below; the data host asks it at the moment of a request
   let zoom = null;
@@ -130,13 +147,19 @@ app.whenReady().then(async () => {
   });
   // Item 1.5: bookmarks, history, downloads, the browser's own pages (tagent-browser://) and the menu items that open them.
   data = createDataHost({
-    electron: require('electron'), session: profile, browser, userData, settings, headless,
+    electron: require('electron'), session: profile, browser, userData, settings, headless, privateSession,
+    sessionTab: contents => Boolean(bridge) && (bridge.holdsContents(contents) || bridge.ownsContents(contents)),
     holds: contents => Boolean(bridge) && bridge.holdsContents(contents),
     isAgentDownload: (item, contents) => Boolean(bridge) && bridge.isAgentDownload(item, contents),
     hooks: {
       makeDefault,
       openPairing: () => { if (bridge) bridge.openPairing(); },
-      zoomChanged: () => { if (zoom) require('./page-actions').applyZoom({ zoom, shells: browser.allShells }); },
+      zoomChanged: () => {
+        if (!zoom) return;
+        const { applyZoom } = require('./page-actions');
+        applyZoom({ zoom, shells: browser.allShells });
+        applyZoom({ zoom: privateZoom, shells: () => browser.everyShell().filter(shell => shell.private) });
+      },
       diagnosticsChanged: on => diagnostics.setEnabled(on),
       debugLogChanged: () => debugLog.apply(),
       debugLogPath: () => debugLog.path(),
@@ -162,26 +185,29 @@ app.whenReady().then(async () => {
   createBookmarkMenus({ electron: require('electron'), browser, popup, store: data.stores.bookmarks });
   // The menu bar, find and per-site zoom (item 1.3). Every action acts on the window in front.
   zoom = createZoomStore({ dir: app.getPath('userData'), fs: require('node:fs'), defaultPercent: () => settings.defaultZoom });
+  const privateZoom = createPrivateZoom(zoom);
+  privateSession.onEnd(() => privateZoom.clear());
   browser.setHeld((_tabId, contents) => bridge.holdsContents(contents) || bridge.ownsContents(contents));
   if (headless) globalThis.__taTest = { tabHost: bridge.tabHost }; // for the real-app tests: what agent sessions see
-  // A document the person chose, in File > Open File or in Finder: a new tab of the window in front.
+  // A document the person chose: in File > Open File a new tab of the window in front (also a private one), from Finder of a normal window.
   const links = require('./links');
-  const openDocument = url => links.openLinkInFront(browser, url, { local: isFileUrl(url) });
+  const openDocument = (url, { any = false } = {}) => links.openLinkInFront(browser, url, { local: isFileUrl(url), any });
   const chooseFile = async () => {
     const options = { title: i18n.t('Open File'), filters: openFileFilters(i18n.t), properties: ['openFile'] };
-    const parent = headless ? null : browser.frontWindow()?.win;
+    const parent = headless ? null : browser.frontAny()?.win;
     const answer = await (parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options));
     const url = !answer.canceled && answer.filePaths[0] ? require('node:url').pathToFileURL(answer.filePaths[0]).href : '';
-    if (url) openDocument(url);
+    if (url) openDocument(url, { any: true });
   };
   const dispatcher = createDispatcher({
-    current: () => windowFacade(browser.frontWindow()),
+    current: () => windowFacade(browser.frontAny()), // the menu acts on the window in front, of either kind
     zoom,
+    privateZoom,
     openWindow: url => browser.openWindow(url ? { startUrl: url } : {}),
-    handlers: { openFile: () => { void chooseFile(); }, makeDefaultBrowser: () => { makeDefault(); }, newWindow: () => { browser.openWindow({}); }, reopenClosed: () => { browser.reopenClosed(); }, openExtensions: () => { extensionHost.openManager(); }, toggleBookmarksBar: () => { browser.toggleBookmarksBar(); }, ...bridge.menuHandlers, ...data.menuHandlers, ...tabMenuHandlers({ browser, actions: tabActions, pages: pageMenu }), ...siteHost.menuHandlers },
+    handlers: { openFile: () => { void chooseFile(); }, makeDefaultBrowser: () => { makeDefault(); }, newWindow: () => { browser.openWindow({}); }, newPrivateWindow: () => { browser.openWindow({ private: true }); }, reopenClosed: () => { browser.reopenClosed(); }, openExtensions: () => { extensionHost.openManager(); }, toggleBookmarksBar: () => { browser.toggleBookmarksBar(); }, ...bridge.menuHandlers, ...data.menuHandlers, ...tabMenuHandlers({ browser, actions: tabActions, pages: pageMenu }), ...siteHost.menuHandlers },
   });
-  registerPageIpc({ dispatcher, shellOf: browser.shellOf });
-  watchTabs({ session: profile, zoom, shells: browser.allShells });
+  registerPageIpc({ dispatcher, shellOf: browser.everyShellOf });
+  watchTabs({ session: profile, zoom, shells: browser.everyShell, privateSession, privateZoom });
   const visitedPages = () => data.stores.history.recent(10);
   let shownVisited = '';
   const appMenu = () => {

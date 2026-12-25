@@ -23,7 +23,7 @@ function engineName(search) {
   return engine === CUSTOM ? null : ENGINES.find(each => each.id === engine).name;
 }
 
-// `params` of the event; ctx: { canGoBack, canGoForward, engine (name or null), platform, held }.
+// `params` of the event; ctx: { canGoBack, canGoForward, engine (name or null), platform, held, private }.
 function pageMenuTemplate(params, ctx = {}) {
   if (ctx.held) return [];
   const flags = params.editFlags || {};
@@ -43,6 +43,8 @@ function pageMenuTemplate(params, ctx = {}) {
     groups.push([
       ...(file ? [item('openLinkInTab', 'Open Link in New Tab', { args: [link] })] : []),
       ...(open ? [item('openLinkInTab', 'Open Link in New Tab', { args: [link] }), item('openLinkInWindow', 'Open Link in New Window', { args: [link] })] : []),
+      // In a private window "New Window" is a private one already.
+      ...(open && !ctx.private ? [item('openLinkInPrivateWindow', 'Open Link in Private Window', { args: [link] })] : []),
       item('copyText', 'Copy Link Address', { args: [link] }),
       ...(open ? [item('saveAs', 'Save Link As\u2026', { args: [link] })] : []),
     ]);
@@ -82,7 +84,8 @@ function pageMenuTemplate(params, ctx = {}) {
     if (params.misspelledWord) {
       groups.push([
         ...(params.dictionarySuggestions || []).slice(0, 5).map(word => item('replaceWord', word, { user: true, args: [word] })),
-        item('addWord', 'Add to Dictionary', { args: [params.misspelledWord] }),
+        // The dictionary is kept on this computer, so a private window adds nothing to it.
+        ...(ctx.private ? [] : [item('addWord', 'Add to Dictionary', { args: [params.misspelledWord] })]),
       ]);
     }
     groups.push([
@@ -136,7 +139,7 @@ function nameFromUrl(url) {
 function createPageMenu({ electron, browser, popup, settings, holds, savePaths, downloadsFolder, headless }) {
   const { clipboard, dialog } = electron;
 
-  const shellOfTab = id => browser.allShells().find(shell => shell.tabs.has(id)) || null;
+  const shellOfTab = id => (browser.everyShell || browser.allShells)().find(shell => shell.tabs.has(id)) || null;
 
   // The person picks a file; a test run has no dialog and takes the Downloads folder's name.
   async function chooseFile(win, name) {
@@ -176,7 +179,8 @@ function createPageMenu({ electron, browser, popup, settings, holds, savePaths, 
     if (!shell || contents.isDestroyed() || holds(tabId, contents)) return;
     const actions = {
       openLinkInTab: url => { shell.tabs.create(url, { afterId: tabId, activate: false, local: isFileUrl(url) && isFileUrl(contents.getURL()) }); },
-      openLinkInWindow: url => { browser.openWindow({ startUrl: url }); },
+      openLinkInWindow: url => { browser.openWindow({ startUrl: url, ...(shell.private ? { private: true } : {}) }); },
+      openLinkInPrivateWindow: url => { browser.openWindow({ startUrl: url, private: true }); },
       copyText: text => { clipboard.writeText(text); },
       copyImage: (x, y) => { contents.copyImageAt(x, y); },
       saveAs: async url => {
@@ -216,7 +220,7 @@ function createPageMenu({ electron, browser, popup, settings, holds, savePaths, 
     if (!shell || holds(tabId, contents)) return;
     const history = contents.navigationHistory;
     const template = pageMenuTemplate({ ...params, pageURL: params.pageURL || contents.getURL() }, {
-      canGoBack: history.canGoBack(), canGoForward: history.canGoForward(), engine: engineName(settings.search), platform: process.platform,
+      canGoBack: history.canGoBack(), canGoForward: history.canGoForward(), engine: engineName(settings.search), platform: process.platform, private: shell.private === true,
     });
     void popup({ win: shell.win, kind: 'page', template, run: (action, args) => run(tabId, contents, params, action, args) });
   }

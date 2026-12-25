@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useReducer, useState } from 'react';
 import Box from '@mui/material/Box';
 import GlobalStyles from '@mui/material/GlobalStyles';
-import { EMPTY, reduce, activeTab, zoomIsShown } from './model.mjs';
+import { EMPTY, reduce, activeTab, zoomIsShown, windowParts } from './model.mjs';
+import { PrivateTheme, PRIVATE } from './private-theme.jsx';
 import { TabStrip } from './TabStrip.jsx';
 import { Toolbar } from './Toolbar.jsx';
 import { BookmarksBar } from './BookmarksBar.jsx';
@@ -21,16 +22,18 @@ export function App({ api }) {
   const [bookmarksBar, setBookmarksBar] = useState(false);
   const [windowButtons, setWindowButtons] = useState(false); // the macOS traffic lights lie over the strip
   const [zoom, setZoom] = useState(100);
+  const [privateWindow, setPrivateWindow] = useState(null); // null until the main process has said which kind of window this is
+  const sessions = windowParts(privateWindow).sessions && Boolean(api.gate); // a private window has no session screens
   const tab = activeTab(state);
   const activeUrl = tab ? tab.url : '';
   const [gate, setGate] = useState(null); // item 2.5: { view, panelOpen } of the tab in front
 
   useEffect(() => {
-    if (!api.gate) return undefined;
+    if (!sessions) return undefined;
     const stop = api.gate.on(setGate);
     api.gate.state().then(setGate).catch(() => {});
     return stop;
-  }, [api, state.activeId]);
+  }, [api, state.activeId, sessions]);
   const view = gate?.view && gate.view.tabId === state.activeId ? gate.view : null;
   const ask = useCallback((name, args = {}) => api.gate.action(name, { tabId: state.activeId, ...args }), [api, state.activeId]);
   const panel = open => ask('panel', { open });
@@ -40,7 +43,7 @@ export function App({ api }) {
   useEffect(() => {
     const stops = EVENTS.map(name => api.tabs.on(name, payload => dispatch({ name, payload })));
     api.tabs.list().then(list => dispatch({ name: 'list', payload: list }));
-    api.chrome.state().then(chrome => { setBookmarksBar(Boolean(chrome.bookmarksBar)); setWindowButtons(Boolean(chrome.windowButtons)); }).catch(() => {});
+    api.chrome.state().then(chrome => { setBookmarksBar(Boolean(chrome.bookmarksBar)); setWindowButtons(Boolean(chrome.windowButtons)); setPrivateWindow(chrome.private === true); }).catch(() => setPrivateWindow(false));
     stops.push(api.page.on('zoom', ({ percent }) => setZoom(percent)));
     stops.push(api.page.on('bookmarksBar', ({ visible }) => setBookmarksBar(Boolean(visible))));
     stops.push(api.page.on('windowButtons', ({ visible }) => setWindowButtons(Boolean(visible))));
@@ -67,15 +70,16 @@ export function App({ api }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [api, state.activeId]);
 
-  return (
+  const chrome = (
     <Box sx={{ userSelect: 'none', cursor: 'default', color: 'text.primary', typography: 'body2', fontSize: 13 }}>
       {/* Only the root hides its overflow: a body that did too would cut off the suggestion list, which hangs below the toolbar over the hidden page. */}
-      <GlobalStyles styles={{ html: { overflow: 'hidden' }, 'html, body': { margin: 0, background: '#121212' }, 'input': { userSelect: 'text' } }} />
-      <TabStrip api={api} state={state} height={STRIP_HEIGHT} windowButtons={windowButtons} />
-      <Toolbar api={api} state={state} tab={tab} zoom={zoom} zoomShown={zoomIsShown(zoom)} height={TOOLBAR_HEIGHT} panelOpen={Boolean(gate?.panelOpen)} onPanel={api.gate ? () => panel(!gate?.panelOpen) : null} />
+      <GlobalStyles styles={{ html: { overflow: 'hidden' }, 'html, body': { margin: 0, background: privateWindow ? PRIVATE.page : '#121212' }, 'input': { userSelect: 'text' } }} />
+      <TabStrip api={api} state={state} height={STRIP_HEIGHT} windowButtons={windowButtons} privateWindow={privateWindow === true} />
+      <Toolbar api={api} state={state} tab={tab} zoom={zoom} zoomShown={zoomIsShown(zoom)} height={TOOLBAR_HEIGHT} panelOpen={Boolean(gate?.panelOpen)} onPanel={sessions ? () => panel(!gate?.panelOpen) : null} privateWindow={privateWindow} />
       {bookmarksBar && <BookmarksBar api={api} activeId={state.activeId} height={BOOKMARKS_HEIGHT} />}
-      {api.gate && banner > 0 && <SessionBanner view={view} height={banner} act={ask} onPanel={() => panel(!gate?.panelOpen)} />}
-      {api.gate && <SessionPanel open={Boolean(gate?.panelOpen)} view={view} top={top + banner} act={ask} ask={ask} onClose={() => panel(false)} />}
+      {sessions && banner > 0 && <SessionBanner view={view} height={banner} act={ask} onPanel={() => panel(!gate?.panelOpen)} />}
+      {sessions && <SessionPanel open={Boolean(gate?.panelOpen)} view={view} top={top + banner} act={ask} ask={ask} onClose={() => panel(false)} />}
     </Box>
   );
+  return <PrivateTheme on={privateWindow === true}>{chrome}</PrivateTheme>;
 }

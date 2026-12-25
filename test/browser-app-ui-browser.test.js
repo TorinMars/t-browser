@@ -16,7 +16,7 @@ const PAGE = `file://${path.resolve(__dirname, '..', 'ui', 'dist', 'index.html')
 const SHOT = process.env.BROWSER_UI_SHOT || '';
 
 // The fake of window.tagentBrowser, installed before the page's scripts. The test reads window.__calls and calls window.__emit(group, name, payload).
-function fakeBrowser({ bookmarks, lang, windowButtons = false }) {
+function fakeBrowser({ bookmarks, lang, windowButtons = false, privateWindow = false }) {
   if (lang) { try { localStorage.setItem('ta-lang', lang); } catch { /* blocked */ } }
   const calls = [];
   const listeners = {};
@@ -49,7 +49,7 @@ function fakeBrowser({ bookmarks, lang, windowButtons = false }) {
       on: on('page'),
     },
     chrome: {
-      state: () => Promise.resolve({ bookmarksBar: false, windowButtons }),
+      state: () => Promise.resolve({ bookmarksBar: false, windowButtons, private: privateWindow }),
       setOverlay: rec('setOverlay', true),
       // The search engine's suggestions, the native menus and the download button.
       suggestEngine: rec('suggestEngine', []), addressMenu: rec('addressMenu', true), historyMenu: rec('historyMenu', 0),
@@ -85,6 +85,13 @@ function fakeBrowser({ bookmarks, lang, windowButtons = false }) {
       return Promise.resolve({ bookmarked: !was, removed: [], bookmark: null });
     },
   };
+  // A private window: one new tab and one page with its icon as data, and a session gate that must not be asked anything.
+  if (privateWindow) {
+    tabs.splice(0, tabs.length,
+      { id: 1, url: 'tagent-browser://newtab/', title: 'New Tab', loading: false, favicon: null, canGoBack: false, canGoForward: false },
+      { id: 2, url: 'https://example.com/', title: 'Example', loading: false, favicon: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', canGoBack: false, canGoForward: false });
+    api.gate = { on: () => { calls.push(['gate']); return () => {}; }, state: () => { calls.push(['gate']); return Promise.resolve(null); }, act: rec('gate') };
+  }
   window.tagentBrowser = api;
 }
 
@@ -388,4 +395,24 @@ test('the Chinese texts of the chrome UI', { skip: SKIP }, async () => {
   await zh.page.waitForFunction(() => document.getElementById('forward') && document.getElementById('forward').getAttribute('aria-label') === '\u524d\u8fdb');
   assert.equal(await zh.page.getAttribute('#address', 'placeholder'), '\u641c\u7d22\u6216\u8f93\u5165\u7f51\u5740');
   await zh.context.close();
+});
+
+test('the toolbar and tab strip of a private window: the tint, the chip, no extension, store or session buttons', { skip: SKIP }, async () => {
+  const { page, context, errors } = await open(browser, { privateWindow: true });
+  await page.waitForSelector('#privateChip');
+  assert.equal((await page.textContent('#privateChip')).trim(), 'Private');
+  assert.deepEqual(await page.$$eval('.tab .title', nodes => nodes.map(node => node.textContent)), ['New private tab', 'Example']);
+  assert.equal(await page.$$eval('.tab .privateTabIcon', nodes => nodes.length), 1);
+  const colour = selector => page.$eval(selector, node => getComputedStyle(node).backgroundColor);
+  assert.equal(await colour('#strip'), 'rgb(42, 27, 61)');
+  assert.equal(await colour('.tab.active'), 'rgb(50, 34, 74)');
+  assert.equal(await colour('#toolbar'), 'rgb(50, 34, 74)');
+  assert.equal(await page.$$eval('#sessionPanelToggle, #storeButton, [data-extension-id]', nodes => nodes.length), 0);
+  assert.equal(await page.$$eval('#toolbar [aria-label="Test extension"], #toolbar [title="Test extension"]', nodes => nodes.length), 0);
+  assert.deepEqual(await called(page, 'gate'), []);
+  const chip = await page.locator('#privateChip').boundingBox();
+  assert.ok(chip.x + chip.width <= 1280 && chip.x > 1100, JSON.stringify(chip));
+  if (SHOT) await page.screenshot({ path: SHOT.replace(/\.png$/, '-private.png') });
+  assert.deepEqual(errors, []);
+  await context.close();
 });

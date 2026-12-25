@@ -7,20 +7,22 @@ const path = require('node:path');
 const PINCH = Object.freeze({ min: 1, max: 3 });
 const CHANNELS = Object.freeze({ state: 'gesture:state', swipe: 'gesture:swipe' });
 
-function installGestures({ electron, session, browser, headless = false }) {
+function installGestures({ electron, session, browser, headless = false, privateSession = null }) {
   const { app, ipcMain, systemPreferences } = electron;
   const limit = contents => { contents.setVisualZoomLevelLimits(PINCH.min, PINCH.max).catch(() => {}); };
   app.on('web-contents-created', (_event, contents) => {
-    if (contents.session !== session) return;
+    if (contents.session !== session && !privateSession?.owns(contents)) return;
     contents.on('did-finish-load', () => limit(contents)); // a new renderer process starts without the limits
   });
-  session.registerPreloadScript({ id: 'ta-swipe', type: 'frame', filePath: path.join(__dirname, 'swipe-preload.js') });
+  const preload = target => target.registerPreloadScript({ id: 'ta-swipe', type: 'frame', filePath: path.join(__dirname, 'swipe-preload.js') });
+  preload(session);
+  privateSession?.onSetup(preload);
 
   const enabled = () => headless || (process.platform === 'darwin' && systemPreferences.isSwipeTrackingFromScrollEventsEnabled());
   // Only the main frame of the tab in front; never a tab an agent session works in (its scrolling would look like a swipe).
   const tabOf = event => {
     if (event.senderFrame !== event.sender.mainFrame) return null;
-    for (const shell of browser.allShells()) {
+    for (const shell of (browser.everyShell || browser.allShells)()) {
       const tab = shell.tabs.tabOf(event.sender);
       if (!tab) continue;
       const agent = shell.tabs.list().tabs.some(item => item.id === tab.id && item.agent === true);

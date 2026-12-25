@@ -131,6 +131,20 @@ function createSiteStore({ fs, dir }) {
   };
 }
 
+// The answers of the private windows: in memory only, with the same get and set, and gone with the private session.
+function createMemoryStore() {
+  const sites = new Map();
+  return {
+    get: (origin, kind) => sites.get(origin)?.[kind],
+    set(origin, kind, value) {
+      if (originOf(origin) !== origin || !isKind(kind) || !['allow', 'block'].includes(value)) return false;
+      sites.set(origin, { ...sites.get(origin), [kind]: value });
+      return true;
+    },
+    clear() { sites.clear(); },
+  };
+}
+
 const SENTENCES = Object.freeze({
   camera: 'use your camera', microphone: 'use your microphone', geolocation: 'know your location', notifications: 'show notifications',
   'clipboard-read': 'read what you copied to the clipboard', midiSysex: 'control and reprogram your MIDI devices', 'local-network': 'connect to devices on your local network',
@@ -142,4 +156,4 @@ function questionText(origin, kinds) {
   return `${origin} wants to ${SENTENCES[kinds[0]]}`;
 }
 
-module.exports = { FILE_NAME, ALWAYS, COVERED_OFF, KINDS, OPEN_EXTERNAL, SENTENCES, isKind, externalScheme, originOf, isSecureOrigin, kindsOf, decide, createSiteStore, questionText };
+module.exports = { FILE_NAME, ALWAYS, COVERED_OFF, KINDS, OPEN_EXTERNAL, SENTENCES, isKind, externalScheme, originOf, isSecureOrigin, kindsOf, decide, createSiteStore, createMemoryStore, questionText };

@@ -16,7 +16,7 @@ const { stale } = require('../scripts/build-browser-ui.js');
 const DIST = path.resolve(__dirname, '..', 'ui', 'dist');
 const SHOT_DIR = process.env.BROWSER_PAGES_SHOT || '';
 
-function fakeBrowser({ lang, noDiagnostics }) {
+function fakeBrowser({ lang, noDiagnostics, privateWindow }) {
   if (lang) { try { localStorage.setItem('ta-lang', lang); } catch { /* blocked */ } }
   const calls = [];
   const listeners = {};
@@ -59,6 +59,10 @@ function fakeBrowser({ lang, noDiagnostics }) {
   const touch = () => setTimeout(() => window.__emit('bookmarks'), 0);
 
   window.tagentBrowser = {
+    newtab: {
+      state: () => Promise.resolve(privateWindow ? { private: true, tiles: [], engine: 'Google' } : { tiles: [], engine: 'Google' }),
+      remove: rec('removeTile'), suggest: rec('suggestNewTab', () => []), go: rec('go'),
+    },
     data: { on },
     clearData: rec('clearData', () => { window.__visits = []; return { ok: true, history: 130, downloads: 0 }; }),
     settings: (() => {
@@ -111,7 +115,7 @@ function fakeBrowser({ lang, noDiagnostics }) {
 // The init script runs in the page, so it gets the function's text and its options.
 const initScript = options => `(${fakeBrowser.toString()})(${JSON.stringify(options)})`;
 
-async function open(browser, name, { lang, query = '', noDiagnostics = false } = {}) {
+async function open(browser, name, { lang, query = '', noDiagnostics = false, privateWindow = false } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: SHOT_DIR ? 2 : 1 });
   await context.route(`http://${name}/**`, route => {
     const url = new URL(route.request().url());
@@ -125,7 +129,7 @@ async function open(browser, name, { lang, query = '', noDiagnostics = false } =
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-  await page.addInitScript(initScript({ lang, noDiagnostics }));
+  await page.addInitScript(initScript({ lang, noDiagnostics, privateWindow }));
   await page.goto(`http://${name}/${query}`);
   return { page, context, errors };
 }
@@ -432,4 +436,27 @@ test('the Chinese downloads and history pages', { skip: SKIP }, async () => {
   await hz.page.waitForFunction(() => /^\u4eca\u5929 - /.test(document.querySelector('.dayTitle').textContent));
   assert.equal(await hz.page.textContent('#clearHistory'), '\u6e05\u9664\u6d4f\u89c8\u6570\u636e');
   await hz.context.close();
+});
+
+test('the New Tab page of a private window says what it keeps and what it does not, in both languages, with no tiles', { skip: SKIP }, async () => {
+  const { page, context, errors } = await open(browser, 'newtab', { privateWindow: true });
+  await page.waitForSelector('#privateNewTab');
+  const text = await page.textContent('#privateNewTab');
+  for (const line of [
+    'Private window', 'Pages you open here are not kept in history. Cookies and site data are removed when you close the last private window.',
+    'Not kept', 'The history of the pages you open', 'Cookies and site data', 'The tabs of this window', 'Kept', 'Files you download', 'Bookmarks you add',
+    'Still visible to others', 'The websites you visit, and your network provider or employer, can still see what you do.',
+    'Agents and extensions are off here', 'Agent sessions cannot see or use the tabs of this window, and extensions do not run in it.',
+  ]) assert.ok(text.includes(line), line);
+  assert.equal(await page.$$eval('#privateNewTab input', nodes => nodes.length), 1);
+  assert.equal(await page.$$eval('.tile', nodes => nodes.length), 0);
+  assert.equal(await page.$eval('#privateNewTab', node => getComputedStyle(node).backgroundColor), 'rgb(28, 18, 41)');
+  await shot(page, 'private-newtab');
+  assert.deepEqual(errors, []);
+  await context.close();
+  const chinese = await open(browser, 'newtab', { privateWindow: true, lang: 'zh' });
+  await chinese.page.waitForSelector('#privateNewTab');
+  await chinese.page.waitForFunction(() => document.querySelector('#privateNewTab h1').textContent === '无痕窗口');
+  assert.ok((await chinese.page.textContent('#privateNewTab')).includes('这里不启用代理和扩展程序'));
+  await chinese.context.close();
 });

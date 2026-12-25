@@ -99,8 +99,10 @@ function createLinkInbox({ app, argv = [], takeLock = true, onSecondInstance = n
 
 // Opens a link in the window in front as a new, active tab, or in a new window when there is none. `browser` is the window manager of window.js.
 // `local: true` is for a document the person chose (File > Open File, Finder): the address may be a file.
-function openLinkInFront(browser, url, { local = false } = {}) {
-  const shell = browser.frontWindow();
+// `any: true` is for File > Open File alone, which acts on the window in front, also a private one; a link from another program and a
+// document from Finder go to a normal window.
+function openLinkInFront(browser, url, { local = false, any = false } = {}) {
+  const shell = any && browser.frontAny ? browser.frontAny() : browser.frontWindow();
   if (!shell) {
     browser.openWindow(local ? { restore: { tabs: [{ url, title: '' }], activeIndex: 0 } } : { startUrl: url });
     return 'window';

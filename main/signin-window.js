@@ -8,7 +8,8 @@ const { SIGNIN_CHANNELS } = require('./ipc-surface');
 const PAGE = path.join(__dirname, '..', 'ui', 'dist', 'signin.html');
 
 // askSignIn({ host, realm, proxy }, { parent, headless }) -> Promise<{ username, password } | null>
-function askSignIn(info, { parent = null, headless = false } = {}) {
+//   created  optional (webContents) told of the window's page as it is made (a private page asked: nothing of it is recorded)
+function askSignIn(info, { parent = null, headless = false, created = null } = {}) {
   return new Promise(resolve => {
     const owner = parent && !parent.isDestroyed() ? parent : null;
     const win = new BrowserWindow({
@@ -18,6 +19,7 @@ function askSignIn(info, { parent = null, headless = false } = {}) {
     });
     let answer = null;
     const { webContents: contents } = win;
+    if (created) created(contents);
     const own = event => event.senderFrame === contents.mainFrame;
     contents.on('will-navigate', event => event.preventDefault());
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));

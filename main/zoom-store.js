@@ -67,6 +67,7 @@ function createZoomStore({ dir, fs, defaultPercent = () => DEFAULT_ZOOM }) {
 
   return {
     file,
+    fallback,
     get,
     set,
     step: (host, direction) => set(host, stepZoom(get(host), direction)),
@@ -75,4 +76,17 @@ function createZoomStore({ dir, fs, defaultPercent = () => DEFAULT_ZOOM }) {
   };
 }
 
-module.exports = { ZOOM_LEVELS, DEFAULT_ZOOM, FILE_NAME, hostOf, stepZoom, createZoomStore };
+// The zoom of the private windows: the saved level of a site counts, a change stays in memory and is dropped with the private session.
+function createPrivateZoom(saved) {
+  const hosts = new Map();
+  const fallback = () => (saved.fallback ? saved.fallback() : DEFAULT_ZOOM);
+  const get = host => (host && hosts.has(host) ? hosts.get(host) : saved.get(host));
+  const set = (host, percent) => {
+    if (!host || !validPercent(percent)) return fallback();
+    hosts.set(host, percent);
+    return percent;
+  };
+  return { get, set, step: (host, direction) => set(host, stepZoom(get(host), direction)), reset: host => set(host, fallback()), clear: () => hosts.clear() };
+}
+
+module.exports = { ZOOM_LEVELS, DEFAULT_ZOOM, FILE_NAME, hostOf, stepZoom, createZoomStore, createPrivateZoom };

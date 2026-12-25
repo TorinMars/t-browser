@@ -6,14 +6,14 @@
 //   2. createDispatcher(deps): turns an action name into work on the focused browser window, through small injected objects
 //      (the tabs of the window, the active tab's web contents, the zoom store, a way to tell the UI). Also pure.
 //   3. installMenu(): the thin Electron part: builds the Menu from the template and sends every click to the dispatcher.
-const { hostOf, stepZoom, DEFAULT_ZOOM } = require('./zoom-store');
+const { hostOf, stepZoom, createPrivateZoom, DEFAULT_ZOOM } = require('./zoom-store');
 const { isFileUrl } = require('./local-files');
 const { NEW_TAB_URL } = require('./tab-model');
 const i18n = require('./i18n');
 
 // Every action name a menu item can send. The dispatcher has a handler for each one (the test checks both directions).
 const ACTIONS = Object.freeze([
-  'newTab', 'newWindow', 'reopenClosed', 'openLocation', 'openFile', 'closeTab', 'closeWindow', 'print',
+  'newTab', 'newWindow', 'newPrivateWindow', 'reopenClosed', 'openLocation', 'openFile', 'closeTab', 'closeWindow', 'print',
   'openSettings', 'find', 'findNext', 'findPrevious',
   'reload', 'forceReload', 'stop', 'actualSize', 'zoomIn', 'zoomOut', 'devTools', 'javaScriptConsole', 'clearBrowsingData', 'openVisited',
   'back', 'forward', 'home', 'bookmarkThisPage', 'toggleBookmarksBar', 'openHistory', 'openDownloads', 'openBookmarks', 'openImport',
@@ -82,6 +82,7 @@ function buildTemplate({ appName = 'T-Agent Browser', closedTabs = [], visited =
       id: 'file', label: 'File', submenu: [
         { id: 'newTab', label: 'New Tab', accelerator: 'CmdOrCtrl+T', action: 'newTab' },
         { id: 'newWindow', label: 'New Window', accelerator: 'CmdOrCtrl+N', action: 'newWindow' }, // waits for item 1.2
+        { id: 'newPrivateWindow', label: 'New Private Window', accelerator: 'CmdOrCtrl+Shift+N', action: 'newPrivateWindow' },
         { id: 'reopenClosed', label: 'Reopen Closed Tab', accelerator: 'CmdOrCtrl+Shift+T', action: 'reopenClosed' }, // waits for item 1.2
         { id: 'openLocation', label: 'Open Location\u2026', accelerator: 'CmdOrCtrl+L', action: 'openLocation' },
         { id: 'openFile', label: 'Open File\u2026', accelerator: 'CmdOrCtrl+O', action: 'openFile' },
@@ -195,9 +196,10 @@ function flattenTemplate(items) {
 //                  contents  () => the active tab's web contents, or null
 //                  send      tells the window's own UI something (COMMANDS of ipc-surface.js)
 //   zoom         the zoom store of zoom-store.js
+//   privateZoom  the zoom of a private window (nothing of it is saved)
 //   openWindow   () => opens a browser window (used by New Tab when no window is open)
 //   handlers     optional replacements of single handlers: item 1.2 passes newWindow and reopenClosed here when it is merged
-function createDispatcher({ current, zoom, openWindow = () => {}, handlers = {} }) {
+function createDispatcher({ current, zoom, privateZoom = createPrivateZoom(zoom), openWindow = () => {}, handlers = {} }) {
   const lastFind = new WeakMap(); // window -> the text last searched (Find Next uses it)
 
   const onWindow = run => (...args) => {
@@ -219,7 +221,8 @@ function createDispatcher({ current, zoom, openWindow = () => {}, handlers = {} 
     if (!host && !isFileUrl(url)) return undefined; // about:blank and the like have no site to remember a level for
     // A local file zooms too; its level is not remembered.
     const next = () => (direction === 0 ? 100 : stepZoom(Math.round(contents.getZoomFactor() * 100), direction));
-    const percent = applyZoom(contents, !host ? next() : direction === 0 ? zoom.reset(host) : zoom.step(host, direction));
+    const levels = shell.private ? privateZoom : zoom;
+    const percent = applyZoom(contents, !host ? next() : direction === 0 ? levels.reset(host) : levels.step(host, direction));
     shell.send('zoom', { percent }); // the UI's zoom indicator (item 1.4)
     return percent;
   });
@@ -247,6 +250,7 @@ function createDispatcher({ current, zoom, openWindow = () => {}, handlers = {} 
     // Item 1.2 replaces these two (its handlers are passed in `handlers`). Until then they do nothing: item 1.1 has one window and no closed-tab stack.
     newWindow: () => {},
     reopenClosed: () => {},
+    newPrivateWindow: () => {}, // replaced in index.js through `handlers`
 
     newTab: () => { const shell = current(); if (shell) shell.tabs.create(''); else openWindow(); },
     openLocation: onWindow(shell => shell.send('focusAddress', {})),

@@ -38,7 +38,7 @@ function createToolbarHost({ electron, browser, settings, saveSettings, headless
   const localRows = value => suggestions({ text: text(value).slice(0, 200), bookmarks, history });
 
   const fromUi = (channel, run) => ipcMain.handle(channel, (event, ...args) => {
-    const each = browser.shellOf(event);
+    const each = (browser.everyShellOf || browser.shellOf)(event);
     if (!each) throw new Error('Not allowed');
     return run(each, ...args);
   });
@@ -47,7 +47,8 @@ function createToolbarHost({ electron, browser, settings, saveSettings, headless
     Menu.buildFromTemplate(template).popup({ window: each.win });
   };
 
-  fromUi(CHROME_CHANNELS.suggestEngine, (_each, value) => engineRows(text(value)));
+  // Nothing typed in a private window is sent anywhere before the person presses Return.
+  fromUi(CHROME_CHANNELS.suggestEngine, (each, value) => (each.private ? [] : engineRows(text(value))));
   fromUi(CHROME_CHANNELS.addressMenu, (each, options) => {
     const clip = clipboard.readText().trim();
     const target = !clip ? null : fileUrlFromInput(clip) ? { kind: 'url' } : normalizeInput(clip);
@@ -95,22 +96,25 @@ function createToolbarHost({ electron, browser, settings, saveSettings, headless
     if (internalPageOf(event) !== 'newtab' || holds(event.sender)) throw new Error('Not allowed');
     return run(event, ...args);
   });
-  const newTabState = () => {
+  const inPrivate = event => Boolean(browser.isPrivateTab?.(event.sender));
+  const newTabState = (isPrivate = false) => {
     const engine = ENGINES.find(item => item.id === settings.search.engine);
-    return { tiles: mostVisited(history.topPages(), settings.newTab.hidden), engine: engine ? engine.name : '' };
+    const name = engine ? engine.name : '';
+    // The New Tab page of a private window has no tiles.
+    return isPrivate ? { private: true, tiles: [], engine: name } : { tiles: mostVisited(history.topPages(), settings.newTab.hidden), engine: name };
   };
-  fromNewTab(NEWTAB_CHANNELS.state, () => newTabState());
-  fromNewTab(NEWTAB_CHANNELS.remove, (_event, host) => {
-    const value = text(host).slice(0, 255);
+  fromNewTab(NEWTAB_CHANNELS.state, event => newTabState(inPrivate(event)));
+  fromNewTab(NEWTAB_CHANNELS.remove, (event, host) => {
+    const value = inPrivate(event) ? '' : text(host).slice(0, 255);
     if (value) {
       settings.newTab = { hidden: [...settings.newTab.hidden.filter(item => item !== value), value].slice(-200) };
       try { saveSettings(settings); } catch { /* the tile stays gone for this run */ }
     }
-    return newTabState();
+    return newTabState(inPrivate(event));
   });
-  fromNewTab(NEWTAB_CHANNELS.suggest, async (_event, value) => [...localRows(value), ...await engineRows(text(value))]);
+  fromNewTab(NEWTAB_CHANNELS.suggest, async (event, value) => [...localRows(value), ...(inPrivate(event) ? [] : await engineRows(text(value)))]);
   fromNewTab(NEWTAB_CHANNELS.go, (event, value) => {
-    for (const each of browser.allShells()) {
+    for (const each of (browser.everyShell || browser.allShells)()) {
       const tab = each.tabs.tabOf(event.sender);
       if (tab) return each.tabs.navigate(tab.id, text(value), { local: true });
     }

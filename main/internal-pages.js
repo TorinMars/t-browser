@@ -23,19 +23,20 @@ function registerInternalScheme() {
 }
 
 // The answer to one request: { status, type, body } (pure apart from reading the file; `read` is injected for tests).
-function respond(requestUrl, read = file => fs.readFileSync(path.join(DIST, file))) {
+//   only  the page names this session serves (a private session serves the New Tab page alone)
+function respond(requestUrl, read = file => fs.readFileSync(path.join(DIST, file)), only = INTERNAL_NAMES) {
   let url;
   try { url = new URL(requestUrl); } catch { return { status: 400, type: 'text/plain', body: 'Bad request' }; }
-  if (url.protocol !== `${SCHEME}:` || !INTERNAL_NAMES.includes(url.hostname)) return { status: 404, type: 'text/plain', body: 'Not found' };
+  if (url.protocol !== `${SCHEME}:` || !INTERNAL_NAMES.includes(url.hostname) || !only.includes(url.hostname)) return { status: 404, type: 'text/plain', body: 'Not found' };
   const entry = Object.prototype.hasOwnProperty.call(FILES, url.pathname) ? FILES[url.pathname] : null;
   if (!entry) return { status: 404, type: 'text/plain', body: 'Not found' };
   try { return { status: 200, type: entry.type, body: read(entry.file) }; } catch { return { status: 404, type: 'text/plain', body: 'Not found' }; }
 }
 
 // Serves the pages on a session and gives its tabs the internal preload.
-function installInternalPages(session) {
+function installInternalPages(session, { only } = {}) {
   session.protocol.handle(SCHEME, request => {
-    const answer = respond(request.url);
+    const answer = respond(request.url, undefined, only);
     return new Response(answer.body, { status: answer.status, headers: { 'content-type': answer.type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   });
   session.registerPreloadScript({ id: 'ta-internal-pages', type: 'frame', filePath: path.join(__dirname, 'internal-preload.js') });

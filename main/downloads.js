@@ -57,6 +57,8 @@ function cleanEntry(raw) {
     ...(RUNNING.has(state) || raw.restarted === true ? { restarted: true } : {}),
     startTime: num(raw.startTime),
     endTime: num(raw.endTime),
+    // Of a private window: shown while the private session lives, never written to the file.
+    ...(raw.private === true ? { private: true } : {}),
   };
 }
 
@@ -66,14 +68,14 @@ function createDownloadList({ dir, fs, now = Date.now, newId = () => `dl_${crypt
   let entries = [];
   try {
     const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (data && Array.isArray(data.entries)) entries = data.entries.map(cleanEntry).filter(Boolean).slice(0, MAX_ENTRIES);
+    if (data && Array.isArray(data.entries)) entries = data.entries.map(cleanEntry).filter(entry => entry && !entry.private).slice(0, MAX_ENTRIES);
   } catch { /* no file yet, or a damaged one */ }
 
   function save() {
     const temp = `${file}.tmp`;
     try {
       fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(temp, JSON.stringify({ version: 1, entries }), { mode: 0o600 });
+      fs.writeFileSync(temp, JSON.stringify({ version: 1, entries: entries.filter(entry => !entry.private) }), { mode: 0o600 });
       fs.renameSync(temp, file);
       return true;
     } catch { return false; }
@@ -120,10 +122,18 @@ function createDownloadList({ dir, fs, now = Date.now, newId = () => `dl_${crypt
     return before - entries.length;
   }
 
+  // The private session ended: its entries leave the list (the files stay).
+  function dropPrivate() {
+    const before = entries.length;
+    entries = entries.filter(entry => !entry.private);
+    if (entries.length !== before) changed(false);
+    return before - entries.length;
+  }
+
   // The list for the page; `exists` (path => boolean) marks a finished download whose file is gone.
   const list = (exists = () => true) => entries.map(entry => ({ ...entry, missing: entry.state === 'completed' && Boolean(entry.path) && !exists(entry.path) }));
 
-  return { file, add, update, remove, clearFinished, get: id => { const entry = get(id); return entry ? { ...entry } : null; }, list, flush: save };
+  return { file, add, update, remove, clearFinished, dropPrivate, get: id => { const entry = get(id); return entry ? { ...entry } : null; }, list, flush: save };
 }
 
 // The files the person chose in "Save ... As" (context-menu.js): address -> path, used once by the download of that address.
@@ -141,15 +151,20 @@ const chosenPaths = new Map();
 //   Notification  Electron's Notification class (or a fake); null for none
 //   dock          app.dock or null: dock.downloadFinished(path) bounces the Dock's Downloads stack
 //   shouldNotify  (webContents) => true when the person is not looking at the tab that started the download
-// Returns { pause, resume, cancel, retry, showInFolder, running }.
-function watchDownloads({ session, list, folder, agentFolder = folder, isAgent = () => false, askEachTime = () => false, ask = null, fs, shell, Notification = null, dock = null, shouldNotify = () => false, throttleMs = 250, now = Date.now }) {
+// Returns { pause, resume, cancel, retry, showInFolder, running, watchPrivate, privateRunning }.
+// watchPrivate(session) takes the downloads of the private session too: they are saved like the person's others, never an agent session's,
+// and their entries are never written to the file.
+// onPrivateDone () => a download of a private window ended
+function watchDownloads({ session, list, folder, agentFolder = folder, isAgent = () => false, askEachTime = () => false, ask = null, fs, shell, Notification = null, dock = null, shouldNotify = () => false, onPrivateDone = () => {}, throttleMs = 250, now = Date.now }) {
   const running = new Map(); // id -> the DownloadItem
+  const privateItems = new Set(); // ids of the running ones of private windows
+  let privateSession = null;
   const lastProgress = new Map();
   const recent = []; // ids of this run, newest first: the toolbar's button
   let unseen = false; // one of them finished and the person has not looked
 
-  session.on('will-download', (_event, item, webContents) => {
-    const agent = isAgent(item, webContents) === true;
+  const watch = (target, isPrivate) => target.on('will-download', (_event, item, webContents) => {
+    const agent = !isPrivate && isAgent(item, webContents) === true;
     const dir = (agent ? agentFolder : folder)();
     const name = safeName(item.getFilename());
     const asked = item.getURLChain?.()[0] || item.getURL();
@@ -162,8 +177,9 @@ function watchDownloads({ session, list, folder, agentFolder = folder, isAgent =
       target = picked || uniquePath(dir, name, candidate => fs.existsSync(candidate));
       item.setSavePath(target); // a path set here means no save dialog
     }
-    const entry = list.add({ url: item.getURL(), filename: target ? path.basename(target) : name, path: target, mime: item.getMimeType(), totalBytes: Math.max(0, item.getTotalBytes()), receivedBytes: 0, state: 'progressing' });
+    const entry = list.add({ url: item.getURL(), filename: target ? path.basename(target) : name, path: target, mime: item.getMimeType(), totalBytes: Math.max(0, item.getTotalBytes()), receivedBytes: 0, state: 'progressing', ...(isPrivate ? { private: true } : {}) });
     running.set(entry.id, item);
+    if (isPrivate) privateItems.add(entry.id);
     recent.unshift(entry.id);
     // The place chosen in the dialog is known only later.
     const place = () => {
@@ -183,12 +199,15 @@ function watchDownloads({ session, list, folder, agentFolder = folder, isAgent =
 
     item.once('done', (_doneEvent, state) => {
       running.delete(entry.id);
+      const wasPrivate = privateItems.delete(entry.id);
+      if (wasPrivate) setImmediate(onPrivateDone);
       lastProgress.delete(entry.id);
       const finished = state === 'completed' ? 'completed' : state === 'cancelled' ? 'cancelled' : 'interrupted';
       if (finished === 'completed') unseen = true;
       list.update(entry.id, { ...place(), receivedBytes: finished === 'completed' ? Math.max(item.getReceivedBytes(), item.getTotalBytes()) : item.getReceivedBytes(), totalBytes: Math.max(0, item.getTotalBytes()), state: finished, endTime: now() });
       if (finished !== 'completed') return;
-      const saved = list.get(entry.id).path;
+      // (An entry of a private session that has ended is gone from the list.)
+      const saved = list.get(entry.id)?.path || (item.getSavePath ? item.getSavePath() : '');
       if (dock && typeof dock.downloadFinished === 'function') { try { dock.downloadFinished(saved); } catch { /* the Dock is a convenience */ } }
       if (Notification && Notification.isSupported() && shouldNotify(webContents)) {
         const note = new Notification({ title: t('Download complete'), body: path.basename(saved), silent: false });
@@ -197,6 +216,7 @@ function watchDownloads({ session, list, folder, agentFolder = folder, isAgent =
       }
     });
   });
+  watch(session, false);
 
   const onItem = (id, run) => { const item = running.get(id); if (!item) return false; run(item); return true; };
   return {
@@ -207,7 +227,10 @@ function watchDownloads({ session, list, folder, agentFolder = folder, isAgent =
     retry: id => {
       const entry = list.get(id);
       if (!entry || !/^https?:\/\//i.test(entry.url) || RUNNING.has(entry.state)) return false;
-      session.downloadURL(entry.url);
+      // A private entry is fetched again with the private session, so no cookie of the profile goes with it.
+      const target = entry.private ? privateSession : session;
+      if (!target) return false;
+      target.downloadURL(entry.url);
       return true;
     },
     showInFolder: id => {
@@ -217,6 +240,8 @@ function watchDownloads({ session, list, folder, agentFolder = folder, isAgent =
       return true;
     },
     running: () => [...running.keys()],
+    watchPrivate: target => { privateSession = target; watch(target, true); },
+    privateRunning: () => privateItems.size,
     // "Open" for a finished file that is safe to start; a type that runs code is never opened from here (download-types.js).
     open: id => {
       const entry = list.get(id);

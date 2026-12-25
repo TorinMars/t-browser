@@ -4,13 +4,15 @@ import CircularProgress from '@mui/material/CircularProgress';
 import IconButton from '@mui/material/IconButton';
 import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
 import './browser-icons.jsx';
-import { dropIndex, shouldDetach, tabTitle, initialOf, soundState } from './model.mjs';
+import { dropIndex, shouldDetach, tabTitle, tabLabel, iconSource, initialOf, soundState, isNewTab } from './model.mjs';
 
 // A site without a picture (a missing favicon.ico loads nothing) shows the first letter instead, or a pinned tab would be empty.
-function Favicon({ tab }) {
+function Favicon({ tab, privateWindow }) {
   const [broken, setBroken] = useState(null);
   if (tab.loading) return <CircularProgress size={14} thickness={5} sx={{ flex: 'none' }} />;
-  if (tab.favicon && broken !== tab.favicon) return <Box component="img" src={tab.favicon} alt="" onError={() => setBroken(tab.favicon)} sx={{ width: 16, height: 16, flex: 'none' }} />;
+  const icon = iconSource(tab, privateWindow);
+  if (icon && broken !== icon) return <Box component="img" src={icon} alt="" onError={() => setBroken(icon)} sx={{ width: 16, height: 16, flex: 'none' }} />;
+  if (privateWindow && isNewTab(tab.url)) return <Box aria-hidden="true" className="privateTabIcon" sx={{ display: 'flex', flex: 'none', color: 'primary.main' }}><Icon name="mask" size={16} /></Box>;
   return <Box aria-hidden="true" sx={{ width: 16, height: 16, flex: 'none', borderRadius: '4px', bgcolor: 'action.selected', fontSize: 10, lineHeight: '16px', textAlign: 'center', color: 'text.secondary' }}>{initialOf(tab)}</Box>;
 }
 
@@ -48,7 +50,7 @@ const PINNED_WIDTH = 40;
 const MIN_WIDTH = 40; // of an inactive tab; below it the strip scrolls
 const MIN_ACTIVE_WIDTH = 96;
 
-export function TabStrip({ api, state, height, windowButtons }) {
+export function TabStrip({ api, state, height, windowButtons, privateWindow = false }) {
   const [hover, setHover] = useState(null); // { id, after }: the tab under a dragged tab, and the side of the gap
   const [overflow, setOverflow] = useState(false); // the unpinned tabs do not fit
   const dragging = useRef(null);
@@ -125,11 +127,11 @@ export function TabStrip({ api, state, height, windowButtons }) {
         key={id}
         role="tab"
         aria-selected={active}
-        aria-label={pin ? tabTitle(tab) : undefined}
+        aria-label={pin ? tabLabel(tab, privateWindow) : undefined}
         className={`tab${active ? ' active' : ''}${pin ? ' pinned' : ''}`}
         data-tab-id={id}
         draggable
-        title={tabTitle(tab)}
+        title={tabLabel(tab, privateWindow)}
         onClick={() => api.tabs.activate(id)}
         onContextMenu={event => { event.preventDefault(); api.menus.tab(id); }}
         onAuxClick={event => { if (event.button === 1) { event.preventDefault(); api.tabs.close(id); } }}
@@ -148,8 +150,8 @@ export function TabStrip({ api, state, height, windowButtons }) {
         })}
       >
         {tab.agent && <Box component="span" className="agent-dot" role="img" aria-label="An agent session is working in this tab" title="An agent session is working in this tab" sx={{ width: 8, height: 8, flex: 'none', borderRadius: '50%', bgcolor: 'secondary.main', ...(pin && { position: 'absolute', top: 4, left: 4 }) }} />}
-        <Favicon tab={tab} />
-        {!pin && <Box component="span" className="title" sx={{ flex: 1, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{tabTitle(tab)}</Box>}
+        <Favicon tab={tab} privateWindow={privateWindow} />
+        {!pin && <Box component="span" className="title" sx={{ flex: 1, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{tabLabel(tab, privateWindow)}</Box>}
         <Sound tab={tab} api={api} />
         {!pin && (
           <IconButton

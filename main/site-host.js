@@ -12,13 +12,17 @@ const { isFileUrl, displayPath } = require('./local-files');
 
 const EXTERNAL_PAUSE_MS = 1500; // a remembered "always open" runs at most this often per page
 
-// createSiteHost({ electron, session, browser, userData, agent, text, headless, fs })
+// createSiteHost({ electron, session, browser, userData, agent, text, headless, fs, privateSession })
+//   privateSession  private-session.js: the same handlers work there, with answers and certificate exceptions of its own that are kept in
+//                   memory and dropped when it ends; the profile's saved answers do not count there
 //   agent   { state(contents) -> { held, covered }, note(contents, sentence) }: what the gate knows about a tab (bridge-host.js)
 //   text    (sentence) -> the sentence in the person's language (i18n.js)
-function createSiteHost({ electron, session, browser, userData, agent, text = value => value, headless = false, fs = require('node:fs'), ask = null }) {
+function createSiteHost({ electron, session, browser, userData, agent, text = value => value, headless = false, fs = require('node:fs'), ask = null, privateSession = null }) {
   const { app, dialog, shell, ipcMain, BrowserWindow, Menu, desktopCapturer, systemPreferences, WebContentsView, webContents } = electron;
   const store = permissions.createSiteStore({ fs, dir: userData });
   const exceptions = errors.createCertExceptions();
+  const profileNotes = { store, exceptions };
+  const privateNotes = { store: permissions.createMemoryStore(), exceptions: errors.createCertExceptions() };
   const openers = new Map(); // popup contents -> the contents that opened it
   const once = new WeakMap(); // contents -> Set of "origin kind" allowed this time, until the page is left
   const questions = new WeakMap(); // contents -> the one question under way: { key, answer }
@@ -27,9 +31,13 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
   let quitting = false;
 
   // ---- Who a page is --------------------------------------------------------------------------------------------------------------------
-  const shellOfContents = contents => browser.allShells().find(each => each.tabs.ownsContents(contents)) || null;
+  const isPrivate = contents => Boolean(contents && privateSession?.owns(contents));
+  const notesOf = contents => (isPrivate(contents) ? privateNotes : profileNotes);
+  const everyShell = () => (browser.everyShell || browser.allShells)();
+  const anyWindow = () => (browser.frontAny || browser.frontWindow)();
+  const shellOfContents = contents => everyShell().find(each => each.tabs.ownsContents(contents)) || null;
   const tabOf = contents => { const each = shellOfContents(contents); const tab = each && each.tabs.tabOf(contents); return tab ? { shell: each, tab } : null; };
-  const windowOf = contents => shellOfContents(contents)?.win || BrowserWindow.fromWebContents(contents) || browser.frontWindow()?.win || null;
+  const windowOf = contents => shellOfContents(contents)?.win || BrowserWindow.fromWebContents(contents) || anyWindow()?.win || null;
 
   // A popup of a tab that a session holds is held too.
   function agentState(contents) {
@@ -79,19 +87,22 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
   }
 
   // ---- The question ----------------------------------------------------------------------------------------------------------------------
-  function askPermission(contents, origin, topOrigin, kinds) {
+  function askPermission(contents, origin, topOrigin, kinds, inPrivate = false) {
     return oneQuestion(contents, `${origin} ${kinds.join()}`, async () => {
       // The clipboard belongs to what the person is looking at: a page behind is refused at once, as Chrome refuses an unfocused page.
       if (kinds.includes('clipboard-read') && !isShown(contents)) return false;
       if (!await whenShown(contents) || contents.isDestroyed() || agentState(contents).held) return false;
-      const detail = topOrigin && topOrigin !== origin ? text(`This request comes from a frame inside ${topOrigin}.`) : '';
+      const frame = topOrigin && topOrigin !== origin ? text(`This request comes from a frame inside ${topOrigin}.`) : '';
+      // In a private window there is nothing to save: the answer counts until the private session ends.
+      const detail = inPrivate ? [frame, text('The answer is kept until you close the last private window.')].filter(Boolean).join('\n') : frame;
       const { response } = await dialog.showMessageBox(windowOf(contents), {
         type: 'question', message: text(permissions.questionText(origin, kinds)), detail,
-        buttons: [text('Block'), text('Allow this time'), text('Always allow')], defaultId: 0, cancelId: 0, noLink: true,
+        buttons: inPrivate ? [text('Block'), text('Allow')] : [text('Block'), text('Allow this time'), text('Always allow')], defaultId: 0, cancelId: 0, noLink: true,
       });
       if (contents.isDestroyed() || agentState(contents).held) return false;
-      if (response === 0) { for (const kind of kinds) store.set(origin, kind, 'block'); return false; }
-      if (response === 2) { for (const kind of kinds) store.set(origin, kind, 'allow'); return true; }
+      const answers = inPrivate ? privateNotes.store : store;
+      if (response === 0) { for (const kind of kinds) answers.set(origin, kind, 'block'); return false; }
+      if (inPrivate || response === 2) { for (const kind of kinds) answers.set(origin, kind, 'allow'); return true; }
       const set = once.get(contents) || new Set();
       once.set(contents, set);
       for (const kind of kinds) set.add(`${origin} ${kind}`);
@@ -117,7 +128,8 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
     const scheme = permissions.externalScheme(url);
     const origin = permissions.originOf(contents.getURL());
     const state = agentState(contents);
-    const result = permissions.decide({ permission: 'openExternal', scheme, origin, topOrigin: origin, held: state.held, remembered: store.get });
+    const inPrivate = isPrivate(contents);
+    const result = permissions.decide({ permission: 'openExternal', scheme, origin, topOrigin: origin, held: state.held, remembered: notesOf(contents).store.get });
     if (result.verdict === 'deny') { if (result.why === 'agent') note(contents, 'Refused: the page asked to open another application'); return false; }
     if (result.verdict === 'allow') {
       if (Date.now() - (lastOpened.get(contents) || 0) < EXTERNAL_PAUSE_MS) return false;
@@ -133,10 +145,10 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
         type: 'question', message: text(name ? `${origin} wants to open ${name}` : `${origin} wants to open another application`),
         detail: text(`The link is a ${scheme}: address.`), buttons: [text('Cancel'), text('Open')], defaultId: 0, cancelId: 0, noLink: true,
       };
-      if (secure) options.checkboxLabel = text('Always open links of this kind from this site');
+      if (secure && !inPrivate) options.checkboxLabel = text('Always open links of this kind from this site');
       const { response, checkboxChecked } = await dialog.showMessageBox(windowOf(contents), options);
       if (response !== 1 || contents.isDestroyed() || agentState(contents).held) return false;
-      if (secure && checkboxChecked) store.set(origin, result.kinds[0], 'allow');
+      if (secure && !inPrivate && checkboxChecked) store.set(origin, result.kinds[0], 'allow');
       return true;
     });
   }
@@ -147,7 +159,7 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
   const onLocalPage = contents => Boolean(contents) && !contents.isDestroyed?.() && isFileUrl(contents.getURL?.());
 
   // ---- Electron's handlers --------------------------------------------------------------------------------------------------------------
-  function request(contents, permission, callback, details = {}) {
+  function request(contents, permission, callback, details = {}, inPrivate = isPrivate(contents)) {
     let answered = false;
     const answer = value => { if (!answered) { answered = true; callback(value); } };
     (async () => {
@@ -158,7 +170,8 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
       const origin = permissions.originOf(details.requestingUrl) || permissions.originOf(details.securityOrigin);
       const topOrigin = contents ? permissions.originOf(contents.getURL()) || origin : origin;
       const state = agentState(contents);
-      const result = permissions.decide({ permission, mediaTypes: details.mediaTypes, origin, topOrigin, held: state.held, covered: state.covered, remembered: store.get, once: onceOf(contents) });
+      const remembered = (inPrivate ? privateNotes : profileNotes).store.get;
+      const result = permissions.decide({ permission, mediaTypes: details.mediaTypes, origin, topOrigin, held: state.held, covered: state.covered, remembered, once: onceOf(contents) });
       if (result.verdict === 'deny') {
         const wanted = permission === 'display-capture' ? 'share your screen' : permissions.SENTENCES[permissions.kindsOf(permission, details)[0]];
         if (result.why === 'agent' && contents && wanted) note(contents, `Refused: the page wanted to ${wanted}`);
@@ -166,20 +179,20 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
       }
       const kinds = permissions.kindsOf(permission, details);
       if (result.verdict === 'ask') {
-        if (!contents || !await askPermission(contents, origin, topOrigin, result.kinds)) return answer(false);
+        if (!contents || !await askPermission(contents, origin, topOrigin, result.kinds, inPrivate)) return answer(false);
       }
       return answer(permissions.ALWAYS.has(permission) || await systemConsent(kinds));
     })().catch(() => answer(false));
   }
 
-  function check(contents, permission, requestingOrigin, details = {}) {
+  function check(contents, permission, requestingOrigin, details = {}, inPrivate = isPrivate(contents)) {
     if (onLocalPage(contents) && !permissions.ALWAYS.has(permission)) return false;
     const origin = permissions.originOf(details.requestingUrl) || permissions.originOf(requestingOrigin);
     const topOrigin = permissions.originOf(details.embeddingOrigin) || (contents ? permissions.originOf(contents.getURL()) : null) || origin;
     const mediaTypes = details.mediaType === 'video' || details.mediaType === 'audio' ? [details.mediaType] : undefined;
     const state = contents ? agentState(contents) : { held: Boolean(origin) && !permissions.ALWAYS.has(permission) && originHeld(origin), covered: false };
     return permissions.decide({
-      permission, mediaTypes, origin, topOrigin, held: state.held, covered: state.covered, remembered: store.get, once: onceOf(contents), anyOf: permission === 'media' && !mediaTypes,
+      permission, mediaTypes, origin, topOrigin, held: state.held, covered: state.covered, remembered: (inPrivate ? privateNotes : profileNotes).store.get, once: onceOf(contents), anyOf: permission === 'media' && !mediaTypes,
     }).verdict === 'allow';
   }
 
@@ -234,12 +247,12 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
     if (contents.isDestroyed()) return;
     if (picked === 'retry') contents.reload();
     else if (picked === 'back') { if (contents.navigationHistory.canGoBack()) contents.navigationHistory.goBack(); else contents.loadURL('about:blank').catch(() => {}); }
-    else if (picked === 'proceed' && !agentState(contents).held) { exceptions.add(url, failure.fingerprint); contents.reload(); }
+    else if (picked === 'proceed' && !agentState(contents).held) { notesOf(contents).exceptions.add(url, failure.fingerprint); contents.reload(); }
   }
 
   function onCertificateError(event, contents, url, _error, certificate, callback, isMainFrame) {
-    if (contents.session !== session) return;
-    if (!agentState(contents).held && exceptions.has(url, certificate.fingerprint)) { event.preventDefault(); callback(true); return; }
+    if (contents.session !== session && !isPrivate(contents)) return;
+    if (!agentState(contents).held && notesOf(contents).exceptions.has(url, certificate.fingerprint)) { event.preventDefault(); callback(true); return; }
     if (isMainFrame) contents.taCertificate = { url, fingerprint: certificate.fingerprint };
   }
 
@@ -268,15 +281,16 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
 
   // ---- HTTP sign-in (basic and proxy); nothing is stored -----------------------------------------------------------------------------
   function onLogin(event, contents, _details, authInfo, callback) {
-    if (!contents || contents.session !== session) return;
+    if (!contents || (contents.session !== session && !isPrivate(contents))) return;
     event.preventDefault();
     if (agentState(contents).held) { note(contents, 'Refused: the site asked for a sign-in'); callback(); return; }
-    const key = `${authInfo.isProxy} ${authInfo.host}:${authInfo.port} ${authInfo.realm}`;
+    // What is typed for a private page never answers a normal one, and the other way round.
+    const key = `${isPrivate(contents)} ${authInfo.isProxy} ${authInfo.host}:${authInfo.port} ${authInfo.realm}`;
     let pending = signIns.get(key);
     if (!pending) {
       const askSignIn = ask || require('./signin-window').askSignIn;
       pending = whenShown(contents).then(shown => (shown && !contents.isDestroyed()
-        ? askSignIn({ host: `${authInfo.host}:${authInfo.port}`, realm: authInfo.realm || '', proxy: Boolean(authInfo.isProxy) }, { parent: windowOf(contents), headless, text })
+        ? askSignIn({ host: `${authInfo.host}:${authInfo.port}`, realm: authInfo.realm || '', proxy: Boolean(authInfo.isProxy) }, { parent: windowOf(contents), headless, text, created: isPrivate(contents) ? page => privateSession.mark(page) : null })
         : null)).catch(() => null).finally(() => signIns.delete(key));
       signIns.set(key, pending);
     }
@@ -329,7 +343,7 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
   // A window that is closed asks for each of its tabs that has unsaved changes; one "Stay" keeps the window.
   function onWindowClose(win, event) {
     if (quitting) return;
-    const each = browser.allShells().find(item => item.win === win);
+    const each = everyShell().find(item => item.win === win);
     if (!each || each.closeApproved) return;
     const candidates = each.tabs.unloadCandidates();
     if (!candidates.length) return;
@@ -351,7 +365,7 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
 
   // ---- Wiring ------------------------------------------------------------------------------------------------------------------------
   function watch(contents) {
-    if (contents.session !== session) return;
+    if (contents.session !== session && !isPrivate(contents)) return;
     contents.on('did-create-window', popup => openers.set(popup.webContents, contents));
     contents.on('destroyed', () => openers.delete(contents));
     contents.on('did-start-navigation', (details, _url, isInPlace, isMainFrame) => {
@@ -359,7 +373,7 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
       const same = details && typeof details.isSameDocument === 'boolean' ? details.isSameDocument : isInPlace;
       if (main && !same) { contents.taErrorPage = false; contents.taCertificate = null; }
     });
-    contents.on('did-navigate', (_event, url) => { once.delete(contents); noted.delete(contents); setSecurity(contents, exceptions.hasHost(url)); });
+    contents.on('did-navigate', (_event, url) => { once.delete(contents); noted.delete(contents); setSecurity(contents, notesOf(contents).exceptions.hasHost(url)); });
     contents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
       if (!isMainFrame || code === errors.ABORTED || !(permissions.originOf(url) || isFileUrl(url))) return;
       const certificate = contents.taCertificate;
@@ -392,13 +406,18 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
   app.on('before-quit', () => { quitting = true; });
   app.on('browser-window-created', (_event, win) => win.on('close', event => onWindowClose(win, event)));
   if (session.setDisplayMediaRequestHandler) session.setDisplayMediaRequestHandler(displayMedia, { useSystemPicker: !headless });
+  if (privateSession) {
+    privateSession.onSetup(made => { if (made.setDisplayMediaRequestHandler) made.setDisplayMediaRequestHandler(displayMedia, { useSystemPicker: !headless }); });
+    privateSession.onEnd(() => { privateNotes.store.clear(); privateNotes.exceptions = errors.createCertExceptions(); });
+  }
 
   // ---- The site settings page --------------------------------------------------------------------------------------------------------
+  // Always in a normal window. A private window passes no origin: the address goes into the session file of the normal one.
   function openSettings(origin = null) {
-    const front = browser.frontWindow();
-    if (!front) return false;
-    let each = front;
     const url = internalPageUrl('site-settings') + (permissions.originOf(origin) ? `?origin=${encodeURIComponent(permissions.originOf(origin))}` : '');
+    const each = browser.frontWindow();
+    if (!each) return anyWindow() ? Boolean(browser.openWindow({ startUrl: url })) : false;
+    browser.raise?.(each);
     const { tabs } = each.tabs.list();
     const same = tabs.find(tab => internalPageName(tab.url) === 'site-settings');
     if (same) { each.tabs.navigate(same.id, url); return each.tabs.activate(same.id); }
@@ -428,9 +447,9 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
     change(SITE_CHANNELS.remove, origin => { store.remove(String(origin)); forgetOnce(String(origin)); });
     change(SITE_CHANNELS.reset, () => { store.reset(); forgetOnce(); });
     ipcMain.handle(SITE_CHANNELS.open, event => {
-      const each = browser.shellOf(event);
+      const each = (browser.everyShellOf || browser.shellOf)(event);
       if (!each) throw new Error('Not allowed');
-      return openSettings(currentOrigin(each));
+      return openSettings(each.private ? null : currentOrigin(each));
     });
   }
   // A choice changed in the settings also ends what was allowed "this time".
@@ -444,7 +463,7 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
 
   return {
     store, request, check, registerIpc, openSettings,
-    menuHandlers: { siteSettings: () => { const front = browser.frontWindow(); if (front) openSettings(currentOrigin(front)); } },
+    menuHandlers: { siteSettings: () => { const front = anyWindow(); if (front) openSettings(front.private ? null : currentOrigin(front)); } },
     openExternal, exceptions,
   };
 }

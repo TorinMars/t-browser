@@ -68,7 +68,7 @@ function managerUrl(query) {
 // createBookmarkMenus({ electron, browser, popup, store })
 function createBookmarkMenus({ electron, browser, popup, store }) {
   const handle = (channel, run) => electron.ipcMain.handle(channel, (event, ...args) => {
-    const shell = browser.shellOf(event);
+    const shell = (browser.everyShellOf || browser.shellOf)(event); // the bar of a private window too
     if (!shell) throw new Error('Not allowed');
     return run(shell, ...args);
   });
@@ -83,7 +83,7 @@ function createBookmarkMenus({ electron, browser, popup, store }) {
       // A click opens in the tab in front; with Cmd (or Ctrl) held, in a background tab.
       open: () => (event.metaKey || event.ctrlKey ? openTab(value, false) : shell.tabs.navigate(activeId, value)),
       openTab: () => openTab(value, false),
-      openWindow: () => browser.openWindow({ startUrl: value }),
+      openWindow: () => browser.openWindow({ startUrl: value, ...(shell.private ? { private: true } : {}) }),
       openAll: () => { const folder = node(value); if (folder) for (const each of bookmarksUnder(folder).slice(0, MAX_OPEN_ALL)) openTab(each.url, false); },
       edit: () => { const found = store.get(value); if (found) manager({ folder: found.parentId, edit: value }); },
       delete: () => {
@@ -93,7 +93,8 @@ function createBookmarkMenus({ electron, browser, popup, store }) {
       },
       addPage: () => {
         const tab = shell.tabs.list().tabs.find(each => each.id === activeId);
-        manager({ folder: value, add: 'bookmark', ...(tab && /^https?:/i.test(tab.url) ? { url: tab.url, title: tab.title } : {}) });
+        // The manager of a private window opens in a normal one, whose session file keeps the address: the private page is not in it.
+        manager({ folder: value, add: 'bookmark', ...(!shell.private && tab && /^https?:/i.test(tab.url) ? { url: tab.url, title: tab.title } : {}) });
       },
       addFolder: () => manager({ folder: value, add: 'folder' }),
       toggleBar: () => browser.toggleBookmarksBar(),

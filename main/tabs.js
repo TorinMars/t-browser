@@ -4,7 +4,7 @@
 // creating and destroying views, sizing and stacking them, wiring each tab's events, and handling window.open.
 // "Phase 1 in detail" in docs/design/browser-app.md and "Process model" in docs/design/browser-app-shell.md; the pattern of the window.open policy follows min's viewManager.js (read, not copied).
 const { WebContentsView } = require('electron');
-const { TabList, historyDirection, ABOUT_BLANK, normalizeInput, windowOpenDecision, tabMayLoad, isInternalPage, internalPageName, NEW_TAB_URL, EXTENSION_PAGE, viewSourceUrl, isViewSourceUrl } = require('./tab-model');
+const { TabList, historyDirection, ABOUT_BLANK, normalizeInput, windowOpenDecision, tabMayLoad, isInternalPage, internalPageName, internalPageUrl, NEW_TAB_URL, EXTENSION_PAGE, viewSourceUrl, isViewSourceUrl } = require('./tab-model');
 const { EVENTS } = require('./ipc-surface');
 const { isFileUrl, fileUrlFromInput } = require('./local-files');
 
@@ -46,7 +46,9 @@ const POPUP_SIZE = Object.freeze({ width: 520, height: 640 });
 //   searchUrl    optional () => the address with %s for a search (the person's search engine), asked each time typed text is read
 //   pageMenu     optional (tabId, contents, params) for the context-menu event of a tab's page (context-menu.js)
 //   held         optional (tabId, contents) => an agent session has this tab: a local file the person asks for then opens in a new tab
-function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowId = null, onTabClosed = null, observer = null, searchUrl = null, pageMenu = null, onNewWindow = null, held = null }) {
+//   iconData     optional (url) => Promise of a data: address: a private window's page gets its tab icons only this way
+//   elsewhere    optional (url) => opens one of the browser's own pages in a normal window: a private window shows only the New Tab page
+function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowId = null, onTabClosed = null, observer = null, searchUrl = null, pageMenu = null, onNewWindow = null, held = null, iconData = null, elsewhere = null }) {
   // What typed text means: an address, or a search with the engine chosen now.
   const typedTarget = input => normalizeInput(input, searchUrl ? { searchUrl: searchUrl() } : undefined);
   // The same, where the person's own words may also name a local file (`local`, "Local files" in docs/design/browser-app-shell.md).
@@ -61,6 +63,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
   const pending = new Set(); // ids of restored tabs whose page is not loaded yet (it loads when the tab is first shown)
   const sourceTabs = new Set(); // ids of "view source" tabs (the only tabs that may load a view-source: address)
   const agentTabs = new Set(); // item 2.2: ids of tabs an agent session is working in now (the strip marks them; the flag is not saved)
+  const iconRequests = new Map(); // tab id -> the number of its latest icon, so that a slow earlier one is dropped
   const covers = new Map(); // tab id -> a view drawn over that tab's page (a crashed tab, site-host.js)
   let fullScreenId = null; // the tab whose page is in full screen: it takes the whole window
   let destroyed = false;
@@ -177,6 +180,19 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     return true;
   }
 
+  function setFavicon(id, favicon) {
+    if (update(id, { favicon })) emit(EVENTS.favicon, { id, favicon });
+  }
+
+  // In a private window: one of the browser's own pages, other than the New Tab page, goes to a normal window. A typed address loses its
+  // query (it may name what the person was looking at), `whole` keeps it (the bookmarks bar's own menu).
+  function sendElsewhere(url, whole) {
+    const name = elsewhere ? internalPageName(url) : null;
+    if (!name || name === 'newtab') return false;
+    elsewhere(whole ? url : internalPageUrl(name));
+    return true;
+  }
+
   // Returns a function that removes every listener again: a tab that moves to another window is wired anew by that window.
   function wire(id, contents) {
     const handlers = [];
@@ -187,7 +203,13 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     });
     on('page-favicon-updated', (_event, favicons) => {
       const favicon = favicons && favicons.length ? favicons[0] : null;
-      if (update(id, { favicon })) emit(EVENTS.favicon, { id, favicon });
+      if (!iconData) { setFavicon(id, favicon); return; }
+      // The address itself never reaches the window's own page: that would ask for it outside the private session.
+      const ticket = (iconRequests.get(id) || 0) + 1;
+      iconRequests.set(id, ticket);
+      Promise.resolve(favicon ? iconData(favicon) : null).catch(() => null).then(data => {
+        if (!destroyed && views.has(id) && iconRequests.get(id) === ticket) setFavicon(id, data);
+      });
     });
     on('did-start-loading', () => { if (update(id, { loading: true })) emit(EVENTS.loading, { id, loading: true }); });
     on('did-stop-loading', () => {
@@ -270,6 +292,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
       if (!target || target.kind === 'blocked') return null;
       url = target.url;
     }
+    if (sendElsewhere(url, internal)) return null;
     const tab = model.add({ url, title, pinned }, { afterId, index, activate });
     const view = new WebContentsView({ webPreferences: { ...TAB_WEB_PREFERENCES, session } });
     guardNavigation(view.webContents, viewSource);
@@ -346,6 +369,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     agentTabs.delete(id);
     sourceTabs.delete(id);
     unwires.delete(id);
+    iconRequests.delete(id);
     if (!view) return;
     if (!win.isDestroyed()) win.contentView.removeChildView(view);
     if (view.webContents && !view.webContents.isDestroyed()) view.webContents.close();
@@ -437,6 +461,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     if (!contents || !target || target.kind === 'blocked') return null;
     const file = local && isFileUrl(target.url);
     if (!file && !tabMayLoad(target.url)) return null;
+    if (sendElsewhere(target.url, false)) return target.url;
     // A local file never opens in a tab an agent session has: it gets a tab of its own.
     if (file && (agentTabs.has(id) || held?.(id, contents))) return create(target.url, { local: true, afterId: id }) ? target.url : null;
     pending.delete(id);
