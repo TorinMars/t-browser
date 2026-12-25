@@ -70,10 +70,10 @@ item (`acceleratorWorksWhenHidden`).
 | Menu | Items (accelerator) |
 | --- | --- |
 | T-Agent Browser | About, Settings... (Cmd+,, the Settings page), Make T-Agent Browser the Default Browser... (item 1.6), Services, Hide, Hide Others, Show All, Quit |
-| File | New Tab (Cmd+T), New Window (Cmd+N), Reopen Closed Tab (Cmd+Shift+T), Open Location (Cmd+L), Close Tab (Cmd+W), Close Window (Cmd+Shift+W), Print (Cmd+P) |
+| File | New Tab (Cmd+T), New Window (Cmd+N), Reopen Closed Tab (Cmd+Shift+T), Open Location (Cmd+L), Open File (Cmd+O, "Local files" below), Close Tab (Cmd+W), Close Window (Cmd+Shift+W), Print (Cmd+P) |
 | Edit | Undo, Redo, Cut, Copy, Paste, Paste and Match Style, Delete, Select All (roles); Find (Cmd+F), Find Next (Cmd+G), Find Previous (Cmd+Shift+G); Speech (roles). macOS adds Start Dictation and Emoji & Symbols itself |
-| View | Reload (Cmd+R), Force Reload (Cmd+Shift+R), Stop (Cmd+.), Actual Size (Cmd+0), Zoom In (Cmd+= and Cmd+Plus), Zoom Out (Cmd+-), Enter Full Screen (Ctrl+Cmd+F, role `togglefullscreen`), Developer Tools (Alt+Cmd+I, the page's, detached) |
-| History | Back (Cmd+[), Forward (Cmd+]), Home (Cmd+Shift+H, the New Tab page), Show Full History (Cmd+Y) |
+| View | Reload (Cmd+R), Force Reload (Cmd+Shift+R), Stop (Cmd+.), Actual Size (Cmd+0), Zoom In (Cmd+= and Cmd+Plus), Zoom Out (Cmd+-), Enter Full Screen (Ctrl+Cmd+F, role `togglefullscreen`), Developer Tools (Alt+Cmd+I, the page's, detached), JavaScript Console (Alt+Cmd+J: the same tools with the Console panel in front) |
+| History | Back (Cmd+[), Forward (Cmd+]), Home (Cmd+Shift+H, the New Tab page), Show Full History (Cmd+Y), Clear Browsing Data (Shift+Cmd+Delete: the History page with its dialog, `tagent-browser://history/?clear=1`), Recently Closed, Recently Visited (the ten different pages visited last; the menu is built again when that list changes, at most about once a second) |
 | Bookmarks | Bookmark This Page (Cmd+D), Bookmark Manager (Alt+Cmd+B), Show Bookmarks Bar (Cmd+Shift+B) (item 1.5, [browser-app-data.md](browser-app-data.md)) |
 | Window | Minimize, Zoom, Select Next Tab (Ctrl+Tab, Alt+Cmd+Right), Select Previous Tab (Ctrl+Shift+Tab, Alt+Cmd+Left), Cmd+1..8 the first eight tabs, Cmd+9 the last tab, Downloads (Cmd+Shift+J), Extensions, Bring All to Front |
 | Help | a placeholder item |
@@ -97,7 +97,7 @@ work in every window because they use that window's active tab. Zoom levels are 
 (`{ "version": 1, "hosts": { "example.com": 125 } }`, percent). Levels follow Chrome's ladder (25 33 50 67 75 80 90 100
 110 125 150 175 200 250 300 400 500); 100 is not stored. `zoom-store.js` is pure with an injected file system: a
 missing or damaged file gives an empty store, bad entries are dropped, writes are atomic (temporary file and rename), a
-failed write never throws. `page-actions.js` applies the stored level when a tab navigates (`did-navigate`). Pages with
+failed write never throws. `page-actions.js` applies the stored level when a tab navigates (`did-navigate`). A local file zooms without a remembered level; other pages with
 no host (about:blank) are not zoomed.
 
 **Find in page** uses `webContents.findInPage` / `stopFindInPage`. The UI asks through `window.tagentBrowser.page.find(text,
@@ -125,7 +125,7 @@ Built: the browser's own page is now React + MUI 9 in the project's shared dark 
 
 - **Layout (8px grid, MD2 dark).** Tab strip 40px, toolbar 40px (the same 80px `TOP_INSET` as before), bookmarks bar 32px when shown (inset 112). The tab strip is the `background.default`; the active tab and the toolbar are the 4dp surface; the address field is a 32px outlined pill. Native `title` attributes carry the tooltips, because a MUI tooltip or popover cannot leave the UI strip (the tab views cover everything below it); a popover that must overlap the page (the lock's permissions, suggestions, the extension pin menu) needs a larger UI area or its own small window, and is left to the items that need it.
 - **Tabs.** (The strip is also the title bar: "Title bar" below.) Favicon (a spinner while loading, else a letter), title, close button (always on the active tab, on hover for the others once there are eight or more), middle click closes, `+` opens a tab. Drag to reorder uses HTML5 drag and drop: the drop calls `move(id, index)` (`dropIndex` in `model.mjs`); a drop that no element accepts, away from the strip, calls `detach(id, point)` (`shouldDetach`). Dropping a tab on another window's strip is not done ("Menus, pinned tabs, sound and many tabs"); `moveToWindow` stays in the contract.
-- **Address field.** Shows the tab's address (empty for a blank page), takes the keyboard on a blank tab and on Cmd+L, Enter calls `navigate` (the main process decides URL or search), Escape restores the address. The lock slot follows the scheme only (`lockState`): https a padlock, http the warning icon "Not secure", `about:` / `tagent-browser:` / `chrome-extension:` / `file:` an information icon. Not done: the certificate state in this slot (the tab model has `certificateError`) and the permissions popover ([browser-app-sites.md](browser-app-sites.md) has the site settings page).
+- **Address field.** Shows the tab's address (empty for a blank page), takes the keyboard on a blank tab and on Cmd+L, Enter calls `navigate` (the main process decides URL or search), Escape restores the address. The lock slot follows the scheme only (`lockState`): https a padlock, http the warning icon "Not secure", `about:` / `tagent-browser:` / `chrome-extension:` an information icon, `file:` a "File" chip that cannot be pressed, beside the file's path. Not done: the certificate state in this slot (the tab model has `certificateError`) and the permissions popover ([browser-app-sites.md](browser-app-sites.md) has the site settings page).
 - **Toolbar.** Back, Forward, Reload (Stop while the tab loads), a thin progress line under the toolbar while loading, the zoom indicator (a chip with the level, shown only when it is not 100 %; pressing it is Actual Size), a bookmark star (item 1.5: filled when the page is bookmarked, see [browser-app-data.md](browser-app-data.md)), the find bar (`#find`, in the toolbar for the same reason as before) and one button per extension action with its badge (`#actions`).
 - **Bookmarks bar (Cmd+Shift+B).** The menu's new Bookmarks > Show Bookmarks Bar item calls `toggleBookmarksBar` of the window manager, which flips one profile-wide flag (item 1.5 keeps it in `browser-settings.json`), moves every window's tab area (`tabs.setTopInset`) and tells each UI. The bar shows the hint "Bookmarks you add are shown here". If the preload ever offers `window.tagentBrowser.bookmarks.list()` (resolving to `[{ id, title, url }]`; the name is provisional and item 1.5 decides it), the entries are drawn and open in the tab in front.
 - **IPC changes (all documented in `ipc-surface.js`, repeated in `preload.js`, checked by `test/browser-app-tab-model.test.js`).** Requests: `tabs:stop` (`tabs.stop(id)`), `page:zoom` (`page.zoom()`, the active tab's level in percent), `page:reset-zoom` (`page.resetZoom()`), `chrome:state` (`chrome.state()`, `{ bookmarksBar }`). Commands to the UI (`page.on`): `zoom { percent }` (after a zoom menu action and after a navigation of the active tab) and `bookmarksBar { visible }`. The menu has the new action `toggleBookmarksBar`.
@@ -144,7 +144,7 @@ All menus are native (`Menu.popup`), because an HTML menu cannot be drawn over a
 | Page: an image, video or audio | a right click on one | Open ... in New Tab, Save ... As..., Copy Image (images), Copy ... Address; Loop and Show Controls for media when Electron's `mediaFlags` allow them |
 | Page: selected text | a selection | Copy, Search {engine} for "..." (the chosen search engine, a new tab; the text is cut at 30 characters in the label), Look Up "..." (macOS) |
 | Page: an editable field | a field | spelling suggestions and Add to Dictionary for a misspelled word, Undo, Redo, Cut, Copy, Paste, Paste and Match Style, Select All (enabled by `editFlags`), then the search items for a selection |
-| Page: nothing else under the pointer | the page | Back, Forward, Reload, Save Page As... (HTML, complete), Print..., View Page Source |
+| Page: nothing else under the pointer | the page | Back, Forward, Reload, Save Page As... (HTML, complete; a PDF or a local file is saved as the file itself), Print..., View Page Source (web pages only) |
 | Every page menu | | Inspect, last (the developer tools at that element) |
 | The browser's own pages | a field of a `tagent-browser://` page | the editing group and Inspect (the menu bar opens the tools there too); nothing elsewhere |
 | Tab | a right click on a tab | New Tab to the Right, Reload, Duplicate, Pin / Unpin, Mute Tab / Unmute Tab, Move Tab to New Window, Close, Close Other Tabs, Close Tabs to the Right, Reopen Closed Tab |
@@ -159,6 +159,25 @@ All menus are native (`Menu.popup`), because an HTML menu cannot be drawn over a
 - **Sound.** A tab that plays sound has a speaker icon, a muted tab a crossed one (`audio-state-changed`, `setAudioMuted`); a click on it mutes or unmutes that tab (per tab, not per site; not kept across a restart).
 - **Many tabs.** Unpinned tabs shrink to 40px (the active one to 96px) and then scroll sideways with the wheel or trackpad; the active tab is brought into view; the list button appears while they scroll.
 - **Not built.** Menu items of extensions (their place is `extensionItems` in `context-menu.js`), a menu in popup windows, muting a whole site, and dragging a tab onto another window's strip (the empty strip of the other window is a window drag region, which gets no drag events, and a drag between windows cannot be tested here; Move Tab to New Window covers leaving).
+
+## User agent
+
+Pages get Chrome's user agent for the same Chromium version: Electron's default without the app's own token and without `Electron/<version>` (`chromeUserAgent` in `main/user-agent.js`). `main/index.js` sets it as `app.userAgentFallback` before any session or window is made, so tabs, `navigator.userAgent` and the app's own requests through a session (search suggestions, extension updates from the store) all send it. The client hints (`Sec-CH-UA`, `navigator.userAgentData`) stay Chromium's: the app does not claim the "Google Chrome" brand. The bridge still names the app in its hello message to the engine.
+
+## PDF files
+
+`plugins: true` in `TAB_WEB_PREFERENCES` turns on Chromium's PDF viewer in tabs and in the popup windows of pages. A PDF opens in the tab, not as a download, and the viewer's own bar has download and print. Save Page As (menu bar and page menu) saves the PDF file itself. Printing from the viewer's bar and the right click menu inside the viewer are not covered by a test.
+
+## Local files
+
+Only the person opens a local file (`file:`). The ways are File > Open File (Cmd+O), an absolute path, a `~/` path or a `file://` address typed in the address field or the New Tab page (also Paste and Go), a document that Finder opens with the app, and what follows from those: the last session, Reopen Closed Tab, Duplicate. The rules of the text are in `main/local-files.js`.
+
+- **Local tabs.** `tabs.create` and `tabs.navigate` accept a file only with `local: true`, which only the callers above pass. Such a tab is marked (`contents.taLocal`) and its file is loaded past the guard by a function only `tabs.js` calls; `loadURL` itself refuses `file:` in every tab, so the extension library cannot open one.
+- **Pages.** A web page cannot send any tab to a file: not by a link, a script, a redirect or `window.open`, also not in a local tab that has gone on to the web. From a local page, a link to another local file works (also into a new tab), and so does a link to the web. Back, Forward and Reload work, and a page's own `history.back()` can return to a file that the person had opened in that tab.
+- **Agent sessions** do not see a tab that shows a local file: it is not listed, and every command answers as for a tab that does not exist. A session cannot open one, and its Back or Forward does not step onto one. When a tab a session has reaches one all the same (its page went back), the session loses the tab and recording and network capture stop. A local file never opens in a tab a session has (also one the person took over): it opens in a new tab.
+- **What a local page does not get.** The address field shows a "File" chip and the path. No star or bookmark, no history entry, and none of the permissions a site is asked about, also for frames inside the page ([browser-app-sites.md](browser-app-sites.md)).
+- **Finder.** `open-file` goes through the inbox of `main/links.js`: an existing regular file opens in a new tab of the window in front (a new window if there is none). A `.webloc` file opens the `http(s)` address it holds. The bundle declares HTML, XHTML, `.webloc` and, as an alternative viewer only, PDF.
+- **Not done.** View Source of a local file, and Open Link in New Window for a local link.
 
 ## Language
 

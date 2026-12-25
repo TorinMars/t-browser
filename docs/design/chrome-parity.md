@@ -16,16 +16,16 @@ Web Store, English and Chinese. Chrome has no counterpart to the agent sessions 
 
 | # | Difference | State |
 |---|---|---|
-| 1 | The user agent names Electron and the app, so some sites refuse the browser or serve a reduced page | Batch 1 |
-| 2 | A PDF link is downloaded: there is no PDF viewer in a tab | Batch 1 |
-| 3 | Local files cannot be opened (`file:`, File > Open File, a document from Finder) | Batch 1 |
+| 1 | The user agent names Electron and the app, so some sites refuse the browser or serve a reduced page | Built in v3.2.0 |
+| 2 | A PDF link is downloaded: there is no PDF viewer in a tab | Built in v3.2.0 |
+| 3 | Local files cannot be opened (`file:`, File > Open File, a document from Finder) | Built in v3.2.0 |
 | 4 | No private window | Batch 1 |
 | 5 | The lock opens the Site settings page; there is no page info bubble | Batch 1 |
 | 6 | Cmd+D adds the bookmark without a bubble to rename it or choose its folder | Batch 1 |
 | 7 | No tab search (Shift+Cmd+A) | Batch 1 |
 | 8 | The address suggestions hide the page instead of lying over it | Batch 1 |
 | 9 | No stored site icons: the New Tab tiles, the history and the bookmarks show letters | Batch 1 |
-| 10 | Menu gaps: Open File, New Private Window, JavaScript Console, Clear Browsing Data, the recently visited pages in the History menu | Batch 1 |
+| 10 | Menu gaps: Open File, New Private Window, JavaScript Console, Clear Browsing Data, the recently visited pages in the History menu | All but New Private Window built in v3.2.0; that one is in batch 1 |
 | 11 | No saved passwords and no autofill of the app's own (item 3.1; the Bitwarden extension is the way for now, item E.3) | Later |
 | 12 | Tab groups, tab hover cards, dragging a tab onto another window's strip, drag and drop in the bookmarks bar and manager, Bookmark All Tabs | Later |
 | 13 | Translate, reader mode, reading list, global media controls, a task manager, memory saver | Later |
@@ -38,26 +38,22 @@ Web Store, English and Chinese. Chrome has no counterpart to the agent sessions 
 
 The jobs run one after another because they change the same files (`main/menu.js`, `main/tabs.js`, `main/window.js`, `main/index.js`).
 
-### 1. A user agent like Chrome's
+### 1. A user agent like Chrome's (built in v3.2.0)
 
-Pages get Chrome's user agent for the same Chromium version: Electron's default without the app's token and without `Electron/<version>`.
-It is set once at the start (`app.userAgentFallback`), before any session exists. The client hints (`Sec-CH-UA`, `navigator.userAgentData`)
-stay Chromium's: the app does not claim the "Google Chrome" brand. The bridge to the engine keeps naming the app in its own hello message.
-A person checks Google sign-in and the Chrome Web Store page after the change.
+Pages and the app's own requests get Chrome's user agent for the same Chromium version: Electron's default without the app's token and
+without `Electron/<version>`. The client hints stay Chromium's. The bridge keeps naming the app in its hello message. A person checks
+Google sign-in and the Chrome Web Store page. See "User agent" in [browser-app-shell.md](browser-app-shell.md).
 
-### 2. PDF files in a tab
+### 2. PDF files in a tab (built in v3.2.0)
 
-Chromium's PDF viewer is turned on for tabs (`plugins: true`). A PDF link opens in the tab; the viewer's own bar has download and print.
+Chromium's PDF viewer is on in tabs and popup windows. A PDF opens in the tab, the viewer's bar has download and print, and Save Page As
+saves the file itself. See "PDF files" in [browser-app-shell.md](browser-app-shell.md).
 
-### 3. Local files
+### 3. Local files (built in v3.2.0)
 
-- Only the person opens a local file: File > Open File (Cmd+O), a path or a `file:` address typed in the address field, a document opened
-  from Finder, and what follows from those (the last session, Reopen Closed Tab, Duplicate).
-- A web page can never send a tab to `file:`. An agent session can never open one, a tab that shows a local file is not listed to agent
-  sessions, and a local file never opens in a tab a session holds: it opens in a new tab.
-- In such a tab, links between local files work, and so does a link to the web.
-- The address field shows a "File" chip in place of the lock, and the path. In this version a local page has no star and no history entry,
-  and it gets none of the permissions a site can be asked about.
+The person opens a local file by File > Open File, a typed path or `file:` address, or Finder; a web page and an agent session cannot, and
+agent sessions do not see such a tab. The rules are in "Local files" in [browser-app-shell.md](browser-app-shell.md). Not done: View Source
+of a local file, and Open Link in New Window for a local link.
 
 ### 4. Private windows (item 3.2)
 
@@ -87,8 +83,9 @@ bar and manager, tab search and the History menu show it, with the letter as the
 
 ### 7. Menu and shortcut gaps
 
-File > Open File (Cmd+O) and New Private Window (Shift+Cmd+N), View > JavaScript Console (Option+Cmd+J), History > Clear Browsing Data
-(Shift+Cmd+Delete) and the recently visited pages, Window > Search Tabs (Shift+Cmd+A).
+Built in v3.2.0: File > Open File (Cmd+O), View > JavaScript Console (Option+Cmd+J), History > Clear Browsing Data (Shift+Cmd+Delete) and
+Recently Visited (without icons). Still to come with their features: New Private Window (Shift+Cmd+N) and Window > Search Tabs
+(Shift+Cmd+A).
 
 ## To be checked by a person
 

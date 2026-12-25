@@ -27,7 +27,6 @@ function createToolbarHost({ electron, browser, settings, saveSettings, headless
   // The engine's suggestions for typed text, as rows that search for the phrase.
   async function engineRows(value) {
     if (!settings.searchSuggestions) return [];
-    if (fileUrlFromInput(value) !== null) return []; // the path of a local file is not sent to a search engine
     const endpoint = suggestEndpoint({ engine: settings.search.engine, headless });
     if (!endpoint) return [];
     const quiet = electron.session.fromPartition(SUGGEST_PARTITION, { cache: false });
