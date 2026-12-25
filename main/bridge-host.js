@@ -13,6 +13,7 @@ const { createBookmarkSync } = require('./bookmark-sync'); // item E.2
 const { createCommands, loadShared, METHODS, WIRE_FEATURES } = require('./bridge-commands');
 const { createTokenStore, resolveDataHome, readDataHomePreference, PairingError } = require('./pairing');
 const { createGateScreens, createInputMarks } = require('./overlay'); // item 2.5
+const { isFileUrl } = require('./local-files');
 
 const SCRIPT_WORLD = 997; // the isolated world of the bridge's page scripts (the extension host uses others)
 const LOAD_WAIT_MS = 15_000;
@@ -26,9 +27,16 @@ const BUTTONS = new Set(['left', 'right', 'middle']);
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+// Whether agent sessions may see a tab and act on it. A tab that shows a local file is the person's alone: for a session it does not exist.
+const sessionMaySee = (shell, tab) => !isFileUrl(tab.url) && !isFileUrl(shell.tabs.contentsFor?.(tab.id)?.getURL?.());
+
 // The host of bridge-commands.js over the windows of window.js. `browser` is the window manager (createBrowser).
 function createTabHost({ browser, wait: pause = wait, showNative = true, marks = createInputMarks() }) {
-  const shellOf = id => browser.allShells().find(shell => shell.tabs.has(id)) || null;
+  const shellOf = id => browser.allShells().find(shell => {
+    if (!shell.tabs.has(id)) return false;
+    const tab = shell.tabs.list().tabs.find(item => item.id === id);
+    return Boolean(tab) && sessionMaySee(shell, tab);
+  }) || null;
   const describe = (shell, tab, activeId) => ({ id: tab.id, windowId: shell.id, url: tab.url, title: tab.title, active: tab.id === activeId });
   const contentsOf = id => { const shell = shellOf(id); return shell ? shell.tabs.contentsFor(id) : null; };
   const need = id => { const contents = contentsOf(id); if (!contents) throw Object.assign(new Error('There is no such tab'), { code: 'TAB_NOT_FOUND' }); return contents; };
@@ -79,7 +87,7 @@ function createTabHost({ browser, wait: pause = wait, showNative = true, marks =
     opening,
     tabs() {
       const out = [];
-      for (const shell of browser.allShells()) { const { tabs, activeId } = shell.tabs.list(); for (const tab of tabs) out.push(describe(shell, tab, activeId)); }
+      for (const shell of browser.allShells()) { const { tabs, activeId } = shell.tabs.list(); for (const tab of tabs) if (sessionMaySee(shell, tab)) out.push(describe(shell, tab, activeId)); }
       return out;
     },
     tab(id) {
@@ -124,8 +132,13 @@ function createTabHost({ browser, wait: pause = wait, showNative = true, marks =
       const shell = shellOf(id);
       const contents = need(id);
       if (action === 'go') { if (!shell.tabs.navigate(id, url)) throw Object.assign(new Error('This address cannot be opened in a tab'), { code: 'TAB_NOT_SCRIPTABLE' }); }
-      else if (action === 'back') shell.tabs.back(id);
-      else if (action === 'forward') shell.tabs.forward(id);
+      else if (action === 'back' || action === 'forward') {
+        // The step may not land on a local file the person had opened in this tab.
+        const history = contents.navigationHistory;
+        const entry = history?.getAllEntries?.()[history.getActiveIndex() + (action === 'back' ? -1 : 1)];
+        if (isFileUrl(entry?.url)) throw Object.assign(new Error('This address cannot be opened in a tab'), { code: 'TAB_NOT_SCRIPTABLE' });
+        shell.tabs[action](id);
+      }
       else shell.tabs.reload(id);
       if (waitFor !== 'none') { await pause(20); await loaded(contents); }
       return host.tab(id);
@@ -213,6 +226,8 @@ function createBridgeHost({ electron, browser, userData, headless = false, env =
   });
   browser.onTabEvent((name, payload) => {
     if (name === 'closed' && !payload.moved) commands?.forget(payload.id);
+    // A tab that reached a local file (its own page went back to one the person had opened) leaves its session.
+    if (name === 'url' && isFileUrl(payload.url)) commands?.hide(payload.id);
     screens.refresh();
   });
 
@@ -288,6 +303,9 @@ function createBridgeHost({ electron, browser, userData, headless = false, env =
   // Whether an agent session holds a tab (its input is kept off the page, or its own input is arriving): the menus of tab-menus.js and context-menu.js ask.
   const holds = (tabId, contents) => Boolean(commands?.control.covered(tabId)) || Boolean(contents && marks.busy(contents));
 
+  // Whether a session owns the tab of this web contents at all, also one the person took over: a local file opens elsewhere.
+  const ownsContents = contents => { const id = tabHost.tabIdOf(contents); return id !== null && (tabHost.opening.has(id) || Boolean(commands?.control.owners.has(id))); };
+
   // Whether an agent session has the tab of this web contents now: choices that only the person may make are refused from it (toolbar-host.js, data-host.js).
   const holdsContents = contents => {
     for (const shell of browser.allShells()) {
@@ -321,7 +339,7 @@ function createBridgeHost({ electron, browser, userData, headless = false, env =
     upload: events => bridge.request('diag.upload', { events }),
   };
 
-  return { diagnosticsPipe, holds, holdsContents, isAgentDownload, enabled, start, stop, agentState, agentNote, bookmarksChanged: () => { if (sync) sync.changed(); }, state: publicState, openPairing, menuHandlers: { openPairing: () => { openPairing(); } }, tabHost, CHANNELS };
+  return { diagnosticsPipe, holds, holdsContents, ownsContents, isAgentDownload, enabled, start, stop, agentState, agentNote, bookmarksChanged: () => { if (sync) sync.changed(); }, state: publicState, openPairing, menuHandlers: { openPairing: () => { openPairing(); } }, tabHost, CHANNELS };
 }
 
-module.exports = { createTabHost, createBridgeHost, CHANNELS, SCRIPT_WORLD, INDICATOR_LINGER_MS };
+module.exports = { sessionMaySee, createTabHost, createBridgeHost, CHANNELS, SCRIPT_WORLD, INDICATOR_LINGER_MS };

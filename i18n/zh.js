@@ -1,4 +1,15 @@
 // The Chinese texts of T-Agent Browser's own strings; the English text is the key. {1}, {2} ... mark the variable parts of a sentence.
 // An entry here wins over the same key in t-agent's copy (vendor/t-agent/public/js/i18n-zh-ui.js). After a change, run `npm run build:browser-ui`.
 // Chinese characters belong only in dictionary files.
-I18n.add({});
+I18n.add({
+  'Open File\u2026': '打开文件\u2026',
+  'Open File': '打开文件',
+  'All supported files': '所有支持的文件',
+  'Web pages': '网页',
+  'PDF documents': 'PDF 文档',
+  'Images': '图片',
+  'Text files': '文本文件',
+  'Audio and video': '音频和视频',
+  'This file cannot be found': '找不到这个文件',
+  'It may have been moved, renamed or deleted.': '它可能已被移动、重命名或删除。',
+});

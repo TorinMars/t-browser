@@ -6,6 +6,7 @@ const { CHROME_CHANNELS, NEWTAB_CHANNELS, COMMAND_CHANNEL, COMMANDS } = require(
 const { suggestions, ENDPOINTS, fetchEngineSuggestions } = require('./suggest');
 const { ENGINES, searchTemplate, searchAddress } = require('./search-engines');
 const { normalizeInput } = require('./tab-model');
+const { fileUrlFromInput } = require('./local-files');
 const { addressMenuItems, historyMenuEntries, downloadLabel } = require('./toolbar-menus');
 const { mostVisited } = require('./most-visited');
 const { mayOpen } = require('./download-types');
@@ -26,6 +27,7 @@ function createToolbarHost({ electron, browser, settings, saveSettings, headless
   // The engine's suggestions for typed text, as rows that search for the phrase.
   async function engineRows(value) {
     if (!settings.searchSuggestions) return [];
+    if (fileUrlFromInput(value) !== null) return []; // the path of a local file is not sent to a search engine
     const endpoint = suggestEndpoint({ engine: settings.search.engine, headless });
     if (!endpoint) return [];
     const quiet = electron.session.fromPartition(SUGGEST_PARTITION, { cache: false });
@@ -48,12 +50,12 @@ function createToolbarHost({ electron, browser, settings, saveSettings, headless
   fromUi(CHROME_CHANNELS.suggestEngine, (_each, value) => engineRows(text(value)));
   fromUi(CHROME_CHANNELS.addressMenu, (each, options) => {
     const clip = clipboard.readText().trim();
-    const target = clip ? normalizeInput(clip) : null;
+    const target = !clip ? null : fileUrlFromInput(clip) ? { kind: 'url' } : normalizeInput(clip);
     const items = addressMenuItems({ canCopy: Boolean(options && options.canCopy), kind: target && target.kind !== 'blocked' ? target.kind : '' });
     for (const item of items) {
       if (item.action === 'pasteGo') {
         item.click = () => {
-          each.tabs.navigate(each.tabs.list().activeId, clip);
+          each.tabs.navigate(each.tabs.list().activeId, clip, { local: true });
           if (!each.win.webContents.isDestroyed()) each.win.webContents.send(COMMAND_CHANNEL, { name: COMMANDS.addressDone, payload: {} });
         };
       }
@@ -110,7 +112,7 @@ function createToolbarHost({ electron, browser, settings, saveSettings, headless
   fromNewTab(NEWTAB_CHANNELS.go, (event, value) => {
     for (const each of browser.allShells()) {
       const tab = each.tabs.tabOf(event.sender);
-      if (tab) return each.tabs.navigate(tab.id, text(value));
+      if (tab) return each.tabs.navigate(tab.id, text(value), { local: true });
     }
     return null;
   });

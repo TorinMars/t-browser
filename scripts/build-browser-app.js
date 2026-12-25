@@ -50,7 +50,7 @@ const INSTALL_HINT = 'npm install';
 // What is left out of the packaged app (lib/browser-app-source.js, which hashes the same files).
 const IGNORE = [...PACKAGE_IGNORE];
 
-// Item 1.6, the default-browser role: the http and https URL scheme handlers and the HTML document types. They join the bundle through packager's
+// Item 1.6, the default-browser role: the http and https URL scheme handlers and the HTML document types (and PDF, as an alternative). They join the bundle through packager's
 // `extendInfo`. LSHandlerRank "Owner" and the Viewer role are what a browser declares; macOS still asks the person before it changes the default
 // (the helper mac/set-default-browser.swift, started by the app menu).
 function defaultBrowserPlistKeys() {
@@ -61,6 +61,8 @@ function defaultBrowserPlistKeys() {
     CFBundleDocumentTypes: [
       { CFBundleTypeName: 'HTML document', CFBundleTypeRole: 'Viewer', LSHandlerRank: 'Default', LSItemContentTypes: ['public.html'], CFBundleTypeExtensions: ['htm', 'html'] },
       { CFBundleTypeName: 'XHTML document', CFBundleTypeRole: 'Viewer', LSHandlerRank: 'Default', LSItemContentTypes: ['public.xhtml'], CFBundleTypeExtensions: ['xhtml', 'xht'] },
+      // The app can show a PDF, but does not ask to be the Mac's PDF program.
+      { CFBundleTypeName: 'PDF document', CFBundleTypeRole: 'Viewer', LSHandlerRank: 'Alternate', LSItemContentTypes: ['com.adobe.pdf'], CFBundleTypeExtensions: ['pdf'] },
       { CFBundleTypeName: 'Web internet location', CFBundleTypeRole: 'Viewer', LSHandlerRank: 'Default', LSItemContentTypes: ['com.apple.web-internet-location'], CFBundleTypeExtensions: ['webloc'] },
     ],
   };

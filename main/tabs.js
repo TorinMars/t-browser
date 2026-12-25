@@ -6,6 +6,7 @@
 const { WebContentsView } = require('electron');
 const { TabList, historyDirection, ABOUT_BLANK, normalizeInput, windowOpenDecision, tabMayLoad, isInternalPage, internalPageName, NEW_TAB_URL, EXTENSION_PAGE, viewSourceUrl, isViewSourceUrl } = require('./tab-model');
 const { EVENTS } = require('./ipc-surface');
+const { isFileUrl, fileUrlFromInput } = require('./local-files');
 
 // A tab is untrusted web content: no Node, isolated from the page's world, sandboxed, and given no preload.
 const TAB_WEB_PREFERENCES = Object.freeze({
@@ -44,9 +45,15 @@ const POPUP_SIZE = Object.freeze({ width: 520, height: 640 });
 //   onNewWindow  optional (url) => opens a browser window with this address (Shift+click on a link)
 //   searchUrl    optional () => the address with %s for a search (the person's search engine), asked each time typed text is read
 //   pageMenu     optional (tabId, contents, params) for the context-menu event of a tab's page (context-menu.js)
-function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowId = null, onTabClosed = null, observer = null, searchUrl = null, pageMenu = null, onNewWindow = null }) {
+//   held         optional (tabId, contents) => an agent session has this tab: a local file the person asks for then opens in a new tab
+function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowId = null, onTabClosed = null, observer = null, searchUrl = null, pageMenu = null, onNewWindow = null, held = null }) {
   // What typed text means: an address, or a search with the engine chosen now.
   const typedTarget = input => normalizeInput(input, searchUrl ? { searchUrl: searchUrl() } : undefined);
+  // The same, where the person's own words may also name a local file (`local`, "Local files" in docs/design/browser-app-shell.md).
+  const targetOf = (input, local) => {
+    const file = local ? fileUrlFromInput(input) : null;
+    return file ? { kind: 'url', url: file } : typedTarget(input);
+  };
 
   const model = new TabList({ allocateId });
   const views = new Map(); // tab id -> WebContentsView
@@ -127,13 +134,18 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
 
   // No path may send a tab's main frame to an address tabMayLoad() refuses (file:, javascript:, ...): not a page, not a redirect, and not code
   // that calls loadURL itself, such as the extension library's chrome.tabs.update. One place, the rule of tab-model.js.
+  // Local files are the one exception: a tab the person opened one in (contents.taLocal) loads it through contents.taLoadFile, which only this
+  // file calls, and from a local page a link may go to another local file. A web page, in any tab, may not.
   function guardNavigation(contents, source = false) {
     const loadURL = contents.loadURL.bind(contents);
+    contents.taLoadFile = url => loadURL(url);
     contents.loadURL = (url, options) => (tabMayLoad(url) || (source && isViewSourceUrl(url)) ? loadURL(url, options) : Promise.reject(new Error(`This address cannot be opened in a tab: ${String(url).slice(0, 80)}`)));
     // A page, a redirect or a script may not send a tab to one of the browser's own pages (tagent-browser://), unless the tab is on one already.
-    const refuse = (event, url) => { if (!tabMayLoad(url) || (isInternalPage(url) && !isInternalPage(contents.getURL()))) event.preventDefault(); };
+    const localLink = url => contents.taLocal === true && isFileUrl(url) && isFileUrl(contents.getURL());
+    const refuse = (event, url) => { if (!localLink(url) && (!tabMayLoad(url) || (isInternalPage(url) && !isInternalPage(contents.getURL())))) event.preventDefault(); };
     contents.on('will-navigate', (event, url) => refuse(event, url));
-    contents.on('will-redirect', (event, url) => refuse(event, url));
+    // A redirect is a server's answer: never to a local file.
+    contents.on('will-redirect', (event, url) => { if (isFileUrl(url)) event.preventDefault(); else refuse(event, url); });
     contents.on('will-frame-navigate', event => { if (event.isMainFrame) refuse(event, event.url); });
   }
 
@@ -199,6 +211,12 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
 
   // A plain link or window.open(url) becomes a tab next to the opener; window.open with features may open a real popup window.
   function handleWindowOpen(openerId, details) {
+    // A link of a local page to another local file that asks for a new tab.
+    const opener = contentsOf(openerId);
+    if (opener?.taLocal && isFileUrl(opener.getURL()) && isFileUrl(details.url) && details.disposition !== 'save-to-disk') {
+      create(details.url, { local: true, afterId: openerId, activate: details.disposition !== 'background-tab' });
+      return { action: 'deny' };
+    }
     const decision = windowOpenDecision({ url: details.url, features: details.features, disposition: details.disposition });
     if (decision === 'deny') {
       contentsOf(openerId)?.emit('ta-refused-open', details.url); // site-host.js: a link for another application
@@ -235,7 +253,8 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
   //   `extensionPage: true` (only for the extension host, item E.1) also accepts the address of an extension's own page (chrome-extension://<id>/...).
   //   `pinned` makes a pinned tab. `viewSource: true` (menu items only) opens view-source: of an http(s) address. `internal: true` keeps the
   //   query of one of the browser's own pages. `history: { entries, index }` (Duplicate) loads a copied back and forward list instead.
-  function create(input, { afterId = null, index = null, activate = true, lazy = false, title = '', extensionPage = false, pinned = false, viewSource = false, internal = false, history = null } = {}) {
+  //   `local: true` also accepts a local file. Only what carries the person's own choice passes it.
+  function create(input, { afterId = null, index = null, activate = true, lazy = false, title = '', extensionPage = false, pinned = false, viewSource = false, internal = false, history = null, local = false } = {}) {
     if (destroyed) return null;
     let url = ABOUT_BLANK;
     if (extensionPage && EXTENSION_PAGE.test(String(input))) {
@@ -246,13 +265,14 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     } else if (internal && isInternalPage(input)) {
       url = String(input);
     } else if (input) {
-      const target = typedTarget(input);
+      const target = targetOf(input, local);
       if (!target || target.kind === 'blocked') return null;
       url = target.url;
     }
     const tab = model.add({ url, title, pinned }, { afterId, index, activate });
     const view = new WebContentsView({ webPreferences: { ...TAB_WEB_PREFERENCES, session } });
     guardNavigation(view.webContents, viewSource);
+    if (local && (isFileUrl(url) || history?.entries.some(entry => isFileUrl(entry.url)))) view.webContents.taLocal = true;
     if (viewSource) sourceTabs.add(tab.id);
     views.set(tab.id, view);
     unwires.set(tab.id, wire(tab.id, view.webContents));
@@ -264,10 +284,15 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     if (activate || model.activeId === tab.id) setActive(tab.id, { announce: true });
     else stack();
     if (history) view.webContents.navigationHistory.restore(history).catch(() => {});
-    else if (url !== ABOUT_BLANK && !lazy) view.webContents.loadURL(url).catch(() => {}); // a failed load is reported by did-fail-load, not here
+    else if (url !== ABOUT_BLANK && !lazy) load(view.webContents, url);
     // Nothing asked for: the New Tab page. A tab asked to show about:blank stays really blank.
     if (!input && !history) view.webContents.loadURL(NEW_TAB_URL).catch(() => {});
     return tab;
+  }
+
+  // A local file goes past the guard only in a local tab. A failed load is reported by did-fail-load, not here.
+  function load(contents, url) {
+    (contents.taLocal && isFileUrl(url) ? contents.taLoadFile(url) : contents.loadURL(url)).catch(() => {});
   }
 
   // A restored tab's page loads the first time it is shown (a session of fifty tabs does not load fifty pages at the start).
@@ -275,7 +300,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     if (!pending.delete(id)) return;
     const contents = contentsOf(id);
     const tab = model.get(id);
-    if (contents && tab) contents.loadURL(tab.url).catch(() => {});
+    if (contents && tab) load(contents, tab.url);
   }
 
   function setActive(id, { announce = false } = {}) {
@@ -405,12 +430,17 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
   }
 
   // Returns the URL that was loaded, or null for text that a tab must not load.
-  function navigate(id, input) {
+  function navigate(id, input, { local = false } = {}) {
     const contents = contentsOf(id);
-    const target = typedTarget(input);
-    if (!contents || !target || target.kind === 'blocked' || !tabMayLoad(target.url)) return null;
+    const target = targetOf(input, local);
+    if (!contents || !target || target.kind === 'blocked') return null;
+    const file = local && isFileUrl(target.url);
+    if (!file && !tabMayLoad(target.url)) return null;
+    // A local file never opens in a tab an agent session has: it gets a tab of its own.
+    if (file && (agentTabs.has(id) || held?.(id, contents))) return create(target.url, { local: true, afterId: id }) ? target.url : null;
     pending.delete(id);
-    contents.loadURL(target.url).catch(() => {});
+    if (file) contents.taLocal = true;
+    load(contents, target.url);
     return target.url;
   }
 
@@ -461,7 +491,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
       if (!contents || pending.has(id)) return null;
       const nav = contents.navigationHistory;
       const entries = nav.getAllEntries();
-      return entries.length && entries.every(entry => tabMayLoad(entry.url)) ? { entries, index: nav.getActiveIndex() } : null;
+      return entries.length && entries.every(entry => tabMayLoad(entry.url) || (contents.taLocal && isFileUrl(entry.url))) ? { entries, index: nav.getActiveIndex() } : null;
     },
     release,
     setCover,

@@ -398,7 +398,18 @@
 // The Chinese texts of T-Agent Browser's own strings; the English text is the key. {1}, {2} ... mark the variable parts of a sentence.
 // An entry here wins over the same key in t-agent's copy (vendor/t-agent/public/js/i18n-zh-ui.js). After a change, run `npm run build:browser-ui`.
 // Chinese characters belong only in dictionary files.
-I18n.add({});
+I18n.add({
+  'Open File\u2026': '\u6253\u5f00\u6587\u4ef6\u2026',
+  'Open File': '\u6253\u5f00\u6587\u4ef6',
+  'All supported files': '\u6240\u6709\u652f\u6301\u7684\u6587\u4ef6',
+  'Web pages': '\u7f51\u9875',
+  'PDF documents': 'PDF \u6587\u6863',
+  'Images': '\u56fe\u7247',
+  'Text files': '\u6587\u672c\u6587\u4ef6',
+  'Audio and video': '\u97f3\u9891\u548c\u89c6\u9891',
+  'This file cannot be found': '\u627e\u4e0d\u5230\u8fd9\u4e2a\u6587\u4ef6',
+  'It may have been moved, renamed or deleted.': '\u5b83\u53ef\u80fd\u5df2\u88ab\u79fb\u52a8\u3001\u91cd\u547d\u540d\u6216\u5220\u9664\u3002',
+});
 
 ;
 // Chinese translations of the UI text (public/h5.html with the Material UI shell in scripts/h5-shell, public/login.html and public/js/*.js). English text is the key.
@@ -6668,4 +6679,15 @@ I18n.add({
 // The Chinese texts of T-Agent Browser's own strings; the English text is the key. {1}, {2} ... mark the variable parts of a sentence.
 // An entry here wins over the same key in t-agent's copy (vendor/t-agent/public/js/i18n-zh-ui.js). After a change, run `npm run build:browser-ui`.
 // Chinese characters belong only in dictionary files.
-I18n.add({});
+I18n.add({
+  'Open File\u2026': '\u6253\u5f00\u6587\u4ef6\u2026',
+  'Open File': '\u6253\u5f00\u6587\u4ef6',
+  'All supported files': '\u6240\u6709\u652f\u6301\u7684\u6587\u4ef6',
+  'Web pages': '\u7f51\u9875',
+  'PDF documents': 'PDF \u6587\u6863',
+  'Images': '\u56fe\u7247',
+  'Text files': '\u6587\u672c\u6587\u4ef6',
+  'Audio and video': '\u97f3\u9891\u548c\u89c6\u9891',
+  'This file cannot be found': '\u627e\u4e0d\u5230\u8fd9\u4e2a\u6587\u4ef6',
+  'It may have been moved, renamed or deleted.': '\u5b83\u53ef\u80fd\u5df2\u88ab\u79fb\u52a8\u3001\u91cd\u547d\u540d\u6216\u5220\u9664\u3002',
+});

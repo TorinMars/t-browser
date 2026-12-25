@@ -6,13 +6,14 @@
 //   2. createDispatcher(deps): turns an action name into work on the focused browser window, through small injected objects
 //      (the tabs of the window, the active tab's web contents, the zoom store, a way to tell the UI). Also pure.
 //   3. installMenu(): the thin Electron part: builds the Menu from the template and sends every click to the dispatcher.
-const { hostOf, DEFAULT_ZOOM } = require('./zoom-store');
+const { hostOf, stepZoom, DEFAULT_ZOOM } = require('./zoom-store');
+const { isFileUrl } = require('./local-files');
 const { NEW_TAB_URL } = require('./tab-model');
 const i18n = require('./i18n');
 
 // Every action name a menu item can send. The dispatcher has a handler for each one (the test checks both directions).
 const ACTIONS = Object.freeze([
-  'newTab', 'newWindow', 'reopenClosed', 'openLocation', 'closeTab', 'closeWindow', 'print',
+  'newTab', 'newWindow', 'reopenClosed', 'openLocation', 'openFile', 'closeTab', 'closeWindow', 'print',
   'openSettings', 'find', 'findNext', 'findPrevious',
   'reload', 'forceReload', 'stop', 'actualSize', 'zoomIn', 'zoomOut', 'devTools',
   'back', 'forward', 'home', 'bookmarkThisPage', 'toggleBookmarksBar', 'openHistory', 'openDownloads', 'openBookmarks', 'openImport',
@@ -75,6 +76,7 @@ function buildTemplate({ appName = 'T-Agent Browser', closedTabs = [] } = {}) {
         { id: 'newWindow', label: 'New Window', accelerator: 'CmdOrCtrl+N', action: 'newWindow' }, // waits for item 1.2
         { id: 'reopenClosed', label: 'Reopen Closed Tab', accelerator: 'CmdOrCtrl+Shift+T', action: 'reopenClosed' }, // waits for item 1.2
         { id: 'openLocation', label: 'Open Location\u2026', accelerator: 'CmdOrCtrl+L', action: 'openLocation' },
+        { id: 'openFile', label: 'Open File\u2026', accelerator: 'CmdOrCtrl+O', action: 'openFile' },
         sep('sepFileClose'),
         { id: 'closeTab', label: 'Close Tab', accelerator: 'CmdOrCtrl+W', action: 'closeTab' },
         { id: 'closeWindow', label: 'Close Window', accelerator: 'CmdOrCtrl+Shift+W', action: 'closeWindow' },
@@ -202,9 +204,12 @@ function createDispatcher({ current, zoom, openWindow = () => {}, handlers = {} 
     return percent;
   }
   const zoomBy = direction => onTab((contents, shell) => {
-    const host = hostOf(contents.getURL());
-    if (!host) return undefined; // about:blank and the like have no site to remember a level for
-    const percent = applyZoom(contents, direction === 0 ? zoom.reset(host) : zoom.step(host, direction));
+    const url = contents.getURL();
+    const host = hostOf(url);
+    if (!host && !isFileUrl(url)) return undefined; // about:blank and the like have no site to remember a level for
+    // A local file zooms too; its level is not remembered.
+    const next = () => (direction === 0 ? 100 : stepZoom(Math.round(contents.getZoomFactor() * 100), direction));
+    const percent = applyZoom(contents, !host ? next() : direction === 0 ? zoom.reset(host) : zoom.step(host, direction));
     shell.send('zoom', { percent }); // the UI's zoom indicator (item 1.4)
     return percent;
   });
@@ -239,6 +244,7 @@ function createDispatcher({ current, zoom, openWindow = () => {}, handlers = {} 
     closeWindow: onWindow(shell => shell.close()),
     print: onTab(contents => contents.print()),
     openSettings: () => {}, // replaced by the data host (data-host.js) through `handlers`
+    openFile: () => {}, // replaced in index.js through `handlers`
     find: onWindow(shell => shell.send('openFind', { text: lastFind.get(shell) || '', search: false })),
     findNext: findStep(true),
     findPrevious: findStep(false),

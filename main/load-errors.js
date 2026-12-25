@@ -7,7 +7,7 @@ const ABORTED = -3;
 // Chromium's network error codes by what the person can understand.
 const CLASSES = Object.freeze({
   '-106': 'offline', '-21': 'offline', '-105': 'not-found', '-137': 'not-found', '-102': 'refused', '-7': 'timeout', '-118': 'timeout',
-  '-100': 'closed', '-101': 'closed', '-324': 'closed', '-109': 'unreachable', '-310': 'redirects',
+  '-100': 'closed', '-101': 'closed', '-324': 'closed', '-109': 'unreachable', '-310': 'redirects', '-6': 'no-file',
 });
 
 const MESSAGES = Object.freeze({
@@ -18,6 +18,7 @@ const MESSAGES = Object.freeze({
   closed: ['The connection was closed', 'The server ended the connection before the page arrived.'],
   unreachable: ['The site cannot be reached', 'No network route leads to this address.'],
   redirects: ['Too many redirects', 'The site keeps sending the browser to another address. Clearing its cookies may help.'],
+  'no-file': ['This file cannot be found', 'It may have been moved, renamed or deleted.'],
   other: ['The page could not be loaded', 'Something went wrong while loading it.'],
 });
 

@@ -536,7 +536,7 @@ test('internal pages: the handler serves three files for three hosts and nothing
 test('session restore keeps the tabs that show an internal page', () => {
   const dir = tmp();
   const store = new SessionStore({ fs, file: path.join(dir, 'session.json') });
-  store.save(buildSnapshot({ windows: [{ bounds: null, activeIndex: 0, tabs: [{ url: 'tagent-browser://history/', title: 'History' }, { url: 'file:///x', title: 'bad' }] }], focusedIndex: 0 }));
+  store.save(buildSnapshot({ windows: [{ bounds: null, activeIndex: 0, tabs: [{ url: 'tagent-browser://history/', title: 'History' }, { url: 'data:text/plain,x', title: 'bad' }] }], focusedIndex: 0 }));
   const loaded = store.load();
   assert.deepEqual(loaded.windows[0].tabs.map(tab => tab.url), ['tagent-browser://history/']);
 });

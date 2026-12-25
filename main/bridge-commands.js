@@ -430,6 +430,8 @@ function createCommands({ host, shared, approve = null, onActivity = () => {}, o
     },
     // A tab closed by the person or by a page: it is no one's any more.
     forget(id) { control.closed(id); for (const [key, tab] of last) if (tab === id) last.delete(key); },
+    // A tab no session may see any more (bridge-host.js, a local file): nothing more is collected from it, then it is forgotten.
+    hide(id) { if (!owners.has(id)) return; net.mute(id, true); recording.mute(id, true); this.forget(id); },
     ownerOf: id => (owners.has(id) ? owners.get(id) : null),
   };
 }

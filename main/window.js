@@ -11,6 +11,7 @@ const { BrowserWindow, ipcMain, screen } = require('electron');
 const { createTabs } = require('./tabs');
 const { titleBarOptions, windowButtonsInStrip } = require('./title-bar');
 const { CHANNELS, EVENT_CHANNEL, EVENTS, CHROME_CHANNELS, COMMAND_CHANNEL, COMMANDS } = require('./ipc-surface');
+const { isFileUrl } = require('./local-files');
 const { ClosedTabStack, resolveReopen, buildSnapshot, boundsOnScreen, SessionStore, createSaver } = require('./session-restore');
 
 // The height of the UI strip (tab strip 40 + toolbar 40) in px, and of the bookmarks bar under it when shown. ui/ draws exactly this much.
@@ -43,6 +44,7 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
   // The extension host (item E.1) hears about every tab's web contents through this; null while extension support is off.
   let tabObserver = null;
   let pageMenu = null; // context-menu.js: (tabId, contents, params) of a right click in a tab's page
+  let held = () => false; // bridge-host.js: (tabId, contents) of a tab an agent session has
   let closedListener = () => {}; // menu.js rebuilds the History menu when the closed-tab stack changes
   const tabListeners = new Set(); // item 2.5: the gate hears about tabs that close, move or come to the front
   const observer = { added: (contents, win) => { if (tabObserver) tabObserver.added(contents, win); }, activated: contents => { if (tabObserver) tabObserver.activated(contents); } };
@@ -135,6 +137,7 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
       observer,
       pageMenu: (id, contents, params) => { if (pageMenu) pageMenu(id, contents, params); },
       searchUrl,
+      held: (id, contents) => held(id, contents),
       onNewWindow: url => { openWindow({ startUrl: url }); },
       onEmpty: () => { if (!win.isDestroyed()) win.close(); },
     });
@@ -165,7 +168,7 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
         tabs.adopt(adopt, { activate: true });
       } else if (restore && restore.tabs.length) {
         // The active tab first (so no other tab takes over by being first), then the others at their places; only the active page loads.
-        const open = (tab, index, active) => tabs.create(tab.url, { title: tab.title, index, lazy: !active, activate: active, pinned: tab.pinned === true });
+        const open = (tab, index, active) => tabs.create(tab.url, { title: tab.title, index, lazy: !active, activate: active, pinned: tab.pinned === true, local: isFileUrl(tab.url) });
         open(restore.tabs[restore.activeIndex], restore.activeIndex, true);
         restore.tabs.forEach((tab, index) => { if (index !== restore.activeIndex) open(tab, index, false); });
         if (startUrl) tabs.create(startUrl);
@@ -222,7 +225,7 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
       return { url: entry.url, title: entry.title };
     }
     const shell = shellById(target.windowId);
-    return shell.tabs.create(entry.url, { index: target.index, activate: true, pinned: entry.pinned === true });
+    return shell.tabs.create(entry.url, { index: target.index, activate: true, pinned: entry.pinned === true, local: isFileUrl(entry.url) });
   }
 
   // Moves a tab of `from` into another open window.
@@ -287,10 +290,11 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
       if (!shell) throw new Error('Not allowed');
       return run(shell, ...args);
     });
-    handle(CHANNELS.create, (shell, input) => shell.tabs.create(typeof input === 'string' ? input : ''));
+    // What the person types or presses in the UI: it may name a local file.
+    handle(CHANNELS.create, (shell, input) => shell.tabs.create(typeof input === 'string' ? input : '', { local: true }));
     handle(CHANNELS.close, (shell, id) => isId(id) && shell.tabs.close(id, { ask: true }));
     handle(CHANNELS.activate, (shell, id) => isId(id) && shell.tabs.activate(id));
-    handle(CHANNELS.navigate, (shell, id, input) => (isId(id) && typeof input === 'string' ? shell.tabs.navigate(id, input) : null));
+    handle(CHANNELS.navigate, (shell, id, input) => (isId(id) && typeof input === 'string' ? shell.tabs.navigate(id, input, { local: true }) : null));
     handle(CHANNELS.back, (shell, id) => isId(id) && shell.tabs.back(id));
     handle(CHANNELS.forward, (shell, id) => isId(id) && shell.tabs.forward(id));
     handle(CHANNELS.reload, (shell, id) => isId(id) && shell.tabs.reload(id));
@@ -317,6 +321,7 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
     reopenClosed,
     // Menus (context-menu.js, tab-menus.js): the right click of a page, "Move Tab to New Window", and the closed tabs, newest first.
     setPageMenu: listener => { pageMenu = listener; },
+    setHeld: check => { held = check; },
     detachTab: (shell, id) => detach(shell, id, null),
     closedList: (limit = 10) => closedTabs.entries.slice(-limit).reverse().map(entry => ({ ...entry })),
     onClosedChange: listener => { closedListener = listener; },

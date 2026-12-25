@@ -29,6 +29,7 @@ const { createTabMenus, tabMenuHandlers } = require('./tab-menus');
 const { createBookmarkMenus } = require('./bookmark-menus');
 const { chosenPaths } = require('./downloads');
 const { chromeUserAgent } = require('./user-agent');
+const { openFileFilters, isFileUrl } = require('./local-files');
 
 registerInternalScheme(); // item 1.5: tagent-browser:// must be declared before the app is ready
 
@@ -161,11 +162,23 @@ app.whenReady().then(async () => {
   createBookmarkMenus({ electron: require('electron'), browser, popup, store: data.stores.bookmarks });
   // The menu bar, find and per-site zoom (item 1.3). Every action acts on the window in front.
   zoom = createZoomStore({ dir: app.getPath('userData'), fs: require('node:fs'), defaultPercent: () => settings.defaultZoom });
+  browser.setHeld((_tabId, contents) => bridge.holdsContents(contents) || bridge.ownsContents(contents));
+  if (headless) globalThis.__taTest = { tabHost: bridge.tabHost }; // for the real-app tests: what agent sessions see
+  // A document the person chose, in File > Open File or in Finder: a new tab of the window in front.
+  const links = require('./links');
+  const openDocument = url => links.openLinkInFront(browser, url, { local: isFileUrl(url) });
+  const chooseFile = async () => {
+    const options = { title: i18n.t('Open File'), filters: openFileFilters(i18n.t), properties: ['openFile'] };
+    const parent = headless ? null : browser.frontWindow()?.win;
+    const answer = await (parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options));
+    const url = !answer.canceled && answer.filePaths[0] ? require('node:url').pathToFileURL(answer.filePaths[0]).href : '';
+    if (url) openDocument(url);
+  };
   const dispatcher = createDispatcher({
     current: () => windowFacade(browser.frontWindow()),
     zoom,
     openWindow: () => browser.openWindow({}),
-    handlers: { makeDefaultBrowser: () => { makeDefault(); }, newWindow: () => { browser.openWindow({}); }, reopenClosed: () => { browser.reopenClosed(); }, openExtensions: () => { extensionHost.openManager(); }, toggleBookmarksBar: () => { browser.toggleBookmarksBar(); }, ...bridge.menuHandlers, ...data.menuHandlers, ...tabMenuHandlers({ browser, actions: tabActions, pages: pageMenu }), ...siteHost.menuHandlers },
+    handlers: { openFile: () => { void chooseFile(); }, makeDefaultBrowser: () => { makeDefault(); }, newWindow: () => { browser.openWindow({}); }, reopenClosed: () => { browser.reopenClosed(); }, openExtensions: () => { extensionHost.openManager(); }, toggleBookmarksBar: () => { browser.toggleBookmarksBar(); }, ...bridge.menuHandlers, ...data.menuHandlers, ...tabMenuHandlers({ browser, actions: tabActions, pages: pageMenu }), ...siteHost.menuHandlers },
   });
   registerPageIpc({ dispatcher, shellOf: browser.shellOf });
   watchTabs({ session: profile, zoom, shells: browser.allShells });
@@ -189,7 +202,8 @@ app.whenReady().then(async () => {
     app.exit(ok ? 0 : 1);
     return;
   }
-  linkInbox.attach(url => require('./links').openLinkInFront(browser, url)); // item 1.6: links from other programs, queued until now
+  // Item 1.6: links from other programs and documents from Finder, queued until now.
+  linkInbox.attach(url => links.openLinkInFront(browser, url), file => { void links.resolveDocument(file).then(url => { if (url) openDocument(url); }); });
   app.on('activate', () => { if (!browser.windowCount()) browser.openWindow({}); });
   bridge.start();
   // The session is written one last time as the app quits, and never again: the windows that close during the quit must not empty it.

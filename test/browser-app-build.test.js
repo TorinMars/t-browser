@@ -332,7 +332,10 @@ test('item 1.6: the Info.plist declares http/https and the HTML document types a
   assert.equal(keys.CFBundleURLTypes[0].LSHandlerRank, 'Owner');
   assert.equal(keys.CFBundleURLTypes[0].CFBundleTypeRole, 'Viewer');
   const types = keys.CFBundleDocumentTypes.flatMap(entry => entry.LSItemContentTypes);
-  assert.deepEqual(types, ['public.html', 'public.xhtml', 'com.apple.web-internet-location']);
+  assert.deepEqual(types, ['public.html', 'public.xhtml', 'com.adobe.pdf', 'com.apple.web-internet-location']);
+  // The app shows PDF files but does not claim to be the Mac's PDF program.
+  const pdf = keys.CFBundleDocumentTypes.find(entry => entry.LSItemContentTypes.includes('com.adobe.pdf'));
+  assert.equal(pdf.LSHandlerRank, 'Alternate');
   assert.ok(keys.CFBundleDocumentTypes.every(entry => entry.CFBundleTypeRole === 'Viewer'));
   assert.ok(keys.CFBundleDocumentTypes.some(entry => entry.CFBundleTypeExtensions.includes('webloc')));
   assert.equal(BUNDLE_ID, 'local.t-agent.browser');

@@ -8,7 +8,7 @@ import InputBase from '@mui/material/InputBase';
 import LinearProgress from '@mui/material/LinearProgress';
 import Paper from '@mui/material/Paper';
 import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
-import { addressText, lockState, LOCK_LABELS, zoomLabel, canBookmark, moveHighlight, suggestionLabel, inlineCompletion } from './model.mjs';
+import { addressText, isLocalFile, lockState, LOCK_LABELS, zoomLabel, canBookmark, moveHighlight, suggestionLabel, inlineCompletion } from './model.mjs';
 
 const NAV = { width: 32, height: 32, color: 'text.primary', '&.Mui-disabled': { color: 'text.disabled' } };
 
@@ -19,6 +19,16 @@ function Lock({ api, tab }) {
   if (!url || url === 'about:blank') return null;
   const state = tab.certificateError ? 'insecure' : lockState(url);
   const label = LOCK_LABELS[state];
+  // A local file: a chip that says so, with nothing to press.
+  if (state === 'file') {
+    return (
+      <Box className="lock file" data-lock="file" aria-label={label} title={label}
+        sx={{ display: 'flex', alignItems: 'center', flex: 'none', ml: 0.5, height: 24, px: 1, gap: 0.5, borderRadius: '12px', bgcolor: 'action.selected', color: 'text.secondary', fontSize: 12 }}>
+        <Icon name="file" size={14} />
+        <span>File</span>
+      </Box>
+    );
+  }
   const icon = state === 'insecure' ? 'warning' : state === 'secure' ? 'lock' : 'infoCircle';
   return (
     <ButtonBase type="button" className={`lock ${state}`} data-lock={state} aria-label={label} title={label} onClick={() => { if (api.chrome.siteSettings) api.chrome.siteSettings().catch(() => {}); }}
@@ -223,7 +233,8 @@ export function Toolbar({ api, state, tab, zoom, zoomShown, height, panelOpen = 
   });
 
   const close = () => { setEditing(false); setLocal([]); setEngine([]); };
-  const go = text => { if (id !== null && text.trim()) api.tabs.navigate(id, text); close(); if (field.current) field.current.blur(); };
+  // The shown path of a local file, sent unchanged, stands for the tab's address (with what the path leaves out).
+  const go = text => { if (id !== null && text.trim()) api.tabs.navigate(id, tab && isLocalFile(tab.url) && text === addressText(tab.url) ? tab.url : text); close(); if (field.current) field.current.blur(); };
   const [find, setFind] = useState({ open: false, seed: { text: '' } });
 
   useEffect(() => api.page.on('focusAddress', () => { if (field.current) { field.current.focus(); field.current.select(); } }), [api]);

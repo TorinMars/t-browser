@@ -1,4 +1,4 @@
-// Starts the real T-Agent Browser (Electron, headless, a temporary profile) and checks that pages work as they do in Chrome: the user agent and PDF files.
+// Starts the real T-Agent Browser (Electron, headless, a temporary profile) and checks that pages work as they do in Chrome: the user agent, PDF files and local files.
 // "User agent" in docs/design/browser-app-shell.md. Part of `npm run test:electron`.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { uiWindow } = require('./helpers/browser-app');
 
 const APP = path.join(__dirname, '..');
@@ -131,4 +132,48 @@ test('a PDF opens in the tab, without a download, and Save Page As saves the fil
     const saved = await until(() => fs.readdirSync(downloads).filter(name => name.endsWith('.pdf')), names => names.length === 1 && fs.statSync(path.join(downloads, names[0])).size === pdf.length, 'the saved PDF', 30000);
     assert.ok(fs.readFileSync(path.join(downloads, saved[0])).equals(pdf));
   });
+});
+
+test('a local file opens through File > Open File, stays out of the agent sessions\' tabs, and a web page cannot reach it', { timeout: 150000 }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ta-browser-file-'));
+  const file = path.join(dir, 'report.html');
+  fs.writeFileSync(file, '<!doctype html><title>Local report</title><a id="next" href="other.html">next</a>');
+  fs.writeFileSync(path.join(dir, 'other.html'), '<!doctype html><title>Other local page</title>');
+  const address = pathToFileURL(fs.realpathSync(file)).href;
+  try {
+    await withApp(t, { '/a.html': { body: '<!doctype html><title>Web page</title>' } }, async ({ app, ui, open, inPage, base }) => {
+      await open(`${base}/a.html`);
+      await until(() => inPage(`${base}/a.html`, 'document.title'), title => title === 'Web page', 'the web page');
+      await app.evaluate(({ dialog }, chosen) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [chosen] }); }, fs.realpathSync(file));
+      await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('openFile').click());
+      const list = () => ui.evaluate(() => window.tagentBrowser.tabs.list());
+      const opened = await until(list, state => state.tabs.some(tab => tab.title === 'Local report'), 'the local file');
+      const local = opened.tabs.find(tab => tab.title === 'Local report');
+      assert.equal(local.url, address);
+      assert.equal(opened.activeId, local.id);
+      await until(() => ui.locator('[data-lock="file"]').count(), count => count === 1, 'the File chip');
+      assert.equal(await ui.locator('#address').inputValue(), fs.realpathSync(file));
+      const seen = () => app.evaluate(() => globalThis.__taTest.tabHost.tabs().map(tab => tab.url));
+      assert.deepEqual(await seen(), [`${base}/a.html`]);
+
+      // A link to another local file works in that tab.
+      await inPage(address, 'document.getElementById("next").click()');
+      await until(list, state => state.tabs.some(tab => tab.title === 'Other local page'), 'the second local file');
+      assert.deepEqual(await seen(), [`${base}/a.html`]);
+
+      // The web page cannot send its tab, or a new one, to the file.
+      const web = opened.tabs.find(tab => tab.url === `${base}/a.html`);
+      await ui.evaluate(id => window.tagentBrowser.tabs.activate(id), web.id);
+      await inPage(`${base}/a.html`, `location.href = ${JSON.stringify(address)}; window.open(${JSON.stringify(address)}); 'asked'`);
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      const after = await list();
+      assert.equal(after.tabs.length, opened.tabs.length);
+      assert.equal(after.tabs.find(tab => tab.id === web.id).url, `${base}/a.html`);
+
+      // A file that is not there says so.
+      const missing = `${fs.realpathSync(dir)}/missing.html`;
+      await open(missing);
+      await until(() => inPage(pathToFileURL(missing).href, 'document.body.textContent'), text => String(text).includes('cannot be found'), 'the error page');
+    });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

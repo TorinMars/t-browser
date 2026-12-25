@@ -2,11 +2,13 @@
 // The right click menu of a web page ("Menus" in docs/design/browser-app-shell.md). pageMenuTemplate() is pure (test/browser-app-context-menu.test.js):
 // it builds the groups that apply from the parameters of Electron's `context-menu` event. createPageMenu() does what the items say.
 // An agent session's own right click through the bridge must not pop a menu on the person's screen: no menu while the session holds the tab.
+const fs = require('node:fs');
 const path = require('node:path');
 const { shorten } = require('./popup-menu');
 const { isAllowedUrl, isInternalPage, viewSourceUrl } = require('./tab-model');
 const { ENGINES, CUSTOM, normalizeSearch, searchTemplate, searchAddress } = require('./search-engines');
 const { safeName } = require('./downloads');
+const { isFileUrl, displayPath } = require('./local-files');
 
 const SELECTION_SHOWN = 30;
 const sep = () => ({ type: 'separator' });
@@ -36,7 +38,10 @@ function pageMenuTemplate(params, ctx = {}) {
 
   if (!internal && link) {
     const open = isAllowedUrl(link);
+    // From a local page a link to another local file can be followed in a new tab too.
+    const file = isFileUrl(link) && isFileUrl(params.pageURL);
     groups.push([
+      ...(file ? [item('openLinkInTab', 'Open Link in New Tab', { args: [link] })] : []),
       ...(open ? [item('openLinkInTab', 'Open Link in New Tab', { args: [link] }), item('openLinkInWindow', 'Open Link in New Window', { args: [link] })] : []),
       item('copyText', 'Copy Link Address', { args: [link] }),
       ...(open ? [item('saveAs', 'Save Link As\u2026', { args: [link] })] : []),
@@ -144,7 +149,14 @@ function createPageMenu({ electron, browser, popup, settings, holds, savePaths, 
   async function savePage(shell, tabId) {
     const contents = shell.tabs.contentsFor(tabId);
     const tab = shell.tabs.list().tabs.find(each => each.id === tabId);
-    if (!contents || !tab || !isAllowedUrl(tab.url) || tab.url === 'about:blank') return;
+    if (!contents || !tab || !(isAllowedUrl(tab.url) || isFileUrl(tab.url)) || tab.url === 'about:blank') return;
+    // A local file is copied as it is.
+    if (isFileUrl(tab.url)) {
+      const source = displayPath(tab.url);
+      const copy = await chooseFile(shell.win, safeName(path.basename(source) || 'page'));
+      if (copy && path.resolve(copy) !== path.resolve(source)) await fs.promises.copyFile(source, copy);
+      return;
+    }
     // A PDF in the viewer: the file itself is saved (savePage would save the viewer's page around it).
     const pdf = await contents.executeJavaScript('document.contentType').catch(() => '') === 'application/pdf';
     const name = safeName(String(tab.title || 'page').replace(/[/\\:]/g, ' ')).slice(0, 100);
@@ -163,7 +175,7 @@ function createPageMenu({ electron, browser, popup, settings, holds, savePaths, 
     const shell = shellOfTab(tabId);
     if (!shell || contents.isDestroyed() || holds(tabId, contents)) return;
     const actions = {
-      openLinkInTab: url => { shell.tabs.create(url, { afterId: tabId, activate: false }); },
+      openLinkInTab: url => { shell.tabs.create(url, { afterId: tabId, activate: false, local: isFileUrl(url) && isFileUrl(contents.getURL()) }); },
       openLinkInWindow: url => { browser.openWindow({ startUrl: url }); },
       copyText: text => { clipboard.writeText(text); },
       copyImage: (x, y) => { contents.copyImageAt(x, y); },

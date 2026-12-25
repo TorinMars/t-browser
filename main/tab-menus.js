@@ -5,6 +5,7 @@
 const { shorten } = require('./popup-menu');
 const { MENU_CHANNELS } = require('./ipc-surface');
 const { isViewSourceUrl } = require('./tab-model');
+const { isFileUrl } = require('./local-files');
 
 const sep = () => ({ type: 'separator' });
 const item = (action, label, extra = {}) => ({ action, label, ...extra });
@@ -64,8 +65,9 @@ function createTabActions({ browser, holds }) {
     const tab = tabOf(shell, id);
     if (!tab || held(shell, id)) return null;
     const history = shell.tabs.historyOf(id); // the same back and forward list; null gives the address only
-    if (history) return shell.tabs.create(tab.url, { afterId: id, history, pinned: tab.pinned, internal: true });
-    return shell.tabs.create(tab.url, { afterId: id, pinned: tab.pinned, viewSource: isViewSourceUrl(tab.url), internal: true });
+    const local = Boolean(shell.tabs.contentsFor(id)?.taLocal) || isFileUrl(tab.url);
+    if (history) return shell.tabs.create(tab.url, { afterId: id, history, pinned: tab.pinned, internal: true, local });
+    return shell.tabs.create(tab.url, { afterId: id, pinned: tab.pinned, viewSource: isViewSourceUrl(tab.url), internal: true, local });
   }
   const setPinned = (shell, id, value) => (held(shell, id) ? false : shell.tabs.setPinned(id, value));
   const setMuted = (shell, id, value) => (held(shell, id) ? false : shell.tabs.setMuted(id, value));

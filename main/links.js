@@ -3,6 +3,9 @@
 // macOS hands it a link three ways: `open-url` (the app is running), `second-instance` (a second launch, its argv goes to the first) and the
 // command line of a cold start. All three end in one place: the link opens as a new tab in the window in front (a new window if there is none).
 // No Electron import here (the app object is passed in), so test/browser-app-links.test.js runs it everywhere.
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { isAllowedUrl, ABOUT_BLANK } = require('./tab-model');
 
 const MAX_LINK_LENGTH = 8192;
@@ -23,28 +26,57 @@ function linksFromArgv(argv) {
   return (Array.isArray(argv) ? argv : []).map(validLink).filter(Boolean);
 }
 
+// The address a .webloc file holds, when it is a web link; '' otherwise. plutil reads both of its formats, XML and binary.
+function weblocLink(file, execFile) {
+  return new Promise(resolve => {
+    execFile('/usr/bin/plutil', ['-convert', 'json', '-o', '-', file], { encoding: 'utf8', timeout: 5000, maxBuffer: 1 << 20 }, (error, stdout) => {
+      try { resolve(error ? '' : validLink(JSON.parse(stdout).URL)); } catch { resolve(''); }
+    });
+  });
+}
+
+// What a document that macOS asks the app to open stands for: the file: address of an existing regular file, or the web link of a .webloc.
+// '' for anything else.
+async function resolveDocument(file, { stat = fs.statSync, execFile = require('node:child_process').execFile } = {}) {
+  if (typeof file !== 'string' || !path.isAbsolute(file) || file.length > MAX_LINK_LENGTH) return '';
+  try { if (!stat(file).isFile()) return ''; } catch { return ''; }
+  return /\.webloc$/i.test(file) ? weblocLink(file, execFile) : pathToFileURL(file).href;
+}
+
 // The inbox of links. `app` is Electron's app (or a fake with on, requestSingleInstanceLock, exit).
 //   const inbox = createLinkInbox({ app, argv: process.argv, takeLock: true });
 //   if (!inbox.owner) -> another instance runs and has been told; this process exits at once (the caller returns).
-//   inbox.attach(openLink): links that came before the app was ready are delivered now, later ones at once. `openLink(url)` opens one tab.
-// open-url and second-instance are registered at once because macOS can send the first link before the app is ready.
+//   inbox.attach(openLink, openDocument): what came before the app was ready is delivered now, later ones at once. `openLink(url)` opens one
+//   tab for a link; `openDocument(path)` opens a document from Finder.
+// open-url, open-file and second-instance are registered at once because macOS can send the first one before the app is ready.
 function createLinkInbox({ app, argv = [], takeLock = true, onSecondInstance = null }) {
   const pending = [];
   let deliver = null;
+  let deliverFile = null;
+  const waiting = []; // documents from Finder that came before attach()
   const receive = url => {
     const link = validLink(url);
     if (!link) return false;
     if (deliver) deliver(link); else pending.push(link);
     return true;
   };
+  const receiveFile = file => {
+    if (typeof file !== 'string' || !path.isAbsolute(file)) return false;
+    if (deliverFile) deliverFile(file); else waiting.push(file);
+    return true;
+  };
   const owner = takeLock ? app.requestSingleInstanceLock() : true;
   if (!owner) {
     app.exit(0);
-    return { owner: false, receive, attach() {}, pending: () => pending.slice() };
+    return { owner: false, receive, receiveFile, attach() {}, pending: () => pending.slice() };
   }
   app.on('open-url', (event, url) => {
     if (event && typeof event.preventDefault === 'function') event.preventDefault();
     receive(url);
+  });
+  app.on('open-file', (event, file) => {
+    if (event && typeof event.preventDefault === 'function') event.preventDefault();
+    receiveFile(file);
   });
   app.on('second-instance', (_event, secondArgv) => {
     if (onSecondInstance) onSecondInstance();
@@ -54,19 +86,26 @@ function createLinkInbox({ app, argv = [], takeLock = true, onSecondInstance = n
   return {
     owner: true,
     receive,
-    attach(openLink) {
+    receiveFile,
+    attach(openLink, openDocument = null) {
       deliver = openLink;
       while (pending.length) openLink(pending.shift());
+      deliverFile = openDocument;
+      while (openDocument && waiting.length) openDocument(waiting.shift());
     },
     pending: () => pending.slice(),
   };
 }
 
 // Opens a link in the window in front as a new, active tab, or in a new window when there is none. `browser` is the window manager of window.js.
-function openLinkInFront(browser, url) {
+// `local: true` is for a document the person chose (File > Open File, Finder): the address may be a file.
+function openLinkInFront(browser, url, { local = false } = {}) {
   const shell = browser.frontWindow();
-  if (!shell) { browser.openWindow({ startUrl: url }); return 'window'; }
-  shell.tabs.create(url);
+  if (!shell) {
+    browser.openWindow(local ? { restore: { tabs: [{ url, title: '' }], activeIndex: 0 } } : { startUrl: url });
+    return 'window';
+  }
+  shell.tabs.create(url, { local });
   if (shell.win && !shell.win.isDestroyed()) {
     if (shell.win.isMinimized()) shell.win.restore();
     shell.win.show();
@@ -75,4 +114,4 @@ function openLinkInFront(browser, url) {
   return 'tab';
 }
 
-module.exports = { MAX_LINK_LENGTH, validLink, linksFromArgv, createLinkInbox, openLinkInFront };
+module.exports = { resolveDocument, MAX_LINK_LENGTH, validLink, linksFromArgv, createLinkInbox, openLinkInFront };

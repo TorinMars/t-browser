@@ -8,6 +8,7 @@ const permissions = require('./site-permissions');
 const errors = require('./load-errors');
 const { SITE_CHANNELS } = require('./ipc-surface');
 const { internalPageName, internalPageUrl } = require('./tab-model');
+const { isFileUrl, displayPath } = require('./local-files');
 
 const EXTERNAL_PAUSE_MS = 1500; // a remembered "always open" runs at most this often per page
 
@@ -143,12 +144,16 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
     return mayOpenExternal(contents, url).then(yes => { if (yes) shell.openExternal(url).catch(() => {}); });
   }
 
+  const onLocalPage = contents => Boolean(contents) && !contents.isDestroyed?.() && isFileUrl(contents.getURL?.());
+
   // ---- Electron's handlers --------------------------------------------------------------------------------------------------------------
   function request(contents, permission, callback, details = {}) {
     let answered = false;
     const answer = value => { if (!answered) { answered = true; callback(value); } };
     (async () => {
       // Electron opens the application itself when this request is allowed (a link in a frame).
+      // A local page, and a frame inside one, gets nothing a site is asked about and nothing is asked.
+      if (onLocalPage(contents) && !permissions.ALWAYS.has(permission)) return answer(false);
       if (permission === 'openExternal') return answer(await mayOpenExternal(contents, details.externalURL));
       const origin = permissions.originOf(details.requestingUrl) || permissions.originOf(details.securityOrigin);
       const topOrigin = contents ? permissions.originOf(contents.getURL()) || origin : origin;
@@ -168,6 +173,7 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
   }
 
   function check(contents, permission, requestingOrigin, details = {}) {
+    if (onLocalPage(contents) && !permissions.ALWAYS.has(permission)) return false;
     const origin = permissions.originOf(details.requestingUrl) || permissions.originOf(requestingOrigin);
     const topOrigin = permissions.originOf(details.embeddingOrigin) || (contents ? permissions.originOf(contents.getURL()) : null) || origin;
     const mediaTypes = details.mediaType === 'video' || details.mediaType === 'audio' ? [details.mediaType] : undefined;
@@ -193,7 +199,7 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
     (async () => {
       const contents = req.frame ? webContents.fromFrame(req.frame) : null;
       const origin = permissions.originOf(req.securityOrigin);
-      if (!contents || !origin || !permissions.isSecureOrigin(origin) || !req.videoRequested || agentState(contents).held) return answer(null);
+      if (!contents || onLocalPage(contents) || !origin || !permissions.isSecureOrigin(origin) || !req.videoRequested || agentState(contents).held) return answer(null);
       const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } });
       const source = await pickSource(contents, origin, sources);
       return answer(source && !agentState(contents).held ? { video: source } : null);
@@ -208,7 +214,7 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
 
   function pageFor(url, failure, held) {
     let host = url;
-    try { host = new URL(url).host; } catch { /* the address as it is */ }
+    try { host = displayPath(url) || new URL(url).host; } catch { /* the address as it is */ }
     if (errors.isCertificateCode(failure.code)) {
       const problem = errors.classifyCertError(failure.code, failure.description);
       return {
@@ -355,7 +361,7 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
     });
     contents.on('did-navigate', (_event, url) => { once.delete(contents); noted.delete(contents); setSecurity(contents, exceptions.hasHost(url)); });
     contents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
-      if (!isMainFrame || code === errors.ABORTED || !permissions.originOf(url)) return;
+      if (!isMainFrame || code === errors.ABORTED || !(permissions.originOf(url) || isFileUrl(url))) return;
       const certificate = contents.taCertificate;
       const failure = { code, description, fingerprint: certificate && errors.hostKey(certificate.url) === errors.hostKey(url) ? certificate.fingerprint : null };
       contents.taErrorPage = true; // the title of this document is not the page's: history keeps what it has

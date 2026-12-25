@@ -131,6 +131,7 @@ function fakeWindow({ urls = ['https://example.com/a', 'https://example.org/'], 
     contents: () => ({
       getURL: () => tabs[activeIndex].url,
       setZoomFactor: factor => { zoomFactor = factor; contentsLog.push(['zoom', factor]); },
+      getZoomFactor: () => zoomFactor,
       print: () => contentsLog.push(['print']),
       stop: () => contentsLog.push(['stop']),
       reloadIgnoringCache: () => contentsLog.push(['forceReload']),
@@ -344,4 +345,12 @@ test('Cmd+Left and Cmd+Right are not menu accelerators (they would take the key 
   assert.equal(historyDirection(key('ArrowRight')), 'forward');
   for (const other of [key('ArrowLeft', { alt: true }), key('ArrowLeft', { shift: true }), key('ArrowLeft', { control: true }), key('ArrowLeft', { meta: false }),
     key('ArrowLeft', { isAutoRepeat: true }), key('ArrowLeft', { type: 'keyUp' }), key('ArrowUp'), null]) assert.equal(historyDirection(other), null);
+});
+
+test('File > Open File is Cmd+O; a local file zooms without a remembered level', () => {
+  assert.equal(byId('openFile').accelerator, 'CmdOrCtrl+O');
+  const { win, dispatcher, memory } = setup({ urls: ['file:///tmp/a.html'] });
+  dispatcher.dispatch('zoomIn');
+  assert.equal(win.zoomFactor, 1.1);
+  assert.deepEqual(Object.keys(memory.files), []);
 });

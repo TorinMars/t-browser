@@ -9,6 +9,7 @@
 //   createSaver     a debounced "save soon" in front of the store
 const path = require('node:path');
 const { isAllowedUrl, isInternalPage, ABOUT_BLANK } = require('./tab-model');
+const { isFileUrl } = require('./local-files');
 
 const CLOSED_TAB_LIMIT = 25;
 const SESSION_VERSION = 1;
@@ -20,7 +21,7 @@ const MAX_TITLE_LENGTH = 512;
 // A closed tab is remembered when it showed a page (a blank tab is not worth bringing back).
 function closedEntry(input) {
   if (!input || typeof input.url !== 'string') return null;
-  if (input.url === ABOUT_BLANK || input.url.length > MAX_URL_LENGTH || !(isAllowedUrl(input.url) || isInternalPage(input.url))) return null;
+  if (input.url === ABOUT_BLANK || input.url.length > MAX_URL_LENGTH || !(isAllowedUrl(input.url) || isInternalPage(input.url) || isFileUrl(input.url))) return null;
   return {
     url: input.url,
     title: typeof input.title === 'string' ? input.title.slice(0, MAX_TITLE_LENGTH) : '',
@@ -72,7 +73,7 @@ function cleanBounds(bounds) {
 }
 
 function cleanTab(tab) {
-  if (!tab || typeof tab.url !== 'string' || tab.url.length > MAX_URL_LENGTH || !(isAllowedUrl(tab.url) || isInternalPage(tab.url))) return null;
+  if (!tab || typeof tab.url !== 'string' || tab.url.length > MAX_URL_LENGTH || !(isAllowedUrl(tab.url) || isInternalPage(tab.url) || isFileUrl(tab.url))) return null;
   return { url: tab.url, title: typeof tab.title === 'string' ? tab.title.slice(0, MAX_TITLE_LENGTH) : '', ...(tab.pinned === true ? { pinned: true } : {}) };
 }
 

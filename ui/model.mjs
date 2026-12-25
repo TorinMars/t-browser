@@ -55,7 +55,14 @@ export const activeTab = state => (state.activeId !== null && state.tabs[state.a
 export const isBlank = url => !url || url === 'about:blank';
 
 // What the field shows for a tab's address when the person is not typing: nothing for a blank page, else the address as it is.
-export const addressText = url => (isBlank(url) ? '' : String(url));
+export const addressText = url => (isBlank(url) ? '' : isLocalFile(url) ? filePath(url) : String(url));
+
+// A local file is shown as its path (main/local-files.js decides what a tab may load).
+export const isLocalFile = url => /^file:/i.test(String(url || ''));
+function filePath(url) {
+  const path = String(url).replace(/^file:\/\/(localhost)?/i, '').split(/[?#]/, 1)[0];
+  try { return decodeURIComponent(path); } catch { return path; }
+}
 
 // The text of a tab: its title, else its address, else "New Tab".
 export function tabTitle(tab) {

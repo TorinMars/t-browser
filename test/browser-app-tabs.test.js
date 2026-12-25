@@ -74,7 +74,7 @@ test('the closed-tab stack: newest first out, 25 at most, blank and unsafe tabs 
   assert.equal(stack.pop(), null);
   assert.equal(stack.push({ url: 'about:blank', title: '', windowId: 1, index: 0 }), false);
   assert.equal(stack.push({ url: 'javascript:alert(1)' }), false);
-  assert.equal(stack.push({ url: 'file:///etc/hosts' }), false);
+  assert.equal(stack.push({ url: 'file://otherhost/etc/hosts' }), false);
   assert.equal(stack.push(null), false);
   assert.equal(stack.size, 0);
   assert.equal(stack.push({ url: 'https://a.com/', title: 'A', windowId: 1, index: 2 }), true);
@@ -126,7 +126,7 @@ test('the session snapshot: windows, tabs, the active tab, positions; nothing wi
   assert.equal(buildSnapshot({ windows: [{ tabs: [] }] }), null, 'a window without tabs is dropped');
   // A tab that must not load is dropped, and the active place follows the tabs that are left.
   const mixed = buildSnapshot({
-    windows: [{ activeIndex: 2, tabs: [{ url: 'javascript:1' }, { url: 'https://a.com/' }, { url: 'https://b.com/' }, { url: 'file:///x' }] }],
+    windows: [{ activeIndex: 2, tabs: [{ url: 'javascript:1' }, { url: 'https://a.com/' }, { url: 'https://b.com/' }, { url: 'data:text/plain,x' }] }],
     focusedIndex: 7,
   }, now);
   assert.deepEqual(mixed.windows[0].tabs.map(tab => tab.url), ['https://a.com/', 'https://b.com/']);
