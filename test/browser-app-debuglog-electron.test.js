@@ -87,10 +87,12 @@ test('T-Agent Browser writes its debug log only while the person has it on', { t
       assert.equal(fs.existsSync(logDir), false);
     });
 
-    await ui.evaluate(() => window.tagentBrowser.extensions.loadUnpacked());
+    // The log first, the extension second: the lines about its life (installed, background started) are written when those things happen, so
+    // they are in the log only when the log is on by then.
     await ui.evaluate(() => window.tagentBrowser.tabs.create('tagent-browser://settings/'));
     await settings("document.getElementById('debugLogRow').click()");
     await until(() => settings("document.querySelector('#debugLogRow input').checked"), 'the switch on');
+    await ui.evaluate(() => window.tagentBrowser.extensions.loadUnpacked());
     await until(async () => { await reload(); return inPage('Boolean(window.__probe)'); }, 'the extension in the page');
 
     await t.test('the observer is in the page before the extension replaces the functions', async () => {
@@ -126,7 +128,7 @@ test('T-Agent Browser writes its debug log only while the person has it on', { t
 
     await t.test('extension lines of every level, page warnings and main-process warnings are in the files and not in the upload queue', async () => {
       await app.evaluate(() => { console.warn('ta-main warning'); });
-      const text = await until(() => { const found = log(); return /worker log/.test(found) && /worker info/.test(found) && /worker debug/.test(found) && /ta-page warning/.test(found) && /ta-main warning/.test(found) && found; }, 'the lines');
+      const text = await until(() => { const found = log(); return /worker log/.test(found) && /worker info/.test(found) && /worker debug/.test(found) && /ta-page warning/.test(found) && /ta-main warning/.test(found) && / ext-life /.test(found) && found; }, 'the lines');
       assert.match(text, / ext-log T-Agent passkey test 1\.0\.0 info: ta-debuglog worker info\n/);
       assert.match(text, / page http:\/\/localhost warning: ta-page warning\n/);
       assert.match(text, / main warn: ta-main warning\n/);
