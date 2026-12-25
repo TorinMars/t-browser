@@ -110,7 +110,14 @@ test('a visit stores the site icon for the pages and the menu, a private visit d
 
     // A new visit stores it again: the visit is recorded before the page names its icon.
     await navigate(ui, `http://${normalHost}/again`);
-    await until(stored, found => Boolean(found[normalHost]), 'the icon of the new visit');
+    // A failure says which step is missing: the page, its visit, its icon or the fetch.
+    const state = async () => ({
+      stored: Object.keys(await stored()),
+      tabs: (await ui.evaluate(() => window.tagentBrowser.tabs.list())).tabs.map(({ url, title, favicon }) => ({ url, title, favicon: String(favicon).slice(0, 60) })),
+      visits: (await ui.evaluate(() => window.tagentBrowser.history.query({}))).entries.map(entry => entry.url),
+      fetched: await fetched(),
+    });
+    await until(state, found => found.stored.includes(normalHost), 'the icon of the new visit');
 
     // Clearing all time: a bookmarked site keeps its icon, another loses it.
     await navigate(ui, 'tagent-browser://history/');
