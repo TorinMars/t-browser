@@ -277,7 +277,7 @@ function createDispatcher({ current, zoom, openWindow = () => {}, handlers = {} 
       contents.openDevTools({ mode: 'detach' });
     }),
     clearBrowsingData: () => {}, // replaced by the data host (data-host.js) through `handlers`
-    openVisited: url => { const shell = current(); if (shell) shell.tabs.create(url); else openWindow(url); },
+    openVisited: url => { if (!url) return; const shell = current(); if (shell) shell.tabs.create(url); else openWindow(url); },
 
     back: onWindow(shell => shell.tabs.back(activeId(shell))),
     forward: onWindow(shell => shell.tabs.forward(activeId(shell))),
