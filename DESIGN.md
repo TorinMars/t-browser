@@ -42,3 +42,4 @@ are files of [t-agent](https://github.com/TorinMars/t-agent).
 - **3.3.0** (2026-12-25): Private windows: File > New Private Window keeps no history, cookies or tabs, and agent sessions and extensions cannot see it
 - **3.4.0** (2026-12-25): Page info opens at the lock and a bookmark bubble at the star and Cmd+D, both over the page
 - **3.5.0** (2026-12-25): Search Tabs (Shift+Cmd+A) lists and filters the open and recently closed tabs, and the address suggestions now lie over the page instead of hiding it
+- **3.6.0** (2026-12-25): The browser keeps each site's icon and shows it on the New Tab page, in the history, the bookmarks, tab search, the address suggestions and the History menu
