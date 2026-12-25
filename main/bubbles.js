@@ -1,7 +1,7 @@
 'use strict';
 // The bubble layer: small boxes that lie over the page. A window's own page lies under the tabs' views, so what has to be drawn over a page is a
 // transparent WebContentsView of its own (as the gate's overlay is, overlay.js), one per window, showing one bubble at a time. A bubble has a kind
-// (pageInfo, bookmark, tabSearch) with its own data and actions; a new kind is an entry of KINDS, a branch of gather() and a screen in
+// (pageInfo, bookmark, tabSearch, suggestions) with its own data and actions; a new kind is an entry of KINDS, a branch of gather() and a screen in
 // ui/BubblePage.jsx. Where the kinds differ, the difference is a property of the kind (KINDS), not a test for its name.
 // The view is the app's own page: it is no tab, so agent sessions, the recorder and the extension host never see it.
 // docs/design/browser-app-bubbles.md.
@@ -16,14 +16,23 @@ const MARGIN = 12; // transparent room around the box, for its shadow
 const GAP = 4; // between the anchor and the box
 const MIN_HEIGHT = 120; // the box keeps this much even under an anchor at the bottom of a low window
 const REOPEN_MS = 400; // pressing the anchor again first takes the focus from the bubble: the press must not open it again
-//   width, align     the box's width, and which of its edges is on the anchor's
+const PICK_MS = 500; // a press on a suggestion takes the focus from the address field, which closes the list: the pick still counts for this long
+const MAX_ROWS = 20;
+const ROW_KINDS = new Set(['bookmark', 'history', 'search']);
+//   width, align     the box's width (null: the anchor's), and which of its edges is on the anchor's
+//   flush            the box hangs from the anchor with no gap and no room above it
 //   ofTab            it is about the tab in front: another tab in front, that tab closing or going elsewhere closes it
 //   holdsKeyboard    tabs that open, close or come to the front while it is open leave the keyboard in it
-const kind = props => Object.freeze({ ofTab: true, holdsKeyboard: false, ...props });
+//   takesFocus       it gets the keyboard when it is shown
+//   closeOnBlur      losing the keyboard closes it
+//   closeWithWindow  the window losing the focus, being resized, moved or made full screen closes it
+//   fromPage         the window's page hands over what it shows and closes it (rows()): it is not opened by open()
+const kind = props => Object.freeze({ flush: false, ofTab: true, holdsKeyboard: false, takesFocus: true, closeOnBlur: true, closeWithWindow: true, fromPage: false, ...props });
 const KINDS = Object.freeze({
   pageInfo: kind({ width: 350, align: 'left' }),
   bookmark: kind({ width: 350, align: 'right' }),
   tabSearch: kind({ width: 380, align: 'right', ofTab: false, holdsKeyboard: true }),
+  suggestions: kind({ width: null, align: 'left', flush: true, ofTab: false, takesFocus: false, closeOnBlur: false, closeWithWindow: false, fromPage: true }),
 });
 // The tab events that change what the list of tabs shows ('gone' is a window that closed, window.js).
 const LISTED = new Set([EVENTS.created, EVENTS.closed, EVENTS.activated, EVENTS.title, EVENTS.url, EVENTS.favicon, EVENTS.flags, EVENTS.agent, EVENTS.moved, 'gone']);
@@ -40,20 +49,27 @@ const num = value => (Number.isFinite(value) ? value : 0);
 // anchor's, and the view is MARGIN larger on every side; both stay inside the window. Without a content height (before the first size report)
 // the box gets all the room below the anchor.
 function computeBounds({ kind, anchor, window: size, contentHeight = null }) {
-  const { width: boxWidth, align } = KINDS[kind];
+  const { width: ownWidth, align, flush } = KINDS[kind];
+  const boxWidth = ownWidth ?? Math.round(num(anchor.width));
+  const above = flush ? 0 : MARGIN; // the transparent room above the box
   const width = Math.min(boxWidth + 2 * MARGIN, size.width);
-  const top = Math.round(num(anchor.y) + num(anchor.height)) + GAP;
+  const top = Math.round(num(anchor.y) + num(anchor.height)) + (flush ? 0 : GAP);
   const room = Math.max(MIN_HEIGHT, size.height - top - MARGIN);
   const box = contentHeight === null ? room : Math.min(Math.max(1, Math.ceil(contentHeight)), room);
-  const height = Math.min(box + 2 * MARGIN, size.height);
+  const height = Math.min(box + above + MARGIN, size.height);
   const left = align === 'right' ? num(anchor.x) + num(anchor.width) - boxWidth - MARGIN : num(anchor.x) - MARGIN;
   return {
     x: Math.max(0, Math.min(Math.round(left), size.width - width)),
-    y: Math.max(0, Math.min(top - MARGIN, size.height - height)),
+    y: Math.max(0, Math.min(top - above, size.height - height)),
     width,
     height,
   };
 }
+
+// The rows of the address field's list as the bubble gets them.
+const cleanRows = rows => (Array.isArray(rows) ? rows : []).slice(0, MAX_ROWS)
+  .filter(row => row && ROW_KINDS.has(row.kind) && typeof row.url === 'string' && row.url)
+  .map(row => ({ kind: row.kind, title: typeof row.title === 'string' ? row.title.slice(0, 512) : '', url: row.url.slice(0, 8192) }));
 
 // Every folder of the bookmarks tree, the two top ones included, in the tree's order with its depth.
 function folderList(tree) {
@@ -89,20 +105,22 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
   function entryOf(shell) {
     let entry = entries.get(shell.id);
     if (entry) return entry;
-    const view = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'bubble-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, transparent: true } });
+    const view = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'bubble-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, transparent: true, focusOnNavigation: false } });
     view.setBackgroundColor('#00000000');
     view.setVisible(false);
     const contents = view.webContents;
     if (shell.private) privateSession?.mark(contents); // nothing of it is recorded
     contents.on('will-navigate', event => event.preventDefault());
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    entry = { shell, view, current: null, lastBlur: null, ticket: 0, blurTimer: null, refresh: null };
+    entry = { shell, view, current: null, lastBlur: null, ticket: 0, blurTimer: null, refresh: null, kept: null };
     contents.on('did-finish-load', () => { if (entry.current) send(entry); });
     // A click anywhere else in the window takes the focus from the bubble.
     contents.on('blur', () => blurred(entry));
     contents.loadFile(BUBBLE_PAGE);
     entries.set(shell.id, entry);
-    for (const event of ['resize', 'move', 'enter-full-screen', 'leave-full-screen', 'blur']) shell.win.on(event, () => close(shell, 'window'));
+    for (const event of ['resize', 'move', 'enter-full-screen', 'leave-full-screen', 'blur']) {
+      shell.win.on(event, () => { if (entry.current && KINDS[entry.current.kind].closeWithWindow) close(shell, 'window'); });
+    }
     shell.win.once('closed', () => {
       close(shell, 'window');
       entries.delete(shell.id);
@@ -116,7 +134,7 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
   function blurred(entry) {
     const { current } = entry;
     const contents = entry.view.webContents;
-    if (!current?.shown || contents.isFocused?.()) return;
+    if (!current?.shown || !KINDS[current.kind].closeOnBlur || contents.isFocused?.()) return;
     if (!KINDS[current.kind].holdsKeyboard) { close(entry.shell, 'blur'); return; }
     clearTimeout(entry.blurTimer);
     entry.blurTimer = setTimeout(() => {
@@ -161,7 +179,7 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
   }
 
   async function open(shell, kind, anchor, options = {}) {
-    if (!Object.hasOwn(KINDS, kind) || !anchor || typeof anchor !== 'object') return { open: false };
+    if (!Object.hasOwn(KINDS, kind) || KINDS[kind].fromPage || !anchor || typeof anchor !== 'object') return { open: false };
     const entry = entryOf(shell);
     const open = entry.current?.kind || entry.pending;
     if (open === kind) { entry.ticket += 1; entry.pending = null; close(shell, 'anchor'); return { open: false }; }
@@ -176,13 +194,72 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
     if (ticket !== entry.ticket) return { open: false };
     entry.pending = null;
     if (!data || shell.win.isDestroyed() || (KINDS[kind].ofTab && activeTabOf(shell)?.id !== tab.id)) return { open: false };
-    entry.current = { opening: ++openings, kind, data, tabId: tab.id, url: tab.url, anchor: { x: num(anchor.x), y: num(anchor.y), width: num(anchor.width), height: num(anchor.height) }, draft: null, shown: false };
+    show(entry, { kind, data, tabId: tab.id, url: tab.url, anchor });
+    return { open: true };
+  }
+
+  const boxOf = anchor => ({ x: num(anchor.x), y: num(anchor.y), width: num(anchor.width), height: num(anchor.height) });
+
+  // A new opening: the view goes above the page, invisible until the page of the view has said how high the box is.
+  function show(entry, { kind, data, tabId, url, anchor }) {
+    const { shell } = entry;
+    entry.current = { opening: ++openings, kind, data, tabId, url, anchor: boxOf(anchor), draft: null, shown: false };
     entry.view.setVisible(false);
     entry.view.setBounds(computeBounds({ kind, anchor: entry.current.anchor, window: shell.win.contentView.getBounds() }));
     shell.tabs.setBubbleView(entry.view, { keepsKeyboard: KINDS[kind].holdsKeyboard });
     send(entry);
     tell(shell, { kind });
-    return { open: true };
+  }
+
+  // ---- The suggestions of the address field ----
+  // The window's page says what its list holds whenever that changes, and null when the list closes. A bubble that has the keyboard stays: its
+  // opening took the keyboard from the field, and rows that are late must not replace it.
+  function rows(shell, anchor, list, highlight) {
+    const cleaned = cleanRows(list);
+    if (!cleaned.length || !anchor || typeof anchor !== 'object') {
+      if (entries.get(shell.id)?.current?.kind === 'suggestions') close(shell, 'field');
+      return false;
+    }
+    const tab = activeTabOf(shell);
+    if (!tab || shell.win.isDestroyed()) return false;
+    const entry = entryOf(shell);
+    if (entry.current && entry.current.kind !== 'suggestions') {
+      if (KINDS[entry.current.kind].takesFocus) return false;
+      close(shell, 'replaced');
+    }
+    entry.ticket += 1; // a bubble whose data is being read does not come on top of the list
+    entry.pending = null;
+    const data = { rows: cleaned, highlight: Number.isInteger(highlight) && highlight >= 0 && highlight < cleaned.length ? highlight : -1, private: shell.private };
+    const { current } = entry;
+    if (!current) { show(entry, { kind: 'suggestions', data, tabId: tab.id, url: tab.url, anchor }); return true; }
+    Object.assign(current, { data, tabId: tab.id, url: tab.url, anchor: boxOf(anchor) });
+    entry.view.setBounds(computeBounds({ kind: 'suggestions', anchor: current.anchor, window: shell.win.contentView.getBounds(), contentHeight: current.height ?? null }));
+    send(entry);
+    return true;
+  }
+
+  // A press on a row. Only an address of the rows shown last is taken, also shortly after the list closed, and it loads in the tab that was in
+  // front when they were shown.
+  function pick(entry, url) {
+    const { shell, current, kept } = entry;
+    const list = current?.kind === 'suggestions' ? { rows: current.data.rows, tabId: current.tabId }
+      : kept && now() - kept.at < PICK_MS ? kept : null;
+    if (!list || !list.rows.some(row => row.url === url) || !shell.tabs.has(list.tabId)) return false;
+    if (current?.kind === 'suggestions') close(shell, 'picked');
+    entry.kept = null;
+    shell.tabs.navigate(list.tabId, url, { local: true }); // as Return in the field does
+    if (alive(shell.win.webContents)) shell.win.webContents.send(COMMAND_CHANNEL, { name: COMMANDS.addressDone, payload: {} });
+    const page = shell.tabs.list().activeId === list.tabId ? shell.tabs.contentsFor(list.tabId) : null;
+    if (alive(page)) page.focus();
+    return true;
+  }
+
+  // The pointer is over a row: the field's page moves its highlight there, so the arrow keys go on from it.
+  function hover(entry, index) {
+    const { shell, current } = entry;
+    if (current?.kind !== 'suggestions' || !Number.isInteger(index) || index < 0 || index >= current.data.rows.length) return false;
+    if (alive(shell.win.webContents)) shell.win.webContents.send(COMMAND_CHANNEL, { name: COMMANDS.suggestionHover, payload: { index } });
+    return true;
   }
 
   // An edit that was left in the bookmark bubble.
@@ -202,6 +279,7 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
     entry.blurTimer = null;
     entry.lastBlur = reason === 'blur' ? { kind: current.kind, at: now() } : null;
     if (current.kind === 'bookmark' && APPLIES.has(reason)) apply(current);
+    if (current.kind === 'suggestions') entry.kept = { rows: current.data.rows, tabId: current.tabId, at: now() };
     if (!shell.win.isDestroyed()) {
       entry.view.setVisible(false);
       shell.tabs.setBubbleView(null);
@@ -226,7 +304,7 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
     if (!current.shown) {
       current.shown = true;
       entry.view.setVisible(true);
-      entry.view.webContents.focus();
+      if (KINDS[current.kind].takesFocus) entry.view.webContents.focus();
       send(entry);
     }
     return true;
@@ -340,11 +418,15 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
   ipcMain.handle(BUBBLE_CHANNELS.state, event => must(entryOfSender(event), ({ current }) => (current ? { opening: current.opening, kind: current.kind, data: current.data, shown: current.shown } : null)));
   ipcMain.handle(BUBBLE_CHANNELS.size, (event, opening, height) => must(entryOfSender(event), ({ shell }) => size(shell, opening, height)));
   ipcMain.handle(BUBBLE_CHANNELS.draft, (event, opening, value) => must(entryOfSender(event), ({ shell }) => draft(shell, opening, value)));
+  ipcMain.handle(BUBBLE_CHANNELS.rows, (event, anchor, list, highlight) => must(browser.everyShellOf(event), shell => rows(shell, anchor, list, highlight)));
+  // The entry is enough for a pick: the list may have closed a moment before.
+  ipcMain.handle(BUBBLE_CHANNELS.pick, (event, url) => must(entryOfSender(event), entry => pick(entry, url)));
+  ipcMain.handle(BUBBLE_CHANNELS.hover, (event, index) => must(entryOfSender(event), entry => hover(entry, index)));
   ipcMain.handle(BUBBLE_CHANNELS.tabGo, (event, windowId, id) => must(listOfSender(event), entry => goToTab(entry, windowId, id)));
   ipcMain.handle(BUBBLE_CHANNELS.tabClose, (event, windowId, id) => must(listOfSender(event), entry => closeTab(entry, windowId, id)));
   ipcMain.handle(BUBBLE_CHANNELS.tabReopen, (event, key) => must(listOfSender(event), entry => reopen(entry, key)));
 
-  return { open, close, size, draft, bookmarkOfSender, siteOfSender, menuHandlers };
+  return { open, close, size, draft, rows, bookmarkOfSender, siteOfSender, menuHandlers };
 }
 
-module.exports = { createBubbles, computeBounds, folderList, BUBBLE_PAGE, KINDS, MARGIN, GAP, REOPEN_MS };
+module.exports = { createBubbles, computeBounds, folderList, BUBBLE_PAGE, KINDS, MARGIN, GAP, REOPEN_MS, PICK_MS };

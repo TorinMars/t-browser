@@ -68,9 +68,10 @@ const COMMANDS = Object.freeze({
   bubble: 'bubble',              // { kind }                         a bubble opened (its kind) or closed (null): its button looks pressed
   bookmarkBubble: 'bookmarkBubble', // { added }                     Cmd+D: open the bookmark bubble at the star; added: the page was just bookmarked
   searchTabs: 'searchTabs',      // {}                                 Window > Search Tabs: open tab search at its button
+  suggestionHover: 'suggestionHover', // { index }                     the pointer is over this row of the address field's list
 });
 
-// The bubble layer (bubbles.js): boxes over the page, in a view of their own. `open` only from a UI window; `close` from a UI window or a bubble;
+// The bubble layer (bubbles.js): boxes over the page, in a view of their own. `open` and `rows` only from a UI window; `close` from a UI window or a bubble;
 // the others only from the main frame of a bubble view of a known window. A bubble also calls bookmarks:update / move / remove (for its own
 // bookmark), site:set / remove (for its own site) and chrome:site-settings.
 const BUBBLE_CHANNELS = Object.freeze({
@@ -83,13 +84,16 @@ const BUBBLE_CHANNELS = Object.freeze({
   tabGo: 'bubble:tab-go',         // (windowId, id)  that window comes to the front with that tab
   tabClose: 'bubble:tab-close',   // (windowId, id)  closes the tab, the list stays
   tabReopen: 'bubble:tab-reopen', // (key)           reopens a closed tab of the list
+  // The suggestions of the address field: `rows` only from a UI window, the others only from the bubble view.
+  rows: 'bubble:rows',   // (anchor, rows: [{ kind, title, url }], highlight)  what the field's list holds; an empty list closes it
+  pick: 'bubble:pick',   // (url)    a press on a row, accepted shortly after the list closed too
+  hover: 'bubble:hover', // (index)  the pointer is over a row
 });
 const BUBBLE_EVENT_CHANNEL = 'bubble:event'; // the same object as bubble:state, sent to the bubble view whenever it changes
 
 // The chrome UI's own state (item 1.4): what the main process decides and the UI only draws.
 const CHROME_CHANNELS = Object.freeze({
   state: 'chrome:state',  // ()  resolves to { bookmarksBar, windowButtons }: whether the bookmarks bar is shown (the tab area starts below it) and the traffic lights lie over the tab strip
-  overlay: 'chrome:overlay',  // (open: boolean)  item 1.5: the address suggestions are open: the active tab's page is hidden so the UI beneath shows the list; false shows it again
   suggest: 'suggest:query',   // (text)           item 1.5: [{ kind: 'bookmark' | 'history', url, title }] for the address field (local only); a UI window only
   // The toolbar (toolbar-host.js); a UI window only.
   suggestEngine: 'suggest:engine',       // (text)                [{ kind: 'search', title, url }] of the chosen search engine; [] when off or refused

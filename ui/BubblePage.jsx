@@ -12,6 +12,7 @@ import './browser-icons.jsx';
 import { permissionLabel } from './internal-model.mjs';
 import { PrivateTheme } from './private-theme.jsx';
 import { TabSearch } from './TabSearch.jsx';
+import { SuggestionRows } from './SuggestionRows.jsx';
 
 // The bubble over a page (main/bubbles.js, "Bubble layer" in docs/design/browser-app-bubbles.md): the view is a box with a transparent margin
 // for its shadow. This page draws the box of the kind it is told, reports the box's natural height, and asks to close.
@@ -123,7 +124,14 @@ function Bookmark({ api, data, opening }) {
   );
 }
 
-const SCREENS = { pageInfo: PageInfo, bookmark: Bookmark, tabSearch: TabSearch };
+// The address field's list. The keyboard stays in the field: it highlights and it closes, this only draws and says what the pointer does.
+function Suggestions({ api, data }) {
+  return <SuggestionRows items={data.rows} highlight={data.highlight} onPick={item => api.suggestions.pick(item.url)} onHover={index => api.suggestions.hover(index)} />;
+}
+
+const SCREENS = { pageInfo: PageInfo, bookmark: Bookmark, tabSearch: TabSearch, suggestions: Suggestions };
+// The kind that hangs from its anchor with no gap and never has the keyboard (main/bubbles.js KINDS).
+const LIST = 'suggestions';
 const FOCUSABLE = 'button:not([disabled]), input:not([type="hidden"]), select, [tabindex]:not([tabindex="-1"])';
 
 export function BubblePage({ api }) {
@@ -156,13 +164,14 @@ export function BubblePage({ api }) {
 
   // Shown: the keyboard goes into the box; the name of a bookmark is selected, so typing replaces it.
   const shown = Boolean(state?.shown);
+  const list = state?.kind === LIST;
   useEffect(() => {
-    if (!shown || !box.current) return;
+    if (!shown || !box.current || list) return;
     const name = box.current.querySelector('#bookmarkName');
     const first = name || box.current.querySelector(FOCUSABLE);
     if (first) first.focus();
     if (name) name.select();
-  }, [shown, opening]);
+  }, [shown, opening, list]);
 
   // Escape closes; Tab stays inside the box. (A native choice list takes its own Escape before the page sees it.)
   useEffect(() => {
@@ -186,9 +195,9 @@ export function BubblePage({ api }) {
   return (
     <PrivateTheme on={state.data.private === true}>
       {/* The margin belongs to what lies behind: a press there is a click outside. */}
-      <Box id="bubbleMargin" onMouseDown={event => { if (event.target === event.currentTarget) api.bubble.close('outside'); }} sx={{ p: `${MARGIN}px`, height: '100vh', boxSizing: 'border-box' }}>
-        <Paper id="bubble" ref={box} role="dialog" aria-labelledby="bubbleTitle" data-kind={state.kind} elevation={8}
-          sx={{ maxHeight: '100%', overflow: 'auto', borderRadius: '12px', boxShadow: '0 3px 10px 1px rgba(0,0,0,0.5)', color: 'text.primary' }}>
+      <Box id="bubbleMargin" onMouseDown={event => { if (event.target === event.currentTarget) api.bubble.close('outside'); }} sx={{ p: `${list ? 0 : MARGIN}px ${MARGIN}px ${MARGIN}px`, height: '100vh', boxSizing: 'border-box' }}>
+        <Paper id="bubble" ref={box} role={list ? undefined : 'dialog'} aria-labelledby={list ? undefined : 'bubbleTitle'} data-kind={state.kind} elevation={8}
+          sx={{ maxHeight: '100%', overflow: 'auto', borderRadius: list ? '0 0 8px 8px' : '12px', boxShadow: '0 3px 10px 1px rgba(0,0,0,0.5)', color: 'text.primary' }}>
           <Box ref={content} sx={{ overflow: 'hidden' }}>
             <Screen key={state.opening} api={api} data={state.data} opening={state.opening} />
           </Box>

@@ -7,12 +7,14 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { createBubbles, computeBounds, folderList, BUBBLE_PAGE, MARGIN } = require('../main/bubbles');
+const { createBubbles, computeBounds, folderList, BUBBLE_PAGE, KINDS, MARGIN, PICK_MS } = require('../main/bubbles');
 const { createBookmarkStore, BAR, OTHER } = require('../main/bookmarks');
 const { createSiteStore, createMemoryStore } = require('../main/site-permissions');
 const { createSiteHost } = require('../main/site-host');
 const { createDataHost } = require('../main/data-host');
 const { BUBBLE_CHANNELS, BUBBLE_EVENT_CHANNEL, COMMAND_CHANNEL, SITE_CHANNELS, DATA_CHANNELS } = require('../main/ipc-surface');
+
+const FIELD = { x: 180, y: 46, width: 800, height: 32 };
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ta-bubbles-'));
 const ANCHOR = { x: 180, y: 46, width: 28, height: 28 };
@@ -427,4 +429,95 @@ test('Bookmark This Page bookmarks the page in front and asks the window for the
   assert.equal(data.stores.bookmarks.all().length, 1);
   data.flush();
   data.stop();
+});
+
+// ---- the address field's list ----
+
+const ROWS = [{ kind: 'bookmark', title: 'Invoices', url: 'https://acme.test/invoices' }, { kind: 'search', title: 'acme', url: 'https://search.test/?q=acme' }];
+
+function listSetup() {
+  const shell = fakeWindow();
+  const loaded = [];
+  Object.assign(shell.tabs, { has: id => shell.tabs.list().tabs.some(tab => tab.id === id), navigate: (...args) => { loaded.push(args); return args[1]; } });
+  const each = setup({ shells: [shell] });
+  const send = (rows, highlight = -1, anchor = FIELD) => each.call(BUBBLE_CHANNELS.rows, shell.win.webContents, anchor, rows, highlight);
+  const pick = url => each.call(BUBBLE_CHANNELS.pick, each.view().webContents, url);
+  const told = name => shell.win.webContents.sent.filter(([channel, message]) => channel === COMMAND_CHANNEL && message.name === name).map(([, message]) => message.payload);
+  return { ...each, shell, loaded, send, pick, told };
+}
+
+test('the list is as wide as the field and hangs from it with no gap and no room above', () => {
+  const bounds = computeBounds({ kind: 'suggestions', anchor: FIELD, window: SIZE, contentHeight: 96 });
+  assert.deepEqual(bounds, { x: FIELD.x - MARGIN, y: 78, width: 800 + 2 * MARGIN, height: 96 + MARGIN });
+  assert.equal(computeBounds({ kind: 'suggestions', anchor: FIELD, window: SIZE }).height, 800 - 78 - MARGIN + MARGIN);
+  const { takesFocus, closeOnBlur, closeWithWindow, ofTab } = KINDS.suggestions;
+  assert.deepEqual([takesFocus, closeOnBlur, closeWithWindow, ofTab], [false, false, false, false]);
+  assert.deepEqual([KINDS.pageInfo.takesFocus, KINDS.bookmark.closeOnBlur, KINDS.tabSearch.closeWithWindow], [true, true, true]);
+});
+
+test('the rows of the field\'s page are shown without taking the keyboard, follow its highlight, and close only on its word', async () => {
+  const { send, show, view, state, call, shell, tabEvent, open } = listSetup();
+  assert.equal(await send(ROWS), true);
+  assert.equal((await state()).kind, 'suggestions');
+  await show(96);
+  assert.equal(view().visible, true);
+  assert.equal(view().webContents.focused, 0, 'the person keeps typing');
+  const { opening, data } = await state();
+  assert.deepEqual(data, { rows: ROWS, highlight: -1, private: false });
+  await send(ROWS, 1, { ...FIELD, width: 600 });
+  assert.equal((await state()).opening, opening, 'the same list');
+  assert.equal((await state()).data.highlight, 1);
+  assert.equal(view().bounds.width, 600 + 2 * MARGIN);
+  for (const event of ['resize', 'move', 'blur']) shell.win.emit(event);
+  view().webContents.emit('blur');
+  tabEvent('url', { id: 1, url: 'https://acme.test/next' });
+  tabEvent('activated', { id: 2 });
+  assert.ok(await state(), 'the field\'s page says when it closes');
+  assert.equal(await send([]), false);
+  assert.equal(await state(), null);
+  // Unknown kinds of row and rows without an address are left out; the kind cannot be opened as a button's bubble is.
+  await send([{ kind: 'other', url: 'https://x.test/' }, { kind: 'history' }, ROWS[0]]);
+  assert.deepEqual((await state()).data.rows, [ROWS[0]]);
+  await send(null);
+  assert.deepEqual(await call(BUBBLE_CHANNELS.open, shell.win.webContents, 'suggestions', FIELD), { open: false });
+  // An empty list does not close another bubble, and late rows do not replace one that has the keyboard.
+  await open('pageInfo');
+  await send([]);
+  await send(ROWS);
+  assert.equal((await state()).kind, 'pageInfo');
+});
+
+test('a press picks a row shown last, also a moment after the list closed, and loads it in the tab of the list', async () => {
+  const { send, pick, view, state, call, shell, loaded, told, clock } = listSetup();
+  await send(ROWS);
+  assert.equal(await pick('https://elsewhere.test/'), false, 'not one of the rows');
+  assert.equal(await pick(ROWS[0].url), true);
+  assert.deepEqual(loaded, [[1, ROWS[0].url, { local: true }]]);
+  assert.equal(await state(), null);
+  assert.equal(shell.page.focused, 1, 'the page has the keyboard, as after Return');
+  assert.deepEqual(told('addressDone'), [{}]);
+  assert.equal(await pick(ROWS[0].url), false, 'once');
+
+  // The press took the focus from the field, and the list closed before the pick arrived.
+  await send(ROWS);
+  await send([]);
+  clock.value += PICK_MS - 1;
+  shell.activate(2);
+  assert.equal(await pick(ROWS[1].url), true);
+  assert.deepEqual(loaded.at(-1), [1, ROWS[1].url, { local: true }], 'the tab that was in front when the list was shown');
+  assert.equal(shell.page.focused, 1, 'it is not in front any more');
+  shell.activate(1);
+  await send(ROWS);
+  await send([]);
+  clock.value += PICK_MS;
+  assert.equal(await pick(ROWS[0].url), false, 'too late');
+  assert.equal(loaded.length, 2);
+
+  await send(ROWS);
+  const hover = index => call(BUBBLE_CHANNELS.hover, view().webContents, index);
+  assert.equal(await hover(1), true);
+  assert.equal(await hover(2), false);
+  assert.deepEqual(told('suggestionHover'), [{ index: 1 }]);
+  for (const channel of [BUBBLE_CHANNELS.pick, BUBBLE_CHANNELS.hover]) await assert.rejects(call(channel, shell.win.webContents, ROWS[0].url), /Not allowed/);
+  await assert.rejects(call(BUBBLE_CHANNELS.rows, view().webContents, FIELD, ROWS, -1), /Not allowed/);
 });

@@ -50,7 +50,6 @@ function fakeBrowser({ bookmarks, lang, windowButtons = false, privateWindow = f
     },
     chrome: {
       state: () => Promise.resolve({ bookmarksBar: false, windowButtons, private: privateWindow }),
-      setOverlay: rec('setOverlay', true),
       // The search engine's suggestions, the native menus and the download button.
       suggestEngine: rec('suggestEngine', []), addressMenu: rec('addressMenu', true), historyMenu: rec('historyMenu', 0),
       downloads: () => Promise.resolve({ visible: false, active: 0, percent: null, unseen: false }), downloadsMenu: rec('downloadsMenu', true), siteSettings: rec('siteSettings', false),
@@ -73,7 +72,7 @@ function fakeBrowser({ bookmarks, lang, windowButtons = false, privateWindow = f
   // Item 1.5: the bookmarks group. `bookmarks` fills the bar; the star keeps a set of bookmarked addresses.
   const marked = new Set();
   const bar = bookmarks ? [{ id: 'b1', kind: 'bookmark', title: 'Docs', url: 'https://docs.test/' }, { id: 'f1', kind: 'folder', title: 'Work' }, { id: 'b2', kind: 'bookmark', title: 'Mail', url: 'https://mail.test/' }] : [];
-  api.bubble = { open: rec('bubbleOpen', { open: true }), close: rec('bubbleClose', true) };
+  api.bubble = { open: rec('bubbleOpen', { open: true }), close: rec('bubbleClose', true), rows: rec('rows', true) };
   // The fake's bookmarks are changed by the test (window.__mark), as the bubble and the main process do.
   window.__mark = (url, on) => { if (on) marked.add(url); else marked.delete(url); window.__emit('data', 'bookmarks', {}); };
   api.bookmarks = {
@@ -295,37 +294,55 @@ test('tabs, address field, star, suggestions, find bar, extension buttons and la
   await page.evaluate(() => window.__mark('https://secure.test/', false));
   await page.waitForFunction(() => !document.getElementById('bookmark').classList.contains('marked'));
 
-  // The suggestions: bookmarks and history under the field while typing; the page in front is hidden while the list is open; arrows and Enter pick.
+  // The suggestions: bookmarks and history while typing. The window's page draws no list: it hands the rows and the highlight to the bubble over
+  // the page (main/bubbles.js), and keeps the keys.
   await page.click('#address');
   await clear(page);
   await page.fill('#address', 'sugg');
-  await page.waitForSelector('#suggestions .suggestion');
-  assert.deepEqual(await page.$$eval('#suggestions .suggestion .suggestionTitle', nodes => nodes.map(node => node.textContent)), ['Bookmarked one', 'https://hist.test/two']);
-  assert.deepEqual(await page.$$eval('#suggestions .suggestion', nodes => nodes.map(node => node.classList.contains('bookmark') ? 'bookmark' : 'history')), ['bookmark', 'history']);
-  assert.deepEqual((await called(page, 'setOverlay')).pop(), ['setOverlay', true]);
+  const lastRows = async () => (await called(page, 'rows')).pop();
+  const rowsWith = highlight => page.waitForFunction(value => window.__calls.some(call => call[0] === 'rows' && call[1] && call[3] === value), highlight);
+  const listClosed = () => page.waitForFunction(() => { const last = window.__calls.filter(call => call[0] === 'rows').pop(); return Boolean(last) && last[1] === null; });
+  await rowsWith(-1);
+  const [, under, rows] = await lastRows();
+  assert.deepEqual(rows, [{ kind: 'bookmark', url: 'https://bm.test/one', title: 'Bookmarked one' }, { kind: 'history', url: 'https://hist.test/two', title: '' }]);
+  const field = await page.locator('#addressField').boundingBox();
+  assert.deepEqual([under.x, under.y, under.width, under.height], [field.x, field.y, field.width, field.height], 'under the address field, as wide');
+  assert.equal(await page.$('#suggestions'), null);
+  await clear(page);
   await page.keyboard.press('ArrowDown');
+  await rowsWith(0);
   await page.keyboard.press('ArrowDown');
-  await page.waitForSelector('#suggestions .suggestion.highlight:nth-child(2)');
+  await rowsWith(1);
+  await clear(page);
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp'); // wraps to the last one
-  await page.waitForSelector('#suggestions .suggestion.highlight:nth-child(2)');
+  await rowsWith(1);
+  // The pointer over a row of the bubble: the keys go on from there.
+  await emit(page, 'page', 'suggestionHover', { index: 0 });
+  await rowsWith(0);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => window.__calls.filter(call => call[0] === 'rows').pop()[3] === 1);
   await page.keyboard.press('Enter');
   assert.deepEqual((await called(page, 'navigate')).pop(), ['navigate', 2, 'https://hist.test/two']);
-  await page.waitForFunction(() => !document.getElementById('suggestions'));
-  assert.deepEqual((await called(page, 'setOverlay')).pop(), ['setOverlay', false]);
-  // Escape closes the list first, and a click on a row navigates.
+  await listClosed();
+  // Escape closes the list first.
   await page.click('#address');
+  await clear(page);
   await page.fill('#address', 'sugg again');
-  await page.waitForSelector('#suggestions .suggestion');
+  await rowsWith(-1);
+  await clear(page);
   await page.press('#address', 'Escape');
-  await page.waitForFunction(() => !document.getElementById('suggestions'));
+  await listClosed();
   assert.equal(await page.inputValue('#address'), 'sugg again', 'the first Escape only closes the list');
+  // A pick in the bubble: the main process navigates and says so; the field lets go and the list closes.
   await page.fill('#address', 'sugg click');
-  await page.waitForSelector('#suggestions .suggestion');
-  await page.click('#suggestions .suggestion >> nth=0');
-  assert.deepEqual((await called(page, 'navigate')).pop(), ['navigate', 2, 'https://bm.test/one']);
-  await page.waitForFunction(() => !document.getElementById('suggestions'));
+  await clear(page);
+  await page.waitForFunction(() => window.__calls.some(call => call[0] === 'rows' && call[1]));
+  await clear(page);
+  await emit(page, 'page', 'addressDone', {});
+  await listClosed();
+  assert.equal(await page.evaluate(() => document.activeElement.id), '');
   await clear(page);
 
   // Tab search: the button at the right end of the strip opens the bubble there, and so does Window > Search Tabs.
@@ -481,6 +498,7 @@ function fakeBubble({ lang }) {
     bookmarks: { update: rec('update'), move: rec('move'), remove: rec('remove') },
     site: { set: rec('set'), remove: rec('removeSite'), settings: rec('settings') },
     tabs: { go: rec('tabGo'), close: rec('tabClose'), reopen: rec('tabReopen') },
+    suggestions: { pick: rec('pick'), hover: rec('hover') },
   };
 }
 
@@ -642,6 +660,39 @@ test('tab search: the rows, typing filters them, the arrows and Return pick, the
   // A private window's list has no closed tabs.
   await show({ kind: 'tabSearch', data: { ...TABS.data, private: true, closed: [] } });
   assert.equal((await page.$$('.tabRow.closed')).length, 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the address field\'s list in the bubble: the rows, the highlight, a press picks, the pointer says where it is, the keyboard is not taken', { skip: SKIP }, async () => {
+  const context = await browser.newContext({ viewport: { width: 824, height: 200 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(fakeBubble, {});
+  await page.goto(BUBBLE);
+  await page.waitForFunction(() => typeof window.__show === 'function');
+  const data = { private: false, highlight: -1, rows: [{ kind: 'bookmark', title: 'Invoices', url: 'https://acme.test/invoices' }, { kind: 'history', title: '', url: 'https://hist.test/two' }, { kind: 'search', title: 'acme pay', url: 'https://search.test/?q=acme+pay' }] };
+  const show = next => page.evaluate(value => window.__show(value), { opening: 1, kind: 'suggestions', data: next, shown: true });
+  await show(data);
+  await page.waitForSelector('#suggestions .suggestion');
+  assert.deepEqual(await page.$$eval('.suggestionTitle', nodes => nodes.map(node => node.textContent)), ['Invoices', 'https://hist.test/two', 'acme pay']);
+  assert.deepEqual(await page.$$eval('.suggestionUrl', nodes => nodes.map(node => node.textContent)), ['https://acme.test/invoices', 'https://hist.test/two']);
+  const box = await page.locator('#bubble').boundingBox();
+  assert.deepEqual([box.x, box.y, box.width], [12, 0, 800], 'no room above: the list hangs from the field');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('bubble')).borderRadius), '0px 0px 8px 8px');
+  assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'nothing is focused');
+  await page.waitForFunction(() => window.__calls.some(call => call[0] === 'size'));
+  await show({ ...data, highlight: 1 });
+  await page.waitForSelector('.suggestion.highlight:nth-child(2)[aria-selected="true"]');
+  await clear(page);
+  await page.hover('.suggestion >> nth=2');
+  assert.deepEqual((await called(page, 'hover')).pop(), ['hover', 2]);
+  await page.locator('.suggestion >> nth=0').dispatchEvent('mousedown', { button: 2 });
+  assert.equal((await called(page, 'pick')).length, 0, 'not the right button');
+  await page.locator('.suggestion >> nth=0').dispatchEvent('mousedown', { button: 0 });
+  assert.deepEqual((await called(page, 'pick')).pop(), ['pick', 'https://acme.test/invoices']);
+  if (SHOT) await page.screenshot({ path: SHOT.replace(/\.png$/, '-suggestions.png') });
   assert.deepEqual(errors, []);
   await context.close();
 });

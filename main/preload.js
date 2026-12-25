@@ -10,7 +10,7 @@ applyLanguage(ipcRenderer.sendSync('i18n:language'));
 const EVENT_CHANNEL = 'tabs:event';
 const EVENT_NAMES = ['created', 'closed', 'activated', 'title', 'url', 'loading', 'favicon', 'moved', 'flags', 'agent', 'security'];
 const COMMAND_CHANNEL = 'page:command';
-const COMMAND_NAMES = ['focusAddress', 'openFind', 'found', 'zoom', 'bookmarksBar', 'bookmarkDeleted', 'windowButtons', 'addressDone', 'bubble', 'bookmarkBubble', 'searchTabs'];
+const COMMAND_NAMES = ['focusAddress', 'openFind', 'found', 'zoom', 'bookmarksBar', 'bookmarkDeleted', 'windowButtons', 'addressDone', 'bubble', 'bookmarkBubble', 'searchTabs', 'suggestionHover'];
 
 const EXTENSION_EVENT_CHANNEL = 'extensions:event';
 const EXTENSION_EVENT_NAMES = ['actions', 'changed'];
@@ -139,7 +139,6 @@ contextBridge.exposeInMainWorld('tagentBrowser', Object.freeze({
   chrome: Object.freeze({
     state: () => ipcRenderer.invoke('chrome:state'),
     siteSettings: () => ipcRenderer.invoke('chrome:site-settings'), // the site settings of the page in front (the address bar's lock)
-    setOverlay: open => ipcRenderer.invoke('chrome:overlay', open === true),
     suggest: query => ipcRenderer.invoke('suggest:query', text(query)),
     suggestEngine: query => ipcRenderer.invoke('suggest:engine', text(query)),
     addressMenu: options => ipcRenderer.invoke('chrome:address-menu', { canCopy: Boolean(options && options.canCopy) }),
@@ -150,12 +149,16 @@ contextBridge.exposeInMainWorld('tagentBrowser', Object.freeze({
   bookmarks,
   history,
   downloads,
-  // The bubbles over the page (main/bubbles.js): the lock and the star open theirs at the button that was pressed.
+  // The bubbles over the page (main/bubbles.js): the lock, the star and tab search open theirs at the button that was pressed.
   bubble: Object.freeze({
     open: (kind, anchor, options) => ipcRenderer.invoke('bubble:open', text(kind), {
       x: Number(anchor && anchor.x) || 0, y: Number(anchor && anchor.y) || 0, width: Number(anchor && anchor.width) || 0, height: Number(anchor && anchor.height) || 0,
     }, { added: Boolean(options && options.added) }),
     close: reason => ipcRenderer.invoke('bubble:close', text(reason)),
+    // The address field's list, drawn over the page: what it holds whenever that changes; no rows close it.
+    rows: (anchor, rows, highlight) => ipcRenderer.invoke('bubble:rows', {
+      x: Number(anchor && anchor.x) || 0, y: Number(anchor && anchor.y) || 0, width: Number(anchor && anchor.width) || 0, height: Number(anchor && anchor.height) || 0,
+    }, (Array.isArray(rows) ? rows : []).map(row => ({ kind: text(row && row.kind), title: text(row && row.title), url: text(row && row.url) })), Number.isInteger(highlight) ? highlight : -1),
   }),
   // Item 2.5: the permission gate's banner and panel (the overlay above a tab has the same group, gate-preload.js).
   gate: Object.freeze({

@@ -1,5 +1,5 @@
 // Starts the real T-Agent Browser (Electron, headless, a temporary profile) and checks the bubbles over a page: page info from the lock, the
-// bookmark bubble from the star and Cmd+D, and tab search. "Bubble layer" in docs/design/browser-app-bubbles.md. Part of `npm run test:electron`.
+// bookmark bubble from the star and Cmd+D, tab search, and the address field's suggestions. "Bubble layer" in docs/design/browser-app-bubbles.md. Part of `npm run test:electron`.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -186,6 +186,31 @@ test('tab search: both tabs listed, Return goes to the other one, closing its ro
     await bubbleShown(app, ui);
     await page.keyboard.press('Escape');
     await bubbleGone(app, ui);
+  });
+});
+
+test('typing an address lists suggestions over the page, which stays visible, and a press on a row loads it', { timeout: 180000 }, async t => {
+  await withApp(t, async ({ app, ui, base }) => {
+    await visit(ui, `${base}/invoices`);
+    const list = () => ui.evaluate(() => window.tagentBrowser.tabs.list());
+    await ui.evaluate(url => window.tagentBrowser.bookmarks.add({ title: 'Zebra ledger', url, parentId: 'bar' }), `${base}/second`);
+    await ui.click('#address');
+    await ui.fill('#address', 'zebra');
+    const top = await bubbleShown(app, ui);
+    const field = await ui.locator('#addressField').boundingBox();
+    assert.equal(top.bounds.width, Math.round(field.width) + 24, JSON.stringify([top, field]));
+    assert.equal(top.bounds.y, Math.round(field.y + field.height), 'directly under the field');
+    // The page in front is still shown beneath the list, and the list did not take the keyboard.
+    const pageShown = await app.evaluate(({ BrowserWindow }, address) => BrowserWindow.getAllWindows().flatMap(win => win.contentView.children)
+      .filter(view => view.webContents.getURL() === address).map(view => view.getVisible()), `${base}/invoices`);
+    assert.deepEqual(pageShown, [true]);
+    assert.equal(await ui.evaluate(() => document.activeElement.id), 'address');
+    assert.equal(await app.evaluate(({ webContents }) => webContents.getAllWebContents().some(each => each.getURL().endsWith('/bubble.html') && each.isFocused())), false);
+    const page = await bubblePage(app, '#suggestions');
+    await page.dispatchEvent('.suggestion.bookmark', 'mousedown', { button: 0 });
+    await until(list, state => state.tabs.find(tab => tab.id === state.activeId)?.url === `${base}/second`, 'the picked address');
+    await bubbleGone(app, ui);
+    await until(() => ui.evaluate(() => document.activeElement?.id || ''), id => id !== 'address', 'the field to let go');
   });
 });
 

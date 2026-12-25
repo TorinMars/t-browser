@@ -22,10 +22,10 @@ Web Store, English and Chinese. Chrome has no counterpart to the agent sessions 
 | 4 | No private window | Built in v3.3.0 |
 | 5 | The lock opens the Site settings page; there is no page info bubble | Built in v3.4.0 |
 | 6 | Cmd+D adds the bookmark without a bubble to rename it or choose its folder | Built in v3.4.0 |
-| 7 | No tab search (Shift+Cmd+A) | Batch 1 |
-| 8 | The address suggestions hide the page instead of lying over it | Batch 1 |
+| 7 | No tab search (Shift+Cmd+A) | Built in v3.5.0 |
+| 8 | The address suggestions hide the page instead of lying over it | Built in v3.5.0 |
 | 9 | No stored site icons: the New Tab tiles, the history and the bookmarks show letters | Batch 1 |
-| 10 | Menu gaps: Open File, New Private Window, JavaScript Console, Clear Browsing Data, the recently visited pages in the History menu | Built in v3.2.0; New Private Window in v3.3.0 |
+| 10 | Menu gaps: Open File, New Private Window, JavaScript Console, Clear Browsing Data, the recently visited pages in the History menu | Built in v3.2.0; New Private Window in v3.3.0; Search Tabs in v3.5.0 |
 | 11 | No saved passwords and no autofill of the app's own (item 3.1; the Bitwarden extension is the way for now, item E.3) | Later |
 | 12 | Tab groups, tab hover cards, dragging a tab onto another window's strip, drag and drop in the bookmarks bar and manager, Bookmark All Tabs | Later |
 | 13 | Translate, reader mode, reading list, global media controls, a task manager, memory saver | Later |
@@ -70,8 +70,8 @@ Built in v3.3.0; the rules as built are in [browser-app-private.md](browser-app-
 
 ### 5. The bubble layer
 
-The layer, page info and the bookmark bubble are built in v3.4.0; the rules as built are in [browser-app-bubbles.md](browser-app-bubbles.md).
-Tab search and the address suggestions come in the next job.
+The layer, page info and the bookmark bubble are built in v3.4.0, tab search and the address suggestions in v3.5.0; the rules as built are in
+[browser-app-bubbles.md](browser-app-bubbles.md).
 
 One transparent view per window above the pages (as the gate overlay is), showing one bubble at a time. It closes on Escape, on a click
 outside, when the tab changes or navigates, and when the window loses focus. What it shows:
@@ -89,8 +89,7 @@ bar and manager, tab search and the History menu show it, with the letter as the
 ### 7. Menu and shortcut gaps
 
 Built in v3.2.0: File > Open File (Cmd+O), View > JavaScript Console (Option+Cmd+J), History > Clear Browsing Data (Shift+Cmd+Delete) and
-Recently Visited (without icons). Built in v3.3.0: New Private Window (Shift+Cmd+N). Still to come with its feature: Window > Search Tabs
-(Shift+Cmd+A).
+Recently Visited (without icons). Built in v3.3.0: New Private Window (Shift+Cmd+N). Built in v3.5.0: Window > Search Tabs (Shift+Cmd+A).
 
 ## To be checked by a person
 

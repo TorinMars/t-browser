@@ -67,7 +67,6 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
   const covers = new Map(); // tab id -> a view drawn over that tab's page (a crashed tab, site-host.js)
   let fullScreenId = null; // the tab whose page is in full screen: it takes the whole window
   let destroyed = false;
-  let covered = false; // item 1.5: the address suggestions are open, so the page in front is hidden and the UI beneath shows the list
   let banner = 0; // item 2.5: the height of the session banner above the page
   let rightInset = 0; // item 2.5: the width of the session panel beside the page
   let overlay = null; // item 2.5: the gate's view above the page in front (overlay.js)
@@ -108,11 +107,11 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
   function stack() {
     // (A page that is gone may still be listed for a moment, while closes finish one after the other; its view cannot be added again.)
     const active = contentsOf(model.activeId) ? views.get(model.activeId) : null;
-    for (const [id, view] of views) view.setVisible(id === model.activeId && !covered);
+    for (const [id, view] of views) view.setVisible(id === model.activeId);
     if (active) win.contentView.addChildView(active);
-    for (const [id, view] of covers) { view.setVisible(id === model.activeId && !covered); if (id === model.activeId) win.contentView.addChildView(view); }
+    for (const [id, view] of covers) { view.setVisible(id === model.activeId); if (id === model.activeId) win.contentView.addChildView(view); }
     // Item 2.5: the gate's overlay lies above the page in front.
-    if (overlay) { overlay.setVisible(Boolean(active) && !covered); win.contentView.addChildView(overlay); }
+    if (overlay) { overlay.setVisible(Boolean(active)); win.contentView.addChildView(overlay); }
     // The bubble lies above the page, a crash cover and the gate's overlay. bubbles.js shows and hides it.
     if (bubble) win.contentView.addChildView(bubble);
   }
@@ -559,8 +558,6 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     layout,
     // Item 1.4: the UI strip grows or shrinks (the bookmarks bar); the tab views follow at once.
     setTopInset(value) { topInset = value; layout(); },
-    // Item 1.5: hides the active tab's page while the address suggestions are open (a web view cannot be drawn over); false shows it again.
-    setCovered(value) { covered = value === true; stack(); },
     // Item 2.5 (overlay.js): the banner and the panel take room from the page; the overlay view goes above the page in front.
     setBannerHeight(value) { if (banner !== value) { if (value) leaveFullScreen(); banner = value; layout(); } },
     setRightInset(value) { if (rightInset !== value) { rightInset = value; layout(); } },

@@ -1,7 +1,7 @@
 'use strict';
 // The preload of the bubble view above a page (ui/bubble.html, main/bubbles.js). Only what its bubbles need: its own state, size and close,
-// the changes of the bookmark it shows and of the permissions of the site it shows. The main process checks every request again (the bubble's
-// kind and what it is about). The names match ipc-surface.js.
+// the changes of the bookmark it shows and of the permissions of the site it shows, the rows of tab search and of the address
+// suggestions. The main process checks every request again (the bubble's kind and what it is about). The names match ipc-surface.js.
 const { contextBridge, ipcRenderer } = require('electron');
 
 // The language of the Settings page, stored where i18n.js reads it before the page's scripts run (language-host.js).
@@ -29,6 +29,11 @@ contextBridge.exposeInMainWorld('tagentBrowser', Object.freeze({
     go: (windowId, id) => ipcRenderer.invoke('bubble:tab-go', number(windowId), number(id)),
     close: (windowId, id) => ipcRenderer.invoke('bubble:tab-close', number(windowId), number(id)),
     reopen: key => ipcRenderer.invoke('bubble:tab-reopen', number(key)),
+  }),
+  // The address field's suggestions.
+  suggestions: Object.freeze({
+    pick: url => ipcRenderer.invoke('bubble:pick', text(url)),
+    hover: index => ipcRenderer.invoke('bubble:hover', number(index)),
   }),
   bookmarks: Object.freeze({
     update: (id, patch) => ipcRenderer.invoke('bookmarks:update', text(id), { title: text(patch && patch.title) }),

@@ -582,7 +582,7 @@ test('the IPC surface of item 1.5: both preloads repeat the channels, and the in
     assert.ok(preload.includes(`'${channel}'`), `preload.js lacks ${channel}`);
     assert.ok(internal.includes(`'${channel}'`), `internal-preload.js lacks ${channel}`);
   }
-  for (const channel of [CHROME_CHANNELS.overlay, CHROME_CHANNELS.suggest]) {
+  for (const channel of [CHROME_CHANNELS.suggest]) {
     assert.ok(preload.includes(`'${channel}'`), `preload.js lacks ${channel}`);
     assert.ok(!internal.includes(`'${channel}'`), `the internal pages get no ${channel}`);
   }

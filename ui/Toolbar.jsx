@@ -9,7 +9,7 @@ import LinearProgress from '@mui/material/LinearProgress';
 import Paper from '@mui/material/Paper';
 import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
 import './browser-icons.jsx';
-import { addressText, isLocalFile, lockState, LOCK_LABELS, zoomLabel, canBookmark, moveHighlight, suggestionLabel, inlineCompletion, windowParts } from './model.mjs';
+import { addressText, isLocalFile, lockState, LOCK_LABELS, zoomLabel, canBookmark, moveHighlight, inlineCompletion, windowParts } from './model.mjs';
 import { PRIVATE } from './private-theme.jsx';
 import { useBubble } from './use-bubble.js';
 
@@ -186,26 +186,6 @@ function BookmarkStar({ api, tab }) {
   );
 }
 
-// The suggestions under the address field: bookmarks and history, then the search engine's (when its setting is on). The page in front is hidden
-// while the list is open (the main process does it through setOverlay), because a web view cannot be drawn over; the list is drawn by this page on
-// the dark window beneath.
-const ROW_ICONS = { bookmark: 'star', history: 'clockCircle', search: 'search' };
-function Suggestions({ items, highlight, onPick }) {
-  if (!items.length) return null;
-  return (
-    <Paper id="suggestions" role="listbox" elevation={8} onMouseDown={event => event.preventDefault()} sx={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 20, py: 1, borderRadius: '0 0 8px 8px' }}>
-      {items.map((item, index) => (
-        <Box key={`${item.kind}-${item.url}`} role="option" aria-selected={index === highlight} className={`suggestion ${item.kind}${index === highlight ? ' highlight' : ''}`} onClick={() => onPick(item)}
-          sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, height: 40, cursor: 'pointer', bgcolor: index === highlight ? 'action.selected' : 'transparent', '&:hover': { bgcolor: 'action.hover' } }}>
-          <Box sx={{ display: 'flex', color: 'text.secondary', flex: 'none' }}><Icon name={ROW_ICONS[item.kind] || 'search'} size={16} /></Box>
-          <Box className="suggestionTitle" translate="no" sx={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 'none', maxWidth: item.kind === 'search' ? '100%' : '45%' }}>{suggestionLabel(item)}</Box>
-          {item.kind !== 'search' && <Box className="suggestionUrl" translate="no" sx={{ fontSize: 12, color: 'text.secondary', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{item.url}</Box>}
-        </Box>
-      ))}
-    </Paper>
-  );
-}
-
 // Said at the right end of a private window's toolbar.
 function PrivateChip() {
   return (
@@ -227,11 +207,14 @@ export function Toolbar({ api, state, tab, zoom, zoomShown, height, panelOpen = 
   const [composing, setComposing] = useState(false); // an input method is composing (Chinese): nothing is completed or sent
   const [extending, setExtending] = useState(false); // the last change typed more at the end: only then the text is completed
   const asked = useRef(0);
-  const covering = useRef(false);
+  const listed = useRef(false); // the list was handed to the bubble over the page
+  const [width, setWidth] = useState(0); // of the address field: the list is as wide, so a change sends it again
+  const pill = useRef(null);
   const field = useRef(null);
 
   // Suggestions follow what is typed: the local ones a moment after the last key, the search engine's a little later. They are asked only while the
-  // field is being edited. The page in front is hidden while the list is open and shown again when it closes.
+  // field is being edited. The list itself lies over the page, in the bubble layer (main/bubbles.js): this page keeps the keys, the completion
+  // and the highlight, and hands over the rows.
   useEffect(() => {
     const text = draft.trim();
     const ticket = ++asked.current;
@@ -243,10 +226,23 @@ export function Toolbar({ api, state, tab, zoom, zoomShown, height, panelOpen = 
   }, [api, draft, editing, composing]); // eslint-disable-line react-hooks/exhaustive-deps
   const suggestions = [...local, ...engine.filter(row => !local.some(other => other.url === row.url))];
   const count = suggestions.length;
+  const rows = editing ? suggestions.map(({ kind, title, url }) => ({ kind, title, url })) : [];
+  const rowsKey = JSON.stringify(rows);
   useEffect(() => {
-    const open = count > 0;
-    if (open !== covering.current) { covering.current = open; api.chrome.setOverlay(open).catch(() => {}); }
-  }, [api, count]);
+    if (!rows.length) {
+      if (listed.current) { listed.current = false; api.bubble.rows(null, [], -1).catch(() => {}); }
+      return;
+    }
+    const box = pill.current.getBoundingClientRect();
+    listed.current = true;
+    api.bubble.rows({ x: box.x, y: box.y, width: box.width, height: box.height }, rows, highlight).catch(() => {});
+  }, [api, rowsKey, highlight, id, width]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const observer = new ResizeObserver(() => setWidth(pill.current ? pill.current.getBoundingClientRect().width : 0));
+    if (pill.current) observer.observe(pill.current);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => api.page.on('suggestionHover', ({ index }) => setHighlight(index)), [api]);
 
   const completion = editing && !composing && extending && highlight < 0 ? inlineCompletion(draft, local) : null;
   const shown = editing ? (completion ? completion.text : draft) : addressText(tab && tab.url);
@@ -286,7 +282,7 @@ export function Toolbar({ api, state, tab, zoom, zoomShown, height, panelOpen = 
       {tab && tab.loading
         ? <IconButton id="stop" aria-label="Stop loading" title="Stop loading" onClick={() => api.tabs.stop(id)} sx={NAV}><Icon name="close" size={20} /></IconButton>
         : <IconButton id="reload" aria-label="Reload" title="Reload" disabled={!tab} onClick={() => api.tabs.reload(id)} sx={NAV}><Icon name="reload" size={20} /></IconButton>}
-      <Paper variant="outlined" sx={{ display: 'flex', alignItems: 'center', position: 'relative', flex: 1, minWidth: 0, height: 32, borderRadius: '16px', bgcolor: 'background.default', '&:focus-within': { borderColor: 'primary.main' } }}>
+      <Paper ref={pill} id="addressField" variant="outlined" sx={{ display: 'flex', alignItems: 'center', position: 'relative', flex: 1, minWidth: 0, height: 32, borderRadius: '16px', bgcolor: 'background.default', '&:focus-within': { borderColor: 'primary.main' } }}>
         <Lock api={api} tab={tab} />
         <InputBase
           id="address"
@@ -323,7 +319,6 @@ export function Toolbar({ api, state, tab, zoom, zoomShown, height, panelOpen = 
           </ButtonBase>
         )}
         <BookmarkStar api={api} tab={tab} />
-        {editing && <Suggestions items={suggestions} highlight={highlight} onPick={item => go(item.url)} />}
       </Paper>
       <FindBar api={api} open={find.open} seed={find.seed} onClose={() => setFind(current => ({ ...current, open: false }))} />
       {parts.extensions && <StoreButton api={api} tab={tab} />}

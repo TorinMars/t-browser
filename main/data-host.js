@@ -335,16 +335,10 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
       if (internalPageOf(event) !== 'history' || holds(event.sender)) throw new Error('Not allowed');
       return clearBrowsingData(options && typeof options === 'object' ? options : {}, { history, downloads, session, extensionIds, now });
     });
-    // UI windows only: the suggestions and the overlay switch.
+    // UI windows only: the suggestions.
     ipcMain.handle(CHROME_CHANNELS.suggest, (event, text) => {
       if (!uiShell(event)) throw new Error('Not allowed');
       return suggestions({ text: str(text, 200), bookmarks, history });
-    });
-    ipcMain.handle(CHROME_CHANNELS.overlay, (event, open) => {
-      const each = uiShell(event);
-      if (!each) throw new Error('Not allowed');
-      each.tabs.setCovered(open === true);
-      return true;
     });
     createToolbarHost({
       electron, browser, settings, saveSettings, headless, bookmarks, history, control, internalPageOf, holds,

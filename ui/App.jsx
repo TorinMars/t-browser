@@ -72,7 +72,6 @@ export function App({ api }) {
 
   const chrome = (
     <Box sx={{ userSelect: 'none', cursor: 'default', color: 'text.primary', typography: 'body2', fontSize: 13 }}>
-      {/* Only the root hides its overflow: a body that did too would cut off the suggestion list, which hangs below the toolbar over the hidden page. */}
       <GlobalStyles styles={{ html: { overflow: 'hidden' }, 'html, body': { margin: 0, background: privateWindow ? PRIVATE.page : '#121212' }, 'input': { userSelect: 'text' } }} />
       <TabStrip api={api} state={state} height={STRIP_HEIGHT} windowButtons={windowButtons} privateWindow={privateWindow === true} />
       <Toolbar api={api} state={state} tab={tab} zoom={zoom} zoomShown={zoomIsShown(zoom)} height={TOOLBAR_HEIGHT} panelOpen={Boolean(gate?.panelOpen)} onPanel={sessions ? () => panel(!gate?.panelOpen) : null} privateWindow={privateWindow} />

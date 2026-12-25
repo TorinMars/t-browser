@@ -1,7 +1,7 @@
-# T-Agent Browser: the bubble layer, page info, the bookmark bubble and tab search
+# T-Agent Browser: the bubble layer, page info, the bookmark bubble, tab search and the address suggestions
 
-Items 5, 6 and 7 of [chrome-parity.md](chrome-parity.md): boxes that lie over the page, as in Chrome. The layer, page info and the bookmark
-bubble were built in v3.4.0, tab search in v3.5.0. The permission gate's
+Items 5 to 8 of [chrome-parity.md](chrome-parity.md): boxes that lie over the page, as in Chrome. The layer, page info and the bookmark
+bubble were built in v3.4.0, tab search and the suggestions in v3.5.0. The permission gate's
 overlay, the precedent, is in [browser-app-engine-connection.md](browser-app-engine-connection.md).
 
 ## Why a layer
@@ -14,10 +14,11 @@ drawn by a `WebContentsView` of its own above the page.
 - **Module** `main/bubbles.js`, one view per window, made when the first bubble opens there: the app's own page `ui/dist/bubble.html`
   (`ui/bubble-entry.jsx`, `ui/BubblePage.jsx`) with `main/bubble-preload.js`; sandboxed, context isolated, no Node, transparent, it never
   navigates and opens no window.
-- **One at a time.** Opening a bubble closes the other one. A kind (`pageInfo`, `bookmark`, `tabSearch`) has its width and side in `KINDS`, its
+- **One at a time.** Opening a bubble closes the other one. A kind (`pageInfo`, `bookmark`, `tabSearch`, `suggestions`) has its width and side in `KINDS`, its
   data in `gather()` and its screen in `SCREENS` of `BubblePage.jsx`. What differs between the kinds in opening and closing is a property of
-  the kind in `KINDS`: `ofTab` (it is about the tab in front, so a change of that tab closes it) and `holdsKeyboard` (tabs that change under it
-  leave the keyboard in it).
+  the kind in `KINDS`: `ofTab` (it is about the tab in front, so a change of that tab closes it), `holdsKeyboard` (tabs that change under it
+  leave the keyboard in it), `takesFocus` (it gets the keyboard when shown), `closeOnBlur`, `closeWithWindow`, `fromPage` (the window's page
+  hands over what it shows and closes it) and `flush` (it hangs from its anchor with no gap).
 - **Opening.** The window's page asks with the kind and the rectangle of its button. The view is added invisible with all the room below the
   button, the page draws the box and reports its natural height, and only then is the view shown and given the keyboard.
 - **Place** (`computeBounds`): 4 px under the button; page info with its left edge on the button's, the bookmark bubble with its right edge on
@@ -80,6 +81,23 @@ right edge on the button's.
   contains, counts or refreshes for a private tab.
 - **Requests** (`bubble:tab-go`, `tab-close`, `tab-reopen`) are taken only from the view that shows the list, and only for windows of its kind.
 
+## The address suggestions
+
+The list of the address field lies over the page, as wide as the field and directly under it with the lower corners rounded; the page stays
+visible around and under it. Before v3.5.0 the page in front was hidden while the list was open.
+
+- **The window's page keeps everything else** (`Toolbar.jsx`): asking for the rows, the completion, Up, Down, Return, Escape and Tab, the input
+  method. It hands the rows and the highlight to the bubble whenever they change (`bubble:rows`), and no rows when the list closes. The rows are
+  drawn by `SuggestionRows.jsx`. The New Tab page's own list stays inside that page.
+- **No keyboard.** The bubble is shown without the focus (`takesFocus`), its view does not take it on loading (`focusOnNavigation: false`), and
+  losing the focus or a window event does not close it (`closeOnBlur`, `closeWithWindow`): it closes when the window's page says so (the field
+  lost the focus, Escape, a navigation started). Rows that arrive late do not replace a bubble that has the keyboard.
+- **A press picks** (`bubble:pick`). The press takes the focus from the field, which closes the list, so the row picks at the press, and the main
+  process accepts a pick for half a second (`PICK_MS`) after the list closed. It takes only an address of the rows shown last, loads it in the
+  tab that was in front when they were shown, gives that page the keyboard and tells the field to let go.
+- **The pointer** over a row highlights it (`bubble:hover`, `suggestionHover` command), so the arrow keys go on from there.
+- A private window's list works the same; the search engine's suggestions stay off there.
+
 ## Tests
 
 `test/browser-app-bubbles.test.js` (the bounds, opening and closing, the sender checks, the data of each kind, the requests of other modules),
@@ -89,9 +107,11 @@ right edge on the button's.
 
 ## Not done
 
-- The address suggestions are not in the layer yet.
+- A press in the transparent room beside or under the suggestions does not reach what lies behind it.
+- The address field's lower corners stay rounded while the list is open.
 - Tab search has no preview of a tab and no icons for closed tabs; tabs of agent sessions are closed from it as from the strip.
 - The permissions have no icons of their own.
 - A reload of the same address leaves a bubble open.
 - To be checked by a person: the shadow and the corners, the native choice lists over the view, where the keyboard goes when a bubble closes,
-  and a click in the page, in the window's own page and in another program.
+  and a click in the page, in the window's own page and in another program; typing fast in the address field, the input method for Chinese
+  and a click on a suggestion.
