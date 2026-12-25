@@ -36,3 +36,4 @@ are files of [t-agent](https://github.com/TorinMars/t-agent).
 - **3.1.0** (2026-12-25): The app is installed and updated from its own repository and releases are plain
 - **3.2.0** (2026-12-25): Pages see Chrome's user agent, PDF files open in a tab, the person can open local files, and the menu gained Open File, JavaScript Console, Clear Browsing Data and Recently Visited
 - **3.2.1** (2026-12-25): A tab that opened a local file stays the person's until it closes, a tab still recorded never opens one, what is collected from a hidden tab stops, and local file paths are never sent for search suggestions
+- **3.2.2** (2026-12-25): Take back ends a session's recording and network capture at once, a recorded tab says so, and file: with one slash is a local file
