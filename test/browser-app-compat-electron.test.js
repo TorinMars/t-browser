@@ -152,7 +152,9 @@ test('a local file opens through File > Open File, stays out of the agent sessio
       assert.equal(local.url, address);
       assert.equal(opened.activeId, local.id);
       await until(() => ui.locator('[data-lock="file"]').count(), count => count === 1, 'the File chip');
-      assert.equal(await ui.locator('#address').inputValue(), fs.realpathSync(file));
+      // A test run has no window focus to move: the field, focused since the blank first tab, is left so it shows the tab's address.
+      await ui.locator('#address').blur();
+      await until(() => ui.locator('#address').inputValue(), value => value === fs.realpathSync(file), 'the path in the address field');
       const seen = () => app.evaluate(() => globalThis.__taTest.tabHost.tabs().map(tab => tab.url));
       assert.deepEqual(await seen(), [`${base}/a.html`]);
 
