@@ -195,7 +195,7 @@ test('Escape, a lost focus, the window and the tab close it; after Escape the pa
 });
 
 test('the anchor pressed again closes it, also when the press took the focus first', async () => {
-  const { open, show, view, state, clock } = setup();
+  const { open, show, view, state, clock, tabEvent } = setup();
   await open('pageInfo');
   await show();
   assert.deepEqual(await open('pageInfo'), { open: false });
@@ -210,6 +210,11 @@ test('the anchor pressed again closes it, also when the press took the focus fir
   view().webContents.emit('blur');
   clock.value += 1000;
   assert.deepEqual(await open('pageInfo'), { open: true }, 'a later press opens');
+  // A tab change takes the focus first and is told afterwards: no press of the button blurred that bubble.
+  await show();
+  view().webContents.emit('blur');
+  tabEvent('activated', { id: 1 });
+  assert.deepEqual(await open('pageInfo'), { open: true });
 });
 
 test('a tab changed while the data was read opens nothing; a page without a bubble of that kind opens nothing', async () => {

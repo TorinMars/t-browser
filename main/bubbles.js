@@ -219,6 +219,9 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
   browser.onShellTabEvent((shell, name, payload) => {
     const entry = entries.get(shell.id);
     if (!entry) return;
+    // A tab change moves the focus before it is told, so the bubble may already be closed as if by a click elsewhere: that was no press of its
+    // button, and the next press opens.
+    if (name === EVENTS.activated || name === EVENTS.closed || name === EVENTS.url) entry.lastBlur = null;
     if (name === EVENTS.activated && entry.pending) { entry.pending = null; entry.ticket += 1; }
     const current = entry.current;
     if (!current) return;
