@@ -10,6 +10,7 @@
 | [browser-app-sites.md](docs/design/browser-app-sites.md) | What websites may do, failed pages, sign-in, clearing browsing data. |
 | [browser-app-diagnostics.md](docs/design/browser-app-diagnostics.md) | What is recorded about errors, and the local debug log. |
 | [browser-app-updates.md](docs/design/browser-app-updates.md) | How a Mac installs and updates the app. |
+| [chrome-parity.md](docs/design/chrome-parity.md) | What Chrome has that the app lacks: what is planned, in which order, and what will not be done. |
 | [repository-and-releases.md](docs/design/repository-and-releases.md) | The two repositories, the copies and how a release is made. |
 
 ## Paths

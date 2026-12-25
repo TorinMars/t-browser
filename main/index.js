@@ -28,6 +28,7 @@ const { createPageMenu } = require('./context-menu');
 const { createTabMenus, tabMenuHandlers } = require('./tab-menus');
 const { createBookmarkMenus } = require('./bookmark-menus');
 const { chosenPaths } = require('./downloads');
+const { chromeUserAgent } = require('./user-agent');
 
 registerInternalScheme(); // item 1.5: tagent-browser:// must be declared before the app is ready
 
@@ -35,6 +36,9 @@ registerInternalScheme(); // item 1.5: tagent-browser:// must be declared before
 // ~/Library/Application Support/T-Agent Browser (the productName), and the profile's cookies and storage are in its "Default" folder.
 if (process.env.TAGENT_BROWSER_USER_DATA) app.setPath('userData', path.resolve(process.env.TAGENT_BROWSER_USER_DATA));
 app.setPath('sessionData', path.join(app.getPath('userData'), 'Default'));
+// Pages see Chrome's user agent (user-agent.js). Set before any session or window exists, so every one of them, and the app's own requests
+// through a session, use it.
+app.userAgentFallback = chromeUserAgent(app.userAgentFallback);
 
 const PROFILE_PARTITION = 'persist:tagent-browser';
 const headless = process.env.TAGENT_BROWSER_HEADLESS === '1';
