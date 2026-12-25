@@ -50,6 +50,7 @@ install on it (`onSetup`) and what they drop when it ends (`onEnd`).
 | `gestures.js`, `page-actions.js` | swipe, find, zoom, print | yes, zoom in memory | pages work as normal |
 | `menu.js`, `links.js` | the menu bar, opening addresses | the menu acts on the window in front | links from outside use a normal window |
 | `context-menu.js`, `tab-menus.js`, `bookmark-menus.js` | right click menus | yes | |
+| `bubbles.js` | page info and the bookmark bubble | yes, own cookies and answers | the person's own, nothing written but a bookmark |
 | `overlay.js` | the agent gate over a tab | no | no agent sessions there |
 | `bridge-host.js`, `bridge-commands.js`, recorder | what agent sessions see and do | no | rule above |
 | `extensions.js` | Chrome extensions | no | rule above |

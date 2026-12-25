@@ -1,0 +1,72 @@
+# T-Agent Browser: the bubble layer, page info and the bookmark bubble
+
+Items 5 and 6 of [chrome-parity.md](chrome-parity.md): boxes that lie over the page, as in Chrome. Built in v3.4.0. The permission gate's
+overlay, the precedent, is in [browser-app-engine-connection.md](browser-app-engine-connection.md).
+
+## Why a layer
+
+A window's own page (tab strip, toolbar, bookmarks bar) lies under the tabs' views, so nothing it draws can lie over a web page. A bubble is
+drawn by a `WebContentsView` of its own above the page.
+
+## The layer as built
+
+- **Module** `main/bubbles.js`, one view per window, made when the first bubble opens there: the app's own page `ui/dist/bubble.html`
+  (`ui/bubble-entry.jsx`, `ui/BubblePage.jsx`) with `main/bubble-preload.js`; sandboxed, context isolated, no Node, transparent, it never
+  navigates and opens no window.
+- **One at a time.** Opening a bubble closes the other one. A kind (`pageInfo`, `bookmark`) has its width and side in `KINDS`, its data in
+  `gather()` and its screen in `SCREENS` of `BubblePage.jsx`; a new kind (tab search, the suggestions) is those three.
+- **Opening.** The window's page asks with the kind and the rectangle of its button. The view is added invisible with all the room below the
+  button, the page draws the box and reports its natural height, and only then is the view shown and given the keyboard.
+- **Place** (`computeBounds`): 4 px under the button; page info with its left edge on the button's, the bookmark bubble with its right edge on
+  it; 350 px wide with 12 px of transparent room around for the shadow; kept inside the window. A box taller than the room scrolls.
+- **Stacking.** Above the page, a crash cover and the gate's overlay (`tabs.setBubbleView`); `layout()` does not size it.
+- **Closing.** Escape; the close button; the bubble loses the focus or the transparent room around it is pressed (a click outside); the button
+  is pressed again; another tab comes to the front, the tab closes or goes to another address; the window loses the focus, is resized or
+  moved, enters or leaves full screen, or closes. The window's page is told (`bubble` command), so the button looks pressed. After Escape,
+  Done, Remove and the close button the keyboard goes back to the page. Tab stays inside the box.
+- **Who may ask.** `bubble:open` answers the main frame of a window's page; `bubble:state`, `size` and `draft` the main frame of a bubble view
+  of a known window. A bubble gets only the data of its own kind for the tab in front of its window. The other requests it makes are taken for
+  what it shows and nothing else: `bookmarks:update`, `move` and `remove` for its bookmark, `site:set` and `remove` for its site,
+  `chrome:site-settings` for its site.
+- **Not a tab.** Agent sessions, the recorder and the extension host see only the tabs of a window, so they never see a bubble. A session
+  holding the tab does not stop the person from opening one, or from changing the site's permissions in it.
+- **Private windows** have their own view, marked as private so nothing of it is recorded. It reads the private session's cookies and the
+  permission answers kept in memory for it; nothing it shows is written to the profile.
+
+## Page info (the lock)
+
+For `http` and `https` pages. The lock of the browser's other pages does what it did (the site settings; the "File" chip cannot be pressed).
+An `http` page shows "Not secure" in words beside the warning sign.
+
+- The host and a close button.
+- The connection: secure (https), not secure (http), or a certificate problem (the tab's `certificateError`). While the certificate warning
+  itself is shown, the bubble says only that the certificate could not be checked: nobody has chosen to open the site yet.
+- **Permissions**: each permission of the site with a saved answer (names as on the Site settings page), with Ask, Allow or Block, and "Reset
+  permissions". A row set to Ask stays until the bubble is opened again. A change also ends what was allowed "this time".
+- **Cookies and site data**: the number of cookies the tab's own session would send to the address. No names, no values.
+- **Site settings**: opens the Site settings page at the site. Not in a private window, where that page would show the profile's answers.
+
+## The bookmark bubble (the star, Cmd+D)
+
+- On a page that is not bookmarked the bookmark is added to the bookmarks bar at once and the bubble says "Bookmark added"; on a bookmarked
+  page it says "Edit bookmark". With several bookmarks of one address it edits the one `bookmarks:state` names. A press of the filled star no
+  longer removes: that is "Remove".
+- **Name** (selected) and **Folder** (every folder, indented by depth). Done or Return save. A click outside, or anything else that closes the
+  bubble, saves too; Escape does not (a bookmark just added stays). While typing, the fields are only told to the main process (`bubble:draft`),
+  which keeps them in memory; the store, and with it the engine, is written once.
+- Cmd+D is the menu's action in the main process: it adds the bookmark and asks the window's page (`bookmarkBubble` command) to open the bubble
+  at the star, which alone knows where that is.
+
+## Tests
+
+`test/browser-app-bubbles.test.js` (the bounds, opening and closing, the sender checks, the data of each kind, the requests of other modules),
+`test/browser-app-ui-browser.test.js` (the built pages: the lock, the star, both bubbles, Chinese) and
+`test/browser-app-bubbles-electron.test.js` (the real app).
+
+## Not done
+
+- Tab search and the address suggestions are not in the layer yet.
+- The permissions have no icons of their own.
+- A reload of the same address leaves a bubble open.
+- To be checked by a person: the shadow and the corners, the native choice lists over the view, where the keyboard goes when a bubble closes,
+  and a click in the page, in the window's own page and in another program.

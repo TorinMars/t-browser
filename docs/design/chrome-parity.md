@@ -20,8 +20,8 @@ Web Store, English and Chinese. Chrome has no counterpart to the agent sessions 
 | 2 | A PDF link is downloaded: there is no PDF viewer in a tab | Built in v3.2.0 |
 | 3 | Local files cannot be opened (`file:`, File > Open File, a document from Finder) | Built in v3.2.0 |
 | 4 | No private window | Built in v3.3.0 |
-| 5 | The lock opens the Site settings page; there is no page info bubble | Batch 1 |
-| 6 | Cmd+D adds the bookmark without a bubble to rename it or choose its folder | Batch 1 |
+| 5 | The lock opens the Site settings page; there is no page info bubble | Built in v3.4.0 |
+| 6 | Cmd+D adds the bookmark without a bubble to rename it or choose its folder | Built in v3.4.0 |
 | 7 | No tab search (Shift+Cmd+A) | Batch 1 |
 | 8 | The address suggestions hide the page instead of lying over it | Batch 1 |
 | 9 | No stored site icons: the New Tab tiles, the history and the bookmarks show letters | Batch 1 |
@@ -69,6 +69,9 @@ Built in v3.3.0; the rules as built are in [browser-app-private.md](browser-app-
 - A tab cannot move between a private and a normal window. The browser's own pages (History, Settings and the others) open in a normal window.
 
 ### 5. The bubble layer
+
+The layer, page info and the bookmark bubble are built in v3.4.0; the rules as built are in [browser-app-bubbles.md](browser-app-bubbles.md).
+Tab search and the address suggestions come in the next job.
 
 One transparent view per window above the pages (as the gate overlay is), showing one bubble at a time. It closes on Escape, on a click
 outside, when the tab changes or navigates, and when the window loses focus. What it shows:
