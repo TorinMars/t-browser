@@ -122,7 +122,7 @@ test('T-Agent Browser menus: the page, the tabs, pinned tabs, sound, many tabs a
 
       await forget();
       await rightClick(page, '#link');
-      assert.deepEqual((await lastMenu('page')).labels, ['Open Link in New Tab', 'Open Link in New Window', 'Copy Link Address', 'Save Link As\u2026', '-', 'Inspect']);
+      assert.deepEqual((await lastMenu('page')).labels, ['Open Link in New Tab', 'Open Link in New Window', 'Open Link in Private Window', 'Copy Link Address', 'Save Link As\u2026', '-', 'Inspect']);
       await choose('Copy Link Address');
       assert.equal(await app.evaluate(() => globalThis.__copied), `${base}/other.html`);
       await choose('Open Link in New Tab');
