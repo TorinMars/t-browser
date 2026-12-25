@@ -40,3 +40,4 @@ are files of [t-agent](https://github.com/TorinMars/t-agent).
 - **3.2.1** (2026-12-25): A tab that opened a local file stays the person's until it closes, a tab still recorded never opens one, what is collected from a hidden tab stops, and local file paths are never sent for search suggestions
 - **3.2.2** (2026-12-25): Take back ends a session's recording and network capture at once, a recorded tab says so, and file: with one slash is a local file
 - **3.3.0** (2026-12-25): Private windows: File > New Private Window keeps no history, cookies or tabs, and agent sessions and extensions cannot see it
+- **3.4.0** (2026-12-25): Page info opens at the lock and a bookmark bubble at the star and Cmd+D, both over the page
