@@ -399,6 +399,10 @@
 // An entry here wins over the same key in t-agent's copy (vendor/t-agent/public/js/i18n-zh-ui.js). After a change, run `npm run build:browser-ui`.
 // Chinese characters belong only in dictionary files.
 I18n.add({
+  'JavaScript Console': 'JavaScript \u63a7\u5236\u53f0',
+  'Clear Browsing Data\u2026': '\u6e05\u9664\u6d4f\u89c8\u6570\u636e\u2026',
+  'Recently Visited': '\u6700\u8fd1\u8bbf\u95ee\u7684\u7f51\u9875',
+  'No Recently Visited Pages': '\u6ca1\u6709\u6700\u8fd1\u8bbf\u95ee\u7684\u7f51\u9875',
   'Open File\u2026': '\u6253\u5f00\u6587\u4ef6\u2026',
   'Open File': '\u6253\u5f00\u6587\u4ef6',
   'All supported files': '\u6240\u6709\u652f\u6301\u7684\u6587\u4ef6',
@@ -6680,6 +6684,10 @@ I18n.add({
 // An entry here wins over the same key in t-agent's copy (vendor/t-agent/public/js/i18n-zh-ui.js). After a change, run `npm run build:browser-ui`.
 // Chinese characters belong only in dictionary files.
 I18n.add({
+  'JavaScript Console': 'JavaScript \u63a7\u5236\u53f0',
+  'Clear Browsing Data\u2026': '\u6e05\u9664\u6d4f\u89c8\u6570\u636e\u2026',
+  'Recently Visited': '\u6700\u8fd1\u8bbf\u95ee\u7684\u7f51\u9875',
+  'No Recently Visited Pages': '\u6ca1\u6709\u6700\u8fd1\u8bbf\u95ee\u7684\u7f51\u9875',
   'Open File\u2026': '\u6253\u5f00\u6587\u4ef6\u2026',
   'Open File': '\u6253\u5f00\u6587\u4ef6',
   'All supported files': '\u6240\u6709\u652f\u6301\u7684\u6587\u4ef6',

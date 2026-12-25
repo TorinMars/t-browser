@@ -354,3 +354,59 @@ test('File > Open File is Cmd+O; a local file zooms without a remembered level',
   assert.equal(win.zoomFactor, 1.1);
   assert.deepEqual(Object.keys(memory.files), []);
 });
+
+test('the menu gaps: JavaScript Console, Clear Browsing Data and the recently visited pages', () => {
+  assert.equal(byId('javaScriptConsole').accelerator, 'Alt+CmdOrCtrl+J');
+  assert.equal(byId('clearBrowsingData').accelerator, 'CmdOrCtrl+Shift+Backspace');
+  assert.equal(byId('recentlyVisited').enabled, false);
+  const visited = Array.from({ length: 12 }, (_, at) => ({ url: `https://v${at}.test/`, title: at ? `Page ${at} & more` : '' }));
+  const history = buildTemplate({ visited }).find(item => item.id === 'history').submenu;
+  assert.deepEqual(history.slice(-2).map(item => item.id), ['recentlyClosed', 'recentlyVisited']);
+  const pages = history.at(-1).submenu;
+  assert.equal(pages.length, 10);
+  assert.equal(pages[0].label, 'https://v0.test/');
+  assert.equal(pages[1].label, 'Page 1 && more');
+  assert.deepEqual([pages[1].action, pages[1].args], ['openVisited', ['https://v1.test/']]);
+  assert.equal(buildTemplate({ visited: [{ url: `https://a.test/${'x'.repeat(200)}` }] }).find(item => item.id === 'history').submenu.at(-1).submenu[0].label.length, 60);
+});
+
+test('JavaScript Console opens the developer tools and shows the Console panel; a visited page opens in a new tab', () => {
+  const ran = [];
+  const contents = Object.assign(new (require('node:events').EventEmitter)(), {
+    opened: false,
+    isDevToolsOpened() { return this.opened; },
+    openDevTools() { this.opened = true; this.emit('devtools-opened'); },
+    devToolsWebContents: { executeJavaScript: code => { ran.push(code); return Promise.resolve(); } },
+  });
+  const created = [];
+  const dispatcher = createDispatcher({ current: () => ({ tabs: { create: url => created.push(url) }, contents: () => contents }), zoom: {} });
+  dispatcher.dispatch('javaScriptConsole');
+  dispatcher.dispatch('javaScriptConsole');
+  assert.deepEqual(ran, ['DevToolsAPI.showPanel("console")', 'DevToolsAPI.showPanel("console")']);
+  dispatcher.dispatch('openVisited', 'https://a.test/');
+  assert.deepEqual(created, ['https://a.test/']);
+});
+
+test('the history gives the pages visited last, each once; Clear Browsing Data opens the history page with its dialog', async () => {
+  const { createHistory } = require('../main/history');
+  const history = createHistory({ file: ':memory:' });
+  history.addVisit('https://a.test/', 'A', 1000);
+  history.addVisit('https://b.test/', 'B', 2000);
+  history.addVisit('https://a.test/', 'A', 3000);
+  assert.deepEqual(history.recent(10).map(entry => entry.title), ['A', 'B']);
+  assert.equal(history.recent(1).length, 1);
+  history.close();
+
+  const { openClearData } = require('../main/data-host');
+  const calls = [];
+  const shell = tabs => ({ ready: Promise.resolve(), tabs: {
+    list: () => ({ tabs, activeId: tabs[0].id }),
+    create: (...args) => { calls.push(['create', ...args]); return {}; },
+    activate: id => calls.push(['activate', id]),
+    contentsFor: () => ({ loadURL: url => { calls.push(['load', url]); return Promise.resolve(); } }),
+  } });
+  const clear = 'tagent-browser://history/?clear=1';
+  await openClearData({ frontWindow: () => shell([{ id: 1, url: 'https://a.test/' }]) });
+  await openClearData({ frontWindow: () => shell([{ id: 1, url: 'https://a.test/' }, { id: 2, url: 'tagent-browser://history/' }]) });
+  assert.deepEqual(calls, [['create', clear, { internal: true }], ['activate', 2], ['load', clear]]);
+});

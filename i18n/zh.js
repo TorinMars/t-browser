@@ -2,6 +2,10 @@
 // An entry here wins over the same key in t-agent's copy (vendor/t-agent/public/js/i18n-zh-ui.js). After a change, run `npm run build:browser-ui`.
 // Chinese characters belong only in dictionary files.
 I18n.add({
+  'JavaScript Console': 'JavaScript 控制台',
+  'Clear Browsing Data\u2026': '清除浏览数据\u2026',
+  'Recently Visited': '最近访问的网页',
+  'No Recently Visited Pages': '没有最近访问的网页',
   'Open File\u2026': '打开文件\u2026',
   'Open File': '打开文件',
   'All supported files': '所有支持的文件',

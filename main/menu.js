@@ -15,7 +15,7 @@ const i18n = require('./i18n');
 const ACTIONS = Object.freeze([
   'newTab', 'newWindow', 'reopenClosed', 'openLocation', 'openFile', 'closeTab', 'closeWindow', 'print',
   'openSettings', 'find', 'findNext', 'findPrevious',
-  'reload', 'forceReload', 'stop', 'actualSize', 'zoomIn', 'zoomOut', 'devTools',
+  'reload', 'forceReload', 'stop', 'actualSize', 'zoomIn', 'zoomOut', 'devTools', 'javaScriptConsole', 'clearBrowsingData', 'openVisited',
   'back', 'forward', 'home', 'bookmarkThisPage', 'toggleBookmarksBar', 'openHistory', 'openDownloads', 'openBookmarks', 'openImport',
   'selectNextTab', 'selectPreviousTab', 'selectTab', 'selectLastTab', 'openExtensions', 'openPairing', 'help', 'makeDefaultBrowser',
   'siteSettings',
@@ -27,8 +27,12 @@ const ACTIONS = Object.freeze([
 // accelerator when acceleratorWorksWhenHidden is set).
 const twin = (id, accelerator, action, args) => ({ id, label: id, accelerator, action, ...(args ? { args } : {}), hidden: true });
 
-// Tabs and pages: Save Page As, View Source, Duplicate, Pin and Mute, and the closed tabs of the History menu. Added to the template below.
-function addTabItems(template, closedTabs) {
+// A title (else the address) as a menu label: the person's own text, cut, with "&" kept as it is.
+const pageLabel = entry => String(entry.title || entry.url).slice(0, 60).replace(/&/g, '&&');
+
+// Tabs and pages: Save Page As, View Source, Duplicate, Pin and Mute, and the closed tabs and visited pages of the History menu. Added to the
+// template below.
+function addTabItems(template, closedTabs, visited) {
   const menu = id => template.find(item => item.id === id).submenu;
   const insert = (items, afterId, ...added) => { items.splice(items.findIndex(item => item.id === afterId) + 1, 0, ...added); };
   insert(menu('file'), 'openLocation', { id: 'savePage', label: 'Save Page As\u2026', accelerator: 'CmdOrCtrl+S', action: 'savePage' });
@@ -39,16 +43,20 @@ function addTabItems(template, closedTabs) {
     { id: 'pinTab', label: 'Pin or Unpin Tab', action: 'pinTab' },
     { id: 'muteTab', label: 'Mute or Unmute Tab', action: 'muteTab' });
   const closed = closedTabs.slice(0, 10).map((entry, back) => ({
-    id: `closedTab${back}`, user: true, label: String(entry.title || entry.url).slice(0, 60).replace(/&/g, '&&'), action: 'reopenClosedEntry', args: [back],
+    id: `closedTab${back}`, user: true, label: pageLabel(entry), action: 'reopenClosedEntry', args: [back],
   }));
   menu('history').push({ id: 'sepClosed', type: 'separator' }, ...(closed.length
     ? [{ id: 'recentlyClosed', label: 'Recently Closed', submenu: closed }]
     : [{ id: 'recentlyClosed', label: 'No Recently Closed Tabs', action: 'reopenClosedEntry', enabled: false }]));
+  const pages = visited.slice(0, 10).map((entry, at) => ({ id: `visitedPage${at}`, user: true, label: pageLabel(entry), action: 'openVisited', args: [entry.url] }));
+  menu('history').push(...(pages.length
+    ? [{ id: 'recentlyVisited', label: 'Recently Visited', submenu: pages }]
+    : [{ id: 'recentlyVisited', label: 'No Recently Visited Pages', action: 'openVisited', enabled: false }]));
   return template;
 }
 
 // The menu as data. Item fields: id (unique), label, accelerator, role | action (+ args), hidden, type: 'separator', submenu.
-function buildTemplate({ appName = 'T-Agent Browser', closedTabs = [] } = {}) {
+function buildTemplate({ appName = 'T-Agent Browser', closedTabs = [], visited = [] } = {}) {
   const sep = id => ({ id, type: 'separator' });
   const tabByNumber = [1, 2, 3, 4, 5, 6, 7, 8].map(n => twin(`selectTab${n}`, `CmdOrCtrl+${n}`, 'selectTab', [n - 1]));
   return addTabItems([
@@ -121,6 +129,7 @@ function buildTemplate({ appName = 'T-Agent Browser', closedTabs = [] } = {}) {
         { id: 'fullScreen', label: 'Enter Full Screen', accelerator: 'Ctrl+CmdOrCtrl+F', role: 'togglefullscreen' },
         sep('sepViewDev'),
         { id: 'devTools', label: 'Developer Tools', accelerator: 'Alt+CmdOrCtrl+I', action: 'devTools' },
+        { id: 'javaScriptConsole', label: 'JavaScript Console', accelerator: 'Alt+CmdOrCtrl+J', action: 'javaScriptConsole' },
       ],
     },
     {
@@ -132,6 +141,7 @@ function buildTemplate({ appName = 'T-Agent Browser', closedTabs = [] } = {}) {
         { id: 'home', label: 'Home', accelerator: 'CmdOrCtrl+Shift+H', action: 'home' }, // a placeholder start page
         sep('sepHistoryAll'),
         { id: 'showHistory', label: 'Show Full History', accelerator: 'CmdOrCtrl+Y', action: 'openHistory' }, // item 1.5: tagent-browser://history
+        { id: 'clearBrowsingData', label: 'Clear Browsing Data\u2026', accelerator: 'CmdOrCtrl+Shift+Backspace', action: 'clearBrowsingData' },
       ],
     },
     {
@@ -166,7 +176,7 @@ function buildTemplate({ appName = 'T-Agent Browser', closedTabs = [] } = {}) {
         { id: 'helpPlaceholder', label: `${appName} Help`, action: 'help' }, // a placeholder until there is a help page
       ],
     },
-  ], closedTabs);
+  ], closedTabs, visited);
 }
 
 // Every item of the template, submenus flattened, in order.
@@ -259,6 +269,16 @@ function createDispatcher({ current, zoom, openWindow = () => {}, handlers = {} 
       if (contents.isDevToolsOpened()) contents.closeDevTools(); else contents.openDevTools({ mode: 'detach' });
     }),
 
+    // The developer tools with the Console in front (also when they are open already).
+    javaScriptConsole: onTab(contents => {
+      const show = () => { contents.devToolsWebContents?.executeJavaScript('DevToolsAPI.showPanel("console")').catch(() => {}); };
+      if (contents.isDevToolsOpened()) { show(); return; }
+      contents.once('devtools-opened', show);
+      contents.openDevTools({ mode: 'detach' });
+    }),
+    clearBrowsingData: () => {}, // replaced by the data host (data-host.js) through `handlers`
+    openVisited: url => { const shell = current(); if (shell) shell.tabs.create(url); else openWindow(url); },
+
     back: onWindow(shell => shell.tabs.back(activeId(shell))),
     forward: onWindow(shell => shell.tabs.forward(activeId(shell))),
     home: onWindow(shell => shell.tabs.navigate(activeId(shell), NEW_TAB_URL)), // the New Tab page
@@ -340,9 +360,9 @@ function toElectronItems(items, dispatch, t = text => text) {
 }
 
 // The Electron part: builds and sets the application menu. `dispatcher` is createDispatcher(...).
-function installMenu(dispatcher, { appName, closedTabs } = {}) {
+function installMenu(dispatcher, { appName, closedTabs, visited } = {}) {
   const { Menu } = require('electron');
-  const menu = Menu.buildFromTemplate(toElectronItems(buildTemplate({ appName, closedTabs }), dispatcher.dispatch, i18n.t));
+  const menu = Menu.buildFromTemplate(toElectronItems(buildTemplate({ appName, closedTabs, visited }), dispatcher.dispatch, i18n.t));
   Menu.setApplicationMenu(menu);
   return menu;
 }

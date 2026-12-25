@@ -177,3 +177,20 @@ test('a local file opens through File > Open File, stays out of the agent sessio
     });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('History: a visited page is in Recently Visited, and Clear Browsing Data opens its dialog', { timeout: 120000 }, async t => {
+  await withApp(t, { '/seen.html': { body: '<!doctype html><title>Seen page</title>' } }, async ({ app, ui, open, base }) => {
+    await open(`${base}/seen.html`);
+    const labels = () => app.evaluate(({ Menu }) => {
+      const item = Menu.getApplicationMenu().getMenuItemById('recentlyVisited');
+      return item.submenu ? item.submenu.items.map(each => each.label) : [];
+    });
+    await until(labels, list => list.includes('Seen page'), 'the visited page in the menu');
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('clearBrowsingData').click());
+    await until(() => ui.evaluate(() => window.tagentBrowser.tabs.list()), list => list.tabs.some(tab => tab.url === 'tagent-browser://history/?clear=1'), 'the history page');
+    await until(() => app.evaluate(async ({ webContents }) => {
+      const page = webContents.getAllWebContents().find(each => each.getURL().startsWith('tagent-browser://history/'));
+      return page ? page.executeJavaScript('Boolean(document.querySelector(\'[role="dialog"]\'))') : false;
+    }), Boolean, 'its dialog');
+  });
+});

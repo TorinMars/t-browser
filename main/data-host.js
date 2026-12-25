@@ -134,6 +134,21 @@ function openInternal(browser, name) {
   return Boolean(shell.tabs.create(url));
 }
 
+// History > Clear Browsing Data: the history page with its dialog open (the address the Settings page uses too). The query is kept, which
+// opening a page by name would drop.
+async function openClearData(browser) {
+  const url = `${internalPageUrl('history')}?clear=1`;
+  const shell = browser.frontWindow() || browser.openWindow({});
+  await shell.ready;
+  const { tabs, activeId } = shell.tabs.list();
+  const active = tabs.find(tab => tab.id === activeId);
+  const reuse = tabs.find(tab => internalPageName(tab.url) === 'history') || (active && (!active.url || active.url === ABOUT_BLANK) ? active : null);
+  if (!reuse) return Boolean(shell.tabs.create(url, { internal: true }));
+  shell.tabs.activate(reuse.id);
+  shell.tabs.contentsFor(reuse.id)?.loadURL(url).catch(() => {});
+  return true;
+}
+
 // createDataHost({ electron, session, browser, userData, settings, saveSettings, headless })
 //   electron       { app, ipcMain, webContents, shell, Notification }
 //   session        the profile's session (history and downloads are the profile's)
@@ -160,7 +175,8 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
 
   const bookmarkListeners = new Set(); // the sync with the engine (bookmark-sync.js, through bridge-host.js)
   const bookmarks = createBookmarkStore({ dir: userData, fs, onChange: () => { notify(DATA_EVENTS.bookmarks); for (const listener of bookmarkListeners) listener(); } });
-  const history = createHistory({ file: historyFile(userData), onChange: () => notify(DATA_EVENTS.history) });
+  const historyListeners = new Set(); // the History menu's "Recently Visited"
+  const history = createHistory({ file: historyFile(userData), onChange: () => { notify(DATA_EVENTS.history); for (const listener of historyListeners) listener(); } });
   const downloads = createDownloadList({ dir: userData, fs, onChange: () => notify(DATA_EVENTS.downloads) });
 
   installInternalPages(session);
@@ -310,6 +326,7 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
     openDownloads: () => { openInternal(browser, 'downloads'); },
     openBookmarks: () => { openInternal(browser, 'bookmarks'); },
     openImport: () => { openInternal(browser, 'import'); },
+    clearBrowsingData: () => { void openClearData(browser); },
     // Cmd+D: bookmarks the page in front (it does nothing when it is bookmarked already, as in Chrome the bubble only edits).
     bookmarkThisPage: () => {
       const each = front();
@@ -324,6 +341,7 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
     menuHandlers,
     stores: { bookmarks, history, downloads },
     onBookmarksChange: listener => { bookmarkListeners.add(listener); },
+    onHistoryChange: listener => { historyListeners.add(listener); },
     settingsChanged: () => notify(DATA_EVENTS.settings),
     control,
     flush: () => { downloads.flush(); },
@@ -331,4 +349,4 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
   };
 }
 
-module.exports = { createDataApi, createSettingsApi, createNotifier, openInternal, createDataHost };
+module.exports = { createDataApi, createSettingsApi, createNotifier, openInternal, openClearData, createDataHost };

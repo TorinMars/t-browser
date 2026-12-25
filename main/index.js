@@ -177,13 +177,24 @@ app.whenReady().then(async () => {
   const dispatcher = createDispatcher({
     current: () => windowFacade(browser.frontWindow()),
     zoom,
-    openWindow: () => browser.openWindow({}),
+    openWindow: url => browser.openWindow(url ? { startUrl: url } : {}),
     handlers: { openFile: () => { void chooseFile(); }, makeDefaultBrowser: () => { makeDefault(); }, newWindow: () => { browser.openWindow({}); }, reopenClosed: () => { browser.reopenClosed(); }, openExtensions: () => { extensionHost.openManager(); }, toggleBookmarksBar: () => { browser.toggleBookmarksBar(); }, ...bridge.menuHandlers, ...data.menuHandlers, ...tabMenuHandlers({ browser, actions: tabActions, pages: pageMenu }), ...siteHost.menuHandlers },
   });
   registerPageIpc({ dispatcher, shellOf: browser.shellOf });
   watchTabs({ session: profile, zoom, shells: browser.allShells });
-  const appMenu = () => installMenu(dispatcher, { closedTabs: browser.closedList(10) });
+  const visitedPages = () => data.stores.history.recent(10);
+  let shownVisited = '';
+  const appMenu = () => {
+    const visited = visitedPages();
+    shownVisited = JSON.stringify(visited);
+    installMenu(dispatcher, { closedTabs: browser.closedList(10), visited });
+  };
   appMenu();
+  // The menu follows the history, at most about once a second, and only when its list of pages changes.
+  let menuTimer = null;
+  data.onHistoryChange(() => {
+    menuTimer ||= setTimeout(() => { menuTimer = null; if (JSON.stringify(visitedPages()) !== shownVisited) appMenu(); }, 1000);
+  });
   browser.onClosedChange(() => setImmediate(appMenu));
   i18n.onLanguageChange(appMenu); // the Language setting: the menu bar is built again
   // The last session comes back (windows, tabs, the active tab); the start page of the environment joins it as one more tab.
@@ -207,7 +218,7 @@ app.whenReady().then(async () => {
   app.on('activate', () => { if (!browser.windowCount()) browser.openWindow({}); });
   bridge.start();
   // The session is written one last time as the app quits, and never again: the windows that close during the quit must not empty it.
-  app.on('before-quit', () => { browser.flushSession(); browser.stopSession(); data.flush(); data.stop(); bridge.stop(); diagnostics.stop(); debugLog.stop(); });
+  app.on('before-quit', () => { clearTimeout(menuTimer); browser.flushSession(); browser.stopSession(); data.flush(); data.stop(); bridge.stop(); diagnostics.stop(); debugLog.stop(); });
 });
 
 // A Mac browser stays running without windows; elsewhere the app quits with its last window.
