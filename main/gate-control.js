@@ -201,7 +201,10 @@ function createGateControl({ host, shared, emit = () => {}, onChange = () => {},
 
   // Everything the banner, the panel and the overlay draw for one tab.
   function view(id) {
-    if (id === null || !host.tab(id)) return null;
+    if (id === null) return null;
+    // A tab no session may see because of a local file (sessionMaySee of bridge-host.js): the panel says why.
+    if (host.personOnly?.(id)) return { tabId: id, controlled: false, handable: false, local: true };
+    if (!host.tab(id)) return null;
     if (!owners.has(id)) return { tabId: id, controlled: false, handable: /^https?:\/\//i.test(String(host.tab(id).url || '')) };
     const drawn = gate.view(id);
     const key = owners.get(id);

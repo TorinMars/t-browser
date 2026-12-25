@@ -411,6 +411,7 @@ I18n.add({
   'Images': '\u56fe\u7247',
   'Text files': '\u6587\u672c\u6587\u4ef6',
   'Audio and video': '\u97f3\u9891\u548c\u89c6\u9891',
+  'This tab has opened a file on this computer, so it stays yours. To hand a page to a session, open it in a new tab.': '\u8fd9\u4e2a\u6807\u7b7e\u9875\u6253\u5f00\u8fc7\u672c\u673a\u4e0a\u7684\u6587\u4ef6\uff0c\u6240\u4ee5\u5b83\u53ea\u5f52\u4f60\u4f7f\u7528\u3002\u8981\u628a\u7f51\u9875\u4ea4\u7ed9\u4f1a\u8bdd\uff0c\u8bf7\u5728\u65b0\u6807\u7b7e\u9875\u4e2d\u6253\u5f00\u5b83\u3002',
   'This file cannot be found': '\u627e\u4e0d\u5230\u8fd9\u4e2a\u6587\u4ef6',
   'It may have been moved, renamed or deleted.': '\u5b83\u53ef\u80fd\u5df2\u88ab\u79fb\u52a8\u3001\u91cd\u547d\u540d\u6216\u5220\u9664\u3002',
 });
@@ -6696,6 +6697,7 @@ I18n.add({
   'Images': '\u56fe\u7247',
   'Text files': '\u6587\u672c\u6587\u4ef6',
   'Audio and video': '\u97f3\u9891\u548c\u89c6\u9891',
+  'This tab has opened a file on this computer, so it stays yours. To hand a page to a session, open it in a new tab.': '\u8fd9\u4e2a\u6807\u7b7e\u9875\u6253\u5f00\u8fc7\u672c\u673a\u4e0a\u7684\u6587\u4ef6\uff0c\u6240\u4ee5\u5b83\u53ea\u5f52\u4f60\u4f7f\u7528\u3002\u8981\u628a\u7f51\u9875\u4ea4\u7ed9\u4f1a\u8bdd\uff0c\u8bf7\u5728\u65b0\u6807\u7b7e\u9875\u4e2d\u6253\u5f00\u5b83\u3002',
   'This file cannot be found': '\u627e\u4e0d\u5230\u8fd9\u4e2a\u6587\u4ef6',
   'It may have been moved, renamed or deleted.': '\u5b83\u53ef\u80fd\u5df2\u88ab\u79fb\u52a8\u3001\u91cd\u547d\u540d\u6216\u5220\u9664\u3002',
 });

@@ -27,6 +27,7 @@ function HandOver({ view, act, ask }) {
     return () => { current = false; };
   }, [ask, view?.tabId]);
   if (!view) return <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>Not connected to T-Agent.</Typography>;
+  if (view.local) return <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>This tab has opened a file on this computer, so it stays yours. To hand a page to a session, open it in a new tab.</Typography>;
   if (!view.handable) return <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>Only web pages can be handed to a session.</Typography>;
   return (
     <Box>

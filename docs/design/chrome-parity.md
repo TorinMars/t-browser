@@ -52,7 +52,7 @@ saves the file itself. See "PDF files" in [browser-app-shell.md](browser-app-she
 ### 3. Local files (built in v3.2.0)
 
 The person opens a local file by File > Open File, a typed path or `file:` address, or Finder; a web page and an agent session cannot, and
-agent sessions do not see such a tab. The rules are in "Local files" in [browser-app-shell.md](browser-app-shell.md). Not done: View Source
+agent sessions do not see a tab that has opened one, until it closes. The rules are in "Local files" in [browser-app-shell.md](browser-app-shell.md). Not done: View Source
 of a local file, and Open Link in New Window for a local link.
 
 ### 4. Private windows (item 3.2)

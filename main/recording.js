@@ -243,6 +243,20 @@ function createRecording({ host, shared, net, send = () => {}, loadSource = load
     if (!/^https?:\/\//i.test(to)) void stop(id, 'page not scriptable');
   }
 
+  // Ends a recording at once, for a tab sessions may no longer see (bridge-commands.js hide): what was not sent yet is thrown away, and the
+  // page is not asked for its last items. Returns false when the tab has no recording.
+  function drop(id, reason) {
+    const r = recordings.get(id);
+    if (!r) return false;
+    r.dropped = true;
+    r.queue.length = 0;
+    recordings.delete(id);
+    clearInterval(r.timer);
+    for (const [event, listener] of r.handlers) r.contents.removeListener?.(event, listener);
+    send('record.stopped', { recording_id: r.id, reason });
+    return true;
+  }
+
   // Ends a recording; `reason` is reported in record.stopped (null = the start failed, nothing is reported).
   async function stop(id, reason) {
     const r = recordings.get(id);
@@ -256,6 +270,7 @@ function createRecording({ host, shared, net, send = () => {}, loadSource = load
         try { await r.sendCdp(method, params); } catch { /* the tab is going away */ }
       }
     }
+    if (r.dropped) return null; // drop() ended it while this waited
     recordings.delete(id);
     clearInterval(r.timer);
     for (const [event, listener] of r.handlers) r.contents.removeListener?.(event, listener);
@@ -386,7 +401,7 @@ function createRecording({ host, shared, net, send = () => {}, loadSource = load
     return out;
   }
 
-  return { handlers, open, beforeAct, start, stop, mute: (id, on) => { if (on) muted.add(id); else muted.delete(id); }, isRecording: id => recordings.has(id), idOf: id => recordings.get(id)?.id || null };
+  return { handlers, open, beforeAct, start, stop, drop, mute: (id, on) => { if (on) muted.add(id); else muted.delete(id); }, isRecording: id => recordings.has(id), idOf: id => recordings.get(id)?.id || null };
 }
 
 module.exports = { createRecording, loadRecorderSource, recorderScript, recordOptions, shapeNetwork, WORLD, BINDING };

@@ -159,6 +159,62 @@ test('a tab that shows a local file does not exist for agent sessions', async ()
   await assert.rejects(host.navigate(web.id, { action: 'back', wait: 'none' }), /cannot be opened/);
 });
 
+test('a tab in which the person opened a local file stays unknown to sessions while it shows a web page', async () => {
+  const { createTabHost } = require('../main/bridge-host');
+  const { createGateControl } = require('../main/gate-control');
+  const { loadShared } = require('../main/bridge-commands');
+  const tabs = makeTabs();
+  const web = tabs.create('https://a.test/');
+  const { id } = tabs.create('/tmp/secret.html', { local: true });
+  const contents = tabs.contentsFor(id);
+  const host = createTabHost({ browser: { allShells: () => [{ id: 1, tabs }], frontWindow: () => ({ id: 1, tabs }) } });
+  tabs.navigate(id, 'https://b.test/', { local: true });
+  assert.equal(contents.getURL(), 'https://b.test/');
+  assert.equal(contents.taLocal, true);
+  assert.deepEqual(host.tabs().map(tab => tab.id), [web.id]);
+  assert.equal(host.tab(id), null);
+  assert.throws(() => host.contents(id), /no such tab/);
+  for (const name of ['page', 'evaluate', 'screenshot', 'mouse', 'keys']) await assert.rejects(host[name](id, {}), /no such tab/, name);
+  assert.deepEqual([host.personOnly(id), host.personOnly(web.id), host.personOnly(99)], [true, false, false]);
+  const control = createGateControl({ host, shared: await loadShared() });
+  assert.deepEqual(control.view(id), { tabId: id, controlled: false, handable: false, local: true });
+  assert.deepEqual(control.view(web.id), { tabId: web.id, controlled: false, handable: true });
+  assert.equal(control.view(99), null);
+  assert.throws(() => control.handOver(id, { key: 'eng|1|a' }, 'ask'), { code: 'TAB_NOT_FOUND' });
+  // Sessions no longer see the tab, and its debugger can still be detached.
+  let attached = true;
+  contents.debugger = { isAttached: () => attached, detach: () => { attached = false; } };
+  assert.equal(host.detach(id), true);
+  assert.equal(attached, false);
+});
+
+test("a session's tab the person took over: a typed path opens in a new tab and the session's tab gets no mark", async () => {
+  const { createTabHost } = require('../main/bridge-host');
+  const { createGateControl } = require('../main/gate-control');
+  const { loadShared } = require('../main/bridge-commands');
+  let owns = () => false; // ownsContents of bridge-host.js
+  const tabs = makeTabs({ held: (_id, contents) => owns(contents) });
+  const host = createTabHost({ browser: { allShells: () => [{ id: 1, tabs }], frontWindow: () => ({ id: 1, tabs }) } });
+  const { id } = tabs.create('https://a.test/');
+  const control = createGateControl({ host, shared: await loadShared() });
+  owns = contents => control.owners.has(host.tabIdOf(contents));
+  control.adopt(id, { key: 'eng|1|a' });
+  assert.equal(control.takeOver(id), true);
+  assert.equal(tabs.navigate(id, '/tmp/a.html', { local: true }), 'file:///tmp/a.html');
+  assert.equal(tabs.count(), 2);
+  assert.equal(tabs.contentsFor(id).getURL(), 'https://a.test/');
+  assert.notEqual(tabs.contentsFor(id).taLocal, true);
+  assert.equal(host.tab(id).id, id);
+});
+
+test('the loader past the guard loads only local files', async () => {
+  const tabs = makeTabs();
+  const contents = tabs.contentsFor(tabs.create('/tmp/a.html', { local: true }).id);
+  for (const url of ['https://a.test/', 'javascript:1', 'file://server/x', 'tagent-browser://history', '']) await assert.rejects(contents.taLoadFile(url), /cannot be opened/, url);
+  await contents.taLoadFile('file:///tmp/b.html');
+  assert.deepEqual(contents.loaded, ['file:///tmp/a.html', 'file:///tmp/b.html']);
+});
+
 // ---- a document from Finder (links.js) ----
 
 test('a document from Finder: an existing regular file with an absolute path; a .webloc gives its web link', async () => {

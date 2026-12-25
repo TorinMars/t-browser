@@ -23,7 +23,8 @@ const clip = (text, max) => String(text === undefined || text === null ? '' : te
 const baseName = file => String(file).split(/[\\/]/).pop();
 
 // createDownloadsBridge({ tabOfContents, siteOf, now })
-//   tabOfContents(webContents) => { id, owned } | null   which tab of the app started the download, and whether a session uses it
+//   tabOfContents(webContents) => { id, owned, personOnly } | null   which tab of the app started the download, whether a session uses it,
+//                                                                    and whether no session may see it (a local file)
 //   ask(info) => Promise<'allowed' | 'denied' | 'expired' | 'cancelled'>   the person's answer for a session's download
 function createDownloadsBridge({ tabOfContents = () => null, siteOf, now = Date.now, ask = null }) {
   let entries = []; // newest last
@@ -56,6 +57,8 @@ function createDownloadsBridge({ tabOfContents = () => null, siteOf, now = Date.
     const recent = [...acts].filter(([, act]) => now() - act.at <= WINDOW_MS).reverse();
     if (!recent.length) return null;
     const from = contents ? tabOfContents(contents) : null;
+    // A download from a tab sessions may not see is the person's.
+    if (from?.personOnly) return null;
     const found = from && recent.find(([id]) => id === from.id);
     if (found) return { tabId: found[0], act: found[1] };
     const referrer = withoutHash(contents && !contents.isDestroyed?.() ? contents.getURL() : '');

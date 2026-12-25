@@ -141,7 +141,7 @@ test('a local file opens through File > Open File, stays out of the agent sessio
   fs.writeFileSync(path.join(dir, 'other.html'), '<!doctype html><title>Other local page</title>');
   const address = pathToFileURL(fs.realpathSync(file)).href;
   try {
-    await withApp(t, { '/a.html': { body: '<!doctype html><title>Web page</title>' } }, async ({ app, ui, open, inPage, base }) => {
+    await withApp(t, { '/a.html': { body: '<!doctype html><title>Web page</title>' }, '/b.html': { body: '<!doctype html><title>Second web page</title>' } }, async ({ app, ui, open, inPage, base }) => {
       await open(`${base}/a.html`);
       await until(() => inPage(`${base}/a.html`, 'document.title'), title => title === 'Web page', 'the web page');
       await app.evaluate(({ dialog }, chosen) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [chosen] }); }, fs.realpathSync(file));
@@ -162,6 +162,16 @@ test('a local file opens through File > Open File, stays out of the agent sessio
       // (inPage answers null while the page still loads: asked until the click is made.)
       await until(() => inPage(address, 'document.getElementById("next").click(), true'), Boolean, 'the click on the link');
       await until(list, state => state.tabs.some(tab => tab.title === 'Other local page'), 'the second local file');
+      assert.deepEqual(await seen(), [`${base}/a.html`]);
+
+      // The tab that opened a file stays the person's while it shows a web page; Back there still shows the file.
+      assert.equal((await list()).activeId, local.id);
+      await open(`${base}/b.html`);
+      await until(list, state => state.tabs.some(tab => tab.id === local.id && tab.title === 'Second web page'), 'the web page in the local tab');
+      assert.deepEqual(await seen(), [`${base}/a.html`]);
+      assert.equal(await app.evaluate((_electron, id) => globalThis.__taTest.tabHost.tab(id), local.id), null);
+      await ui.evaluate(id => window.tagentBrowser.tabs.back(id), local.id);
+      await until(list, state => state.tabs.some(tab => tab.id === local.id && tab.title === 'Other local page'), 'the local file again');
       assert.deepEqual(await seen(), [`${base}/a.html`]);
 
       // The web page cannot send its tab, or a new one, to the file.

@@ -102,13 +102,14 @@ function createCdpTabs({ showNative = true, now = Date.now } = {}) {
 }
 
 // The part of the tab host (bridge-host.js) that needs CDP. need(id) is the tab's webContents; show(id) brings the tab to the front, which
-// input and pictures still need: a page that is not shown answers neither mouse events nor pictures reliably.
-function createCdpHost({ need, show, showNative = true }) {
+// input and pictures still need: a page that is not shown answers neither mouse events nor pictures reliably. find(id), when given, is the
+// webContents of any tab or null: detach uses it, to end what is collected from a tab that sessions no longer see.
+function createCdpHost({ need, find = need, show, showNative = true }) {
   const tabs = createCdpTabs({ showNative });
   return {
     show,
     watch: id => tabs.watch(need(id)),
-    detach: id => tabs.detach(need(id)),
+    detach: id => { const contents = find(id); return contents ? tabs.detach(contents) : false; },
     mute: (id, on) => { try { tabs.mute(need(id), on); } catch { /* the tab is gone */ } },
     send: (id, method, params, options) => cdp.send(need(id), method, params, options),
     zoomOf: id => need(id).getZoomFactor(),

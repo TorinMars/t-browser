@@ -681,6 +681,45 @@ test('debug.detach ends the recording and the net capture of the tab before it d
   assert.equal(f.contents.get(10).debugger.listenerCount('message'), 0);
 });
 
+test('hide: the recording and the network capture of the tab end, and nothing more from it is kept or sent', async () => {
+  const f = await captureFixture();
+  await f.run('tabs.open', { url: 'https://example.com/a' });
+  await f.run('net.start', {});
+  const { recording_id: id } = await f.run('record.start', {});
+  const contents = f.contents.get(10);
+  await playRequest(contents, 'before'); // collected, not sent yet
+  const from = f.events.length;
+  f.commands.hide(10);
+  await playRequest(contents, 'after');
+  await new Promise(resolve => setTimeout(resolve, 1100)); // past the recording's send interval
+  assert.deepEqual(f.events.slice(from), [['record.stopped', { recording_id: id, reason: 'detached' }], ['tab.closed', { tab_id: 10 }]]);
+  assert.equal(f.events.some(([event]) => event === 'record.items'), false);
+  assert.equal(contents.debugger.listenerCount('message'), 0);
+  assert.deepEqual(f.host.log.filter(entry => entry[0] === 'detach'), [['detach', 10]]);
+  assert.equal(f.commands.ownerOf(10), null);
+  await assert.rejects(f.run('net.list', { tab_id: 10 }), { code: 'TAB_NOT_ALLOWED' });
+});
+
+test('hide: a tab the person took back is no longer recorded either; a tab with nothing collected is left alone', async () => {
+  const f = await captureFixture();
+  await f.run('tabs.open', { url: 'https://example.com/a' });
+  const { recording_id: id } = await f.run('record.start', {});
+  f.commands.control.takeBack(10);
+  const from = f.events.length;
+  f.commands.hide(10);
+  assert.deepEqual(f.events.slice(from), [['record.stopped', { recording_id: id, reason: 'detached' }]]);
+  f.commands.hide(1);
+  assert.deepEqual(f.host.log.filter(entry => entry[0] === 'detach'), [['detach', 10]]);
+});
+
+test('downloads: one from a tab no session may see is not a session\'s', async () => {
+  const shared = await loadShared();
+  const contents = { getURL: () => 'file:///tmp/a.html', isDestroyed: () => false };
+  const bridge = createDownloadsBridge({ siteOf: shared.siteOf, tabOfContents: () => ({ id: 1, owned: false, personOnly: true }) });
+  bridge.noteCommand(10, 'input.click', { key: 'eng|1|a' }, 'https://example.com/a');
+  assert.equal(bridge.claims('file:///tmp/a.html', contents), false);
+});
+
 test('downloads: tracked after an acting command, attributed, waited for once, and private to the session', async () => {
   let time = 1000;
   const item = (url, name) => {

@@ -86,7 +86,7 @@ function createCommands({ host, shared, approve = null, onActivity = () => {}, o
   let welcome = { features: [], ownOrigins: [] };
   const downloads = createDownloadsBridge({
     siteOf: shared.siteOf,
-    tabOfContents: contents => { const id = host.tabIdOf ? host.tabIdOf(contents) : null; return id === null ? null : { id, owned: owners.has(id) }; },
+    tabOfContents: contents => { const id = host.tabIdOf ? host.tabIdOf(contents) : null; return id === null ? null : { id, owned: owners.has(id), personOnly: Boolean(host.personOnly?.(id)) }; },
     ask: info => control.askDownload(info),
   });
 
@@ -430,8 +430,16 @@ function createCommands({ host, shared, approve = null, onActivity = () => {}, o
     },
     // A tab closed by the person or by a page: it is no one's any more.
     forget(id) { control.closed(id); for (const [key, tab] of last) if (tab === id) last.delete(key); },
-    // A tab no session may see any more (bridge-host.js, a local file): nothing more is collected from it, then it is forgotten.
-    hide(id) { if (!owners.has(id)) return; net.mute(id, true); recording.mute(id, true); this.forget(id); },
+    // A tab no session may see any more (bridge-host.js, a local file): its recording ends, its network capture is dropped and the debugger
+    // is detached, so nothing more from it is kept or sent; then the session loses it. A tab the person took back may still be recorded.
+    hide(id) {
+      const recorded = recording.drop(id, 'detached');
+      const captured = Boolean(net.get(id));
+      net.drop(id);
+      if (!owners.has(id) && !recorded && !captured) return;
+      host.detach?.(id);
+      if (owners.has(id)) this.forget(id);
+    },
     ownerOf: id => (owners.has(id) ? owners.get(id) : null),
   };
 }

@@ -27,16 +27,23 @@ const BUTTONS = new Set(['left', 'right', 'middle']);
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-// Whether agent sessions may see a tab and act on it. A tab that shows a local file is the person's alone: for a session it does not exist.
-const sessionMaySee = (shell, tab) => !isFileUrl(tab.url) && !isFileUrl(shell.tabs.contentsFor?.(tab.id)?.getURL?.());
+// Whether agent sessions may see a tab and act on it. A tab in which the person has opened a local file (taLocal, main/tabs.js) is the person's
+// alone until it closes, also while it shows a web page: the file is still in its back and forward list. So is any tab that shows a local file.
+// For a session such a tab does not exist.
+const sessionMaySee = (shell, tab) => {
+  const contents = shell.tabs.contentsFor?.(tab.id);
+  return contents?.taLocal !== true && !isFileUrl(tab.url) && !isFileUrl(contents?.getURL?.());
+};
 
 // The host of bridge-commands.js over the windows of window.js. `browser` is the window manager (createBrowser).
 function createTabHost({ browser, wait: pause = wait, showNative = true, marks = createInputMarks() }) {
-  const shellOf = id => browser.allShells().find(shell => {
-    if (!shell.tabs.has(id)) return false;
-    const tab = shell.tabs.list().tabs.find(item => item.id === id);
-    return Boolean(tab) && sessionMaySee(shell, tab);
-  }) || null;
+  // The window that has the tab, whoever may see it; shellOf is the one for sessions.
+  const windowOf = id => browser.allShells().find(shell => shell.tabs.has(id)) || null;
+  const shellOf = id => {
+    const shell = windowOf(id);
+    const tab = shell?.tabs.list().tabs.find(item => item.id === id);
+    return tab && sessionMaySee(shell, tab) ? shell : null;
+  };
   const describe = (shell, tab, activeId) => ({ id: tab.id, windowId: shell.id, url: tab.url, title: tab.title, active: tab.id === activeId });
   const contentsOf = id => { const shell = shellOf(id); return shell ? shell.tabs.contentsFor(id) : null; };
   const need = id => { const contents = contentsOf(id); if (!contents) throw Object.assign(new Error('There is no such tab'), { code: 'TAB_NOT_FOUND' }); return contents; };
@@ -98,6 +105,8 @@ function createTabHost({ browser, wait: pause = wait, showNative = true, marks =
       return tab ? describe(shell, tab, activeId) : null;
     },
     contents: id => need(id),
+    // A tab that exists in a window and is the person's alone (the session panel says why, gate-control.js).
+    personOnly: id => Boolean(windowOf(id)) && !shellOf(id),
     tabIdOf(contents) {
       for (const shell of browser.allShells()) { const tab = shell.tabs.tabOf(contents); if (tab) return tab.id; }
       return null;
@@ -182,7 +191,9 @@ function createTabHost({ browser, wait: pause = wait, showNative = true, marks =
       return { focused: true, tab_id: chosen.id };
     },
   };
-  Object.assign(host, createCdpHost({ need, show, showNative }));
+  // The debugger is also detached from a tab that sessions no longer see (hide() of bridge-commands.js).
+  const find = id => windowOf(id)?.tabs.contentsFor(id) || null;
+  Object.assign(host, createCdpHost({ need, find, show, showNative }));
   const sendCdp = host.send;
   host.send = (id, method, params, options) => (String(method).startsWith('Input.') ? marks.during(need(id), () => sendCdp(id, method, params, options)) : sendCdp(id, method, params, options));
   return host;

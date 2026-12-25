@@ -138,8 +138,9 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
   // file calls, and from a local page a link may go to another local file. A web page, in any tab, may not.
   function guardNavigation(contents, source = false) {
     const loadURL = contents.loadURL.bind(contents);
-    contents.taLoadFile = url => loadURL(url);
-    contents.loadURL = (url, options) => (tabMayLoad(url) || (source && isViewSourceUrl(url)) ? loadURL(url, options) : Promise.reject(new Error(`This address cannot be opened in a tab: ${String(url).slice(0, 80)}`)));
+    const refused = url => Promise.reject(new Error(`This address cannot be opened in a tab: ${String(url).slice(0, 80)}`));
+    contents.taLoadFile = url => (isFileUrl(url) ? loadURL(url) : refused(url));
+    contents.loadURL = (url, options) => (tabMayLoad(url) || (source && isViewSourceUrl(url)) ? loadURL(url, options) : refused(url));
     // A page, a redirect or a script may not send a tab to one of the browser's own pages (tagent-browser://), unless the tab is on one already.
     const localLink = url => contents.taLocal === true && isFileUrl(url) && isFileUrl(contents.getURL());
     const refuse = (event, url) => { if (!localLink(url) && (!tabMayLoad(url) || (isInternalPage(url) && !isInternalPage(contents.getURL())))) event.preventDefault(); };
