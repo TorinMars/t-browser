@@ -16,6 +16,12 @@ export function SessionBanner({ view, height, act, onPanel }) {
         <Typography variant="body2" noWrap id="bannerText">{bannerText(view)}</Typography>
         {view.current && !view.takenOver && <Typography variant="caption" color="text.secondary" component="div" noWrap id="bannerStep">{view.current.text}</Typography>}
       </Box>
+      {view.recording && (
+        <Box id="bannerRecording" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flex: 'none', color: 'error.main' }}>
+          <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'error.main' }} />
+          <Typography variant="caption" color="error.main">Recording</Typography>
+        </Box>
+      )}
       {view.takenOver
         ? <Button size="small" id="handBack" onClick={() => act('resume')}>Hand back</Button>
         : (

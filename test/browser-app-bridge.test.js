@@ -584,11 +584,13 @@ async function captureFixture() {
   const contents = new Map();
   host.contents = id => { if (!contents.has(id)) contents.set(id, fakeContents()); return contents.get(id); };
   const events = [];
-  const commands = createCommands({ host, shared: await loadShared(), emit: (event, data) => events.push([event, data]) });
+  const drawn = []; // what the banner and the panel would read at every change
+  let commands = null;
+  commands = createCommands({ host, shared: await loadShared(), emit: (event, data) => events.push([event, data]), onChange: () => drawn.push(Boolean(commands?.control.view(10)?.recording)) });
   const A = { key: 'eng|1|term-a' };
   commands.setWelcome({ features: ['session.bind'], ownOrigins: [] });
   const run = (method, params, session = A) => commands.dispatch({ method, params, session });
-  return { host, commands, run, events, contents, A };
+  return { host, commands, run, events, contents, A, drawn };
 }
 
 async function playRequest(contents, id = 'r1') {
@@ -790,6 +792,30 @@ test('Take back of a tab without a recording', async () => {
   assert.equal(f.commands.control.takeBack(tab.tab_id), true);
   assert.deepEqual(f.events.slice(from).filter(([event]) => event.startsWith('record.') || event === 'tab.released'), [['tab.released', { tab_id: tab.tab_id }]]);
   await assert.rejects(f.run('record.start', { tab_id: tab.tab_id }), { code: 'TAB_NOT_ALLOWED', message: 'The person took this tab back' });
+});
+
+// The overlay draws from view() when it is told something changed, so every start and end of a recording has to tell it.
+test('record: a start and every end of a recording redraw the banner and the panel', async () => {
+  const ends = {
+    'record.stop': f => f.run('record.stop', {}),
+    'page not scriptable': f => f.contents.get(10).emit('did-navigate', {}, 'about:blank'),
+    'tab closed': f => f.contents.get(10).emit('destroyed'),
+    'debugger detached': f => f.contents.get(10).debugger.emit('detach'),
+    'Take back': f => f.commands.control.takeBack(10),
+    hide: f => f.commands.hide(10),
+  };
+  for (const [name, end] of Object.entries(ends)) {
+    const f = await captureFixture();
+    await f.run('tabs.open', { url: 'https://example.com/a' });
+    f.drawn.length = 0;
+    await f.run('record.start', {});
+    assert.ok(f.drawn.includes(true), `${name}: the start`);
+    const from = f.drawn.length;
+    await end(f);
+    await waitFor(() => f.events.some(([event]) => event === 'record.stopped'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(f.drawn.length > from && f.drawn.at(-1) === false, `${name}: the end`);
+  }
 });
 
 test('downloads: one from a tab no session may see is not a session\'s', async () => {

@@ -57,6 +57,7 @@ function Controlled({ view, act }) {
       <Box sx={{ px: 2, py: 1 }}>
         <Typography variant="subtitle1" id="panelSession">{whoIs(view.session)}</Typography>
         <Typography variant="body2" color="text.secondary">{view.takenOver ? 'You have control' : view.paused ? 'Paused' : view.state === 'working' ? 'Working' : view.state === 'waiting' ? 'Waiting for you' : 'Idle'}</Typography>
+        {view.recording && <Typography variant="body2" color="text.secondary" id="panelRecording">This tab is being recorded: what you do on the page is sent to the session. Take back ends the recording.</Typography>}
         {view.handover && <Typography variant="body2" color="text.secondary">{`Sites: ${view.handover.sites.map(site => site.label).join(', ')}`}</Typography>}
         {view.handover && (
           <Box component="label" sx={{ display: 'flex', alignItems: 'center', minHeight: 44 }}>

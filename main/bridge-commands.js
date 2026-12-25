@@ -78,7 +78,7 @@ async function loadShared({ dirs = [path.join(__dirname, '..', 'shared')], exist
 //   emit(event, data) sends an event to the engine (record.items, record.stopped); loadRecorder gives the page recorder's source (tests)
 function createCommands({ host, shared, approve = null, onActivity = () => {}, onChange = () => {}, emit = () => {}, loadRecorder, timers }) {
   const net = createNetCapture({ host, shared });
-  const recording = createRecording({ host, shared, net, send: emit, ...(loadRecorder ? { loadSource: loadRecorder } : {}) });
+  const recording = createRecording({ host, shared, net, send: emit, onChange, ...(loadRecorder ? { loadSource: loadRecorder } : {}) });
   // The tab is the person's again: what was recorded so far is sent, then nothing more is collected from it.
   const letGo = id => { recording.drop(id, 'taken back', { keep: true }); net.drop(id); host.detach?.(id); };
   const control = createGateControl({ host, shared, emit, onChange, timers, onTakeBack: letGo, isRecording: id => recording.isRecording(id), onMute: (id, muted) => { net.mute(id, muted); recording.mute(id, muted); host.mute?.(id, muted); } });

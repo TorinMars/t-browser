@@ -115,10 +115,11 @@ function agentData(method, p, target, more = {}) {
   return data;
 }
 
-// createRecording({ host, shared, net, send, loadSource, now })
-//   net    cdp-net.js createNetCapture()
-//   send   (event, data) => sends an event to the engine
-function createRecording({ host, shared, net, send = () => {}, loadSource = loadRecorderSource, now = Date.now }) {
+// createRecording({ host, shared, net, send, onChange, loadSource, now })
+//   net       cdp-net.js createNetCapture()
+//   send      (event, data) => sends an event to the engine
+//   onChange  () => a recording started or ended (the banner and the panel say so)
+function createRecording({ host, shared, net, send = () => {}, onChange = () => {}, loadSource = loadRecorderSource, now = Date.now }) {
   const { redact, cut } = shared;
   const recordings = new Map(); // tab id -> recording
   let source = null;
@@ -211,6 +212,7 @@ function createRecording({ host, shared, net, send = () => {}, loadSource = load
     };
     s.recording = true;
     recordings.set(id, r);
+    onChange();
     try {
       await s.send('Page.enable');
       r.frameId = (await s.send('Page.getFrameTree'))?.frameTree?.frame?.id ?? null;
@@ -257,6 +259,7 @@ function createRecording({ host, shared, net, send = () => {}, loadSource = load
     clearInterval(r.timer);
     for (const [event, listener] of r.handlers) r.contents.removeListener?.(event, listener);
     send('record.stopped', { recording_id: r.id, reason });
+    onChange();
     return true;
   }
 
@@ -281,6 +284,7 @@ function createRecording({ host, shared, net, send = () => {}, loadSource = load
     const s = net.get(id);
     if (s) { s.recording = false; if (!s.manual) net.drop(id); }
     if (reason) send('record.stopped', { recording_id: r.id, reason });
+    onChange();
     return { recording_id: r.id, items: r.count, duration_ms: now() - r.started };
   }
 

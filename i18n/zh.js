@@ -15,6 +15,8 @@ I18n.add({
   'Text files': '文本文件',
   'Audio and video': '音频和视频',
   'This tab has opened a file on this computer, so it stays yours. To hand a page to a session, open it in a new tab.': '这个标签页打开过本机上的文件，所以它只归你使用。要把网页交给会话，请在新标签页中打开它。',
+  'Recording': '录制中',
+  'This tab is being recorded: what you do on the page is sent to the session. Take back ends the recording.': '这个标签页正在录制：你在网页上的操作会发送给会话。收回标签页即结束录制。',
   'This file cannot be found': '找不到这个文件',
   'It may have been moved, renamed or deleted.': '它可能已被移动、重命名或删除。',
 });

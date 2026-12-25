@@ -140,6 +140,28 @@ test('the gate in T-Agent Browser: the cover, an approval round trip over the wi
     await new Promise(resolve => setTimeout(resolve, 300));
     await personClick();
     assert.equal(await out(), 'clicked 2', 'covered again');
+
+    // A recorded tab says so, and Take back ends the recording: nothing the person does after it is sent.
+    const events = [];
+    server.bridge.onEvent((name, data) => events.push([name, data]));
+    const stopped = () => events.find(([name]) => name === 'record.stopped');
+    const clicks = list => list.filter(([name, data]) => name === 'record.items' && data.items.some(item => item.kind === 'click'));
+    await command('record.start', { tab_id: tabId });
+    await ui.waitForSelector('#bannerRecording');
+    await ui.click('#sessionPanelToggle');
+    await ui.waitForSelector('#panelRecording');
+    await personClick();
+    assert.equal(await out(), 'clicked 3', 'a recorded tab is not covered');
+    await waitFor(() => clicks(events).length > 0, { timeoutMs: 15000 });
+    await ui.click('#takeBack');
+    await waitFor(stopped, { timeoutMs: 15000 });
+    assert.equal(stopped()[1].reason, 'taken back');
+    await ui.waitForSelector('#bannerRecording', { state: 'detached' });
+    const sent = events.length;
+    await personClick();
+    assert.equal(await out(), 'clicked 4');
+    await new Promise(resolve => setTimeout(resolve, 1200)); // past the recording's send interval: nothing is to come
+    assert.deepEqual(events.slice(sent).filter(([name]) => name === 'record.items'), []);
   } finally {
     if (app) await app.close().catch(() => {});
     await server.close();
