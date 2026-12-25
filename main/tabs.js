@@ -14,6 +14,8 @@ const TAB_WEB_PREFERENCES = Object.freeze({
   nodeIntegration: false,
   nodeIntegrationInSubFrames: false,
   webviewTag: false,
+  // Chromium's PDF viewer, the one plugin there is: a PDF link opens in the tab. Popup windows of a page get the same.
+  plugins: true,
 });
 
 // Runs in the page: true when the focused element takes text (so Cmd+Left / Cmd+Right belong to it). A focused frame counts as editable

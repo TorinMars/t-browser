@@ -1,4 +1,4 @@
-// Starts the real T-Agent Browser (Electron, headless, a temporary profile) and checks that pages work as they do in Chrome: the user agent.
+// Starts the real T-Agent Browser (Electron, headless, a temporary profile) and checks that pages work as they do in Chrome: the user agent and PDF files.
 // "User agent" in docs/design/browser-app-shell.md. Part of `npm run test:electron`.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -27,6 +27,17 @@ async function until(read, ok, what, ms = 15000) {
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   assert.fail(`timed out waiting for ${what}; last value: ${JSON.stringify(value)}`);
+}
+
+// A one-page PDF, made here with a correct cross-reference table.
+function tinyPdf() {
+  const objects = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>'];
+  let text = '%PDF-1.4\n';
+  const offsets = objects.map((body, index) => { const at = text.length; text += `${index + 1} 0 obj\n${body}\nendobj\n`; return at; });
+  const table = text.length;
+  text += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map(at => `${String(at).padStart(10, '0')} 00000 n \n`).join('')}`;
+  text += `trailer\n<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${table}\n%%EOF\n`;
+  return Buffer.from(text, 'latin1');
 }
 
 // A local test server: `pages` maps a path to { type, body }; `seen` collects the request headers by path.
@@ -92,5 +103,32 @@ test("a page sees Chrome's user agent, in the request and in navigator.userAgent
     // The app's own requests through a session of its own (the search suggestions) send the same.
     await app.evaluate(({ session }, url) => session.fromPartition('tagent-test-own').fetch(url).then(answer => answer.text()), `${base}/own`);
     assert.equal(seen['/own']['user-agent'], header);
+  });
+});
+
+// The frames of the tab that shows `address`, as addresses: Chromium's PDF viewer is a frame of its own extension inside the page.
+const frameUrls = (app, address) => app.evaluate(({ webContents }, url) => webContents.getAllWebContents()
+  .filter(each => each.getURL().startsWith(url))
+  .flatMap(each => each.mainFrame.framesInSubtree.map(frame => frame.url)), address);
+const PDF_VIEWER = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/';
+
+test('a PDF opens in the tab, without a download, and Save Page As saves the file itself', { timeout: 120000 }, async t => {
+  const pdf = tinyPdf();
+  await withApp(t, { '/doc.pdf': { type: 'application/pdf', body: pdf } }, async ({ app, ui, open, base, userData }) => {
+    const downloads = path.join(userData, 'saved');
+    fs.mkdirSync(downloads);
+    await app.evaluate(({ app: electronApp, session }, dir) => {
+      electronApp.setPath('downloads', dir);
+      globalThis.__taDownloads = [];
+      session.fromPartition('persist:tagent-browser').on('will-download', (_event, item) => globalThis.__taDownloads.push(item.getURL()));
+    }, downloads);
+    const id = await open(`${base}/doc.pdf`);
+    await until(() => frameUrls(app, `${base}/doc.pdf`), urls => urls.some(url => url.startsWith(PDF_VIEWER)), 'the PDF viewer', 30000);
+    assert.deepEqual(await app.evaluate(() => globalThis.__taDownloads), [], 'the PDF was not downloaded');
+    const list = await ui.evaluate(() => window.tagentBrowser.tabs.list());
+    assert.equal(list.tabs.find(tab => tab.id === id).url, `${base}/doc.pdf`);
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('savePage').click());
+    const saved = await until(() => fs.readdirSync(downloads).filter(name => name.endsWith('.pdf')), names => names.length === 1 && fs.statSync(path.join(downloads, names[0])).size === pdf.length, 'the saved PDF', 30000);
+    assert.ok(fs.readFileSync(path.join(downloads, saved[0])).equals(pdf));
   });
 });

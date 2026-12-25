@@ -145,8 +145,14 @@ function createPageMenu({ electron, browser, popup, settings, holds, savePaths, 
     const contents = shell.tabs.contentsFor(tabId);
     const tab = shell.tabs.list().tabs.find(each => each.id === tabId);
     if (!contents || !tab || !isAllowedUrl(tab.url) || tab.url === 'about:blank') return;
-    const file = await chooseFile(shell.win, `${safeName(String(tab.title || 'page').replace(/[/\\:]/g, ' ')).slice(0, 100)}.html`);
-    if (file && !contents.isDestroyed()) await contents.savePage(file, 'HTMLComplete');
+    // A PDF in the viewer: the file itself is saved (savePage would save the viewer's page around it).
+    const pdf = await contents.executeJavaScript('document.contentType').catch(() => '') === 'application/pdf';
+    const name = safeName(String(tab.title || 'page').replace(/[/\\:]/g, ' ')).slice(0, 100);
+    const file = await chooseFile(shell.win, pdf ? `${name.replace(/\.pdf$/i, '')}.pdf` : `${name}.html`);
+    if (!file || contents.isDestroyed()) return;
+    if (!pdf) { await contents.savePage(file, 'HTMLComplete'); return; }
+    savePaths.set(tab.url, file);
+    contents.downloadURL(tab.url);
   }
   function viewSource(shell, tabId) {
     const tab = shell.tabs.list().tabs.find(each => each.id === tabId);
