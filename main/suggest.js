@@ -63,7 +63,7 @@ function mayAskEngine(value) {
   const text = String(value ?? '').trim();
   if (!text || text.length > MAX_TEXT || /[\u0000-\u001f\u007f]/.test(text)) return false;
   if (/[a-z][a-z0-9+.-]*:\/\//i.test(text) || text.includes('@')) return false;
-  if (/^[\/\\~.]/.test(text)) return false; // a path of a file
+  if (/^[\/\\~.]/.test(text) || /^file:/i.test(text)) return false; // a path or an address of a file, also with spaces
   if (/\s/.test(text)) return true;
   if (/^[a-z][a-z0-9+.-]*:/i.test(text) || text.startsWith('[')) return false; // file:, about:, data:, host:port, an IPv6 address
   if (/[\\/]/.test(text)) return false; // a host with a path

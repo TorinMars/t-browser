@@ -27,12 +27,12 @@ function isFileUrl(value) {
   try { const url = new URL(text); return url.protocol === 'file:' && (url.host === '' || url.host === 'localhost'); } catch { return false; }
 }
 
-// What a person typed, as a file: address, or null: a file:// address, an absolute path, or a path that starts with ~/. Nothing relative
-// and no other scheme.
+// What a person typed, as a file: address, or null: a file: address (also with one slash), an absolute path, or a path that starts with ~/.
+// Nothing relative and no other scheme.
 function fileUrlFromInput(raw, { home = os.homedir() } = {}) {
   const text = String(raw ?? '').trim();
   if (!text || text.length > MAX_LENGTH || CONTROL_CHARS.test(text)) return null;
-  if (/^file:\/\//i.test(text)) return isFileUrl(text) ? new URL(text).href : null;
+  if (/^file:/i.test(text)) return isFileUrl(text) ? new URL(text).href : null;
   if (text.startsWith('~/')) return pathToFileURL(path.join(home, text.slice(2))).href;
   // "//host/page" is an address without its scheme, not a path.
   if (text.startsWith('/') && !text.startsWith('//')) return pathToFileURL(text).href;

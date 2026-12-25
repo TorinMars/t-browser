@@ -19,6 +19,12 @@ test('typed text names a local file: an address, an absolute path or ~/; nothing
   assert.equal(url('file:///Users/p/a.html'), 'file:///Users/p/a.html');
   assert.equal(url('  /tmp/a b#1.html '), 'file:///tmp/a%20b%231.html');
   assert.equal(url('~/notes/x.pdf'), 'file:///Users/p/notes/x.pdf');
+  // One slash is enough, in any case; only this computer's files.
+  assert.equal(url('file:/tmp/a b.html'), 'file:///tmp/a%20b.html');
+  assert.equal(url('FILE:/tmp/a.html'), 'file:///tmp/a.html');
+  assert.equal(url('file:tmp/a.html'), 'file:///tmp/a.html');
+  assert.equal(url('file://localhost/tmp/a.html'), 'file:///tmp/a.html');
+  assert.equal(url('file://otherhost/a.html'), null);
   for (const text of ['a.html', './a.html', '../a', '~', '~other/a', '//host/a', 'file://server/share/a', 'https://a.test/', 'javascript:1', 'data:text/plain,a', 'example.com', 'two words', '', '/a\u0000b', `/${'x'.repeat(9000)}`]) {
     assert.equal(url(text), null, text.slice(0, 40));
   }
