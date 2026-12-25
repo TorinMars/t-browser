@@ -1,7 +1,7 @@
 {
   "name": "t-agent-browser",
   "productName": "T-Agent Browser",
-  "version": "3.2.2",
+  "version": "3.3.0",
   "private": true,
   "description": "T-Agent Browser: an independent macOS browser for T-Agent engines, built with Electron.",
   "main": "main/index.js",
