@@ -164,6 +164,8 @@ All menus are native (`Menu.popup`), because an HTML menu cannot be drawn over a
 
 The Settings page's Language (`language`: System, English, Chinese). System follows `app.getLocale()`: Chinese for `zh*`. `main/i18n.js` holds the language of the run; `t(text)` translates what the main process shows (menu bar, native menus, dialogs, notifications) with the dictionary the pages load (`ui/dist/i18n.js`, read in a bare `vm` context), and `onLanguageChange(listener)` rebuilds the menu bar. Every preload of our pages (UI, internal pages, gate overlay, confirmation window) asks `i18n:language` and stores it as `ta-lang` before the page's scripts run; a change reloads those pages, so it needs no restart. The pairing window stays English.
 
+The English text in the source is the key. The dictionary has two sources, joined into `ui/dist/i18n.js` by `scripts/build-browser-ui.js`: t-agent's copy (`vendor/t-agent/public/js/i18n-zh-ui.js`, never edited here) and the app's own `i18n/zh.js`. The Chinese text of a new string goes in `i18n/zh.js`, followed by `npm run build:browser-ui` and a commit of `ui/dist/`. An entry there wins over the same key in the copy; the build lists the app's file both before and after the copy, because the runtime keeps the last entry of a plain key and the first of a key with `{1}` placeholders.
+
 ## Trackpad
 
 - **Pinch zoom**: `setVisualZoomLevelLimits(1, 3)` on every page of the profile (`gestures.js`, after each load).

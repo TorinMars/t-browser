@@ -9,6 +9,7 @@
 - Build: `npm run build:browser-ui` after a change in `ui/` (commit `ui/dist/`), `npm run build:browser-app` for the Mac app.
 - Never start the app on a real profile in a test: set `TAGENT_BROWSER_USER_DATA` to a temporary folder (`test/browser-app-profile-guard.test.js` checks the starts of Electron).
 - `shared/` and `vendor/t-agent/` are copies of files that t-agent owns. Do not edit them by hand: change t-agent, then `npm run sync:t-agent` (`npm run check:t-agent` only compares).
+- Chinese text for a new UI string goes in `i18n/zh.js` (the English text is the key), followed by `npm run build:browser-ui`.
 - There is one branch, `main`.
 - Release from a clean `main`: `npm run release -- <X.Y.Z|patch|minor|major> "<note>"`, with `--dry-run` first (docs/design/repository-and-releases.md).
 - Write code, comments and documents in English. Commit messages are plain English sentences.

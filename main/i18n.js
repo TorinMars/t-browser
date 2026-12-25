@@ -1,7 +1,7 @@
 'use strict';
 // The language of the app: the choice of the Settings page (System, English, Chinese), and `t()` for what the main process shows itself (the menu
-// bar, native menus and dialogs). The words are the dictionary the UI pages load (ui/dist/i18n.js, built from public/js/i18n-zh-ui.js), read here in
-// a bare context, so there is one dictionary and the packaged app needs no other file. "Language" in docs/design/browser-app-shell.md.
+// bar, native menus and dialogs). The words are the dictionary the UI pages load (ui/dist/i18n.js, built from t-agent's public/js/i18n-zh-ui.js and the
+// app's own i18n/zh.js), read here in a bare context, so there is one dictionary and the packaged app needs no other file. "Language" in docs/design/browser-app-shell.md.
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');

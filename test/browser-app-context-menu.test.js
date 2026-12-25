@@ -170,7 +170,7 @@ test('labels are translated, filled, and the person\'s own text is left alone', 
 });
 
 test('the Chinese of every menu label is in the dictionary', () => {
-  const dictionary = fs.readFileSync(path.join(__dirname, '..', 'vendor', 't-agent', 'public', 'js', 'i18n-zh-ui.js'), 'utf8');
+  const dictionary = ['vendor/t-agent/public/js/i18n-zh-ui.js', 'i18n/zh.js'].map(file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8')).join('\n');
   const all = [
     ...pageMenuTemplate(params({ linkURL: 'https://b.test/' }), ctx), ...pageMenuTemplate(params({ mediaType: 'image', srcURL: 'https://a.test/i.png' }), ctx),
     ...pageMenuTemplate(params({ mediaType: 'video', srcURL: 'https://a.test/v', mediaFlags: { canToggleControls: true } }), ctx), ...pageMenuTemplate(params({ mediaType: 'audio', srcURL: 'https://a.test/a' }), ctx),

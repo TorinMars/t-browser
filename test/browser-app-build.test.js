@@ -141,7 +141,7 @@ test('a build packages, signs ad hoc without the certificate, checks, self-tests
     assert.equal(pack.extraResource.length, 1, 'the default-browser helper goes into Resources');
     assert.match(pack.extraResource[0], /ta-browser-app-[^/]+\/set-default-browser$/);
     const ignored = file => IGNORE.some(re => re.test(file));
-    for (const file of ['/spikes/extensions/x.js', '/mac/x.swift', '/test/a.test.js', '/docs/design/a.md', '/scripts/build-browser-app.js', '/lib/swift-toolchain.js', '/vendor/t-agent/README.md', '/dist', '/.git/HEAD', '/.github/x.yml', '/.gitignore', '/README.md', '/AGENTS.md', '/CLAUDE.md', '/DESIGN.md']) assert.ok(ignored(file), `${file} is left out`);
+    for (const file of ['/spikes/extensions/x.js', '/mac/x.swift', '/test/a.test.js', '/docs/design/a.md', '/scripts/build-browser-app.js', '/lib/swift-toolchain.js', '/vendor/t-agent/README.md', '/i18n/zh.js', '/dist', '/.git/HEAD', '/.github/x.yml', '/.gitignore', '/README.md', '/AGENTS.md', '/CLAUDE.md', '/DESIGN.md']) assert.ok(ignored(file), `${file} is left out`);
     for (const file of ['/package.json', '/main/index.js', '/ui/index.html', '/ui/dist/ui.js', '/shared/gate.js', '/shared/recorder-page.js', '/node_modules/electron-chrome-extensions/dist/cjs/index.js', '/node_modules/x/README.md', '/node_modules/x/lib/a.js']) assert.ok(!ignored(file), `${file} is packaged`);
 
     const calls = fx.calls();

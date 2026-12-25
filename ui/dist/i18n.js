@@ -395,6 +395,12 @@
 })();
 
 ;
+// The Chinese texts of T-Agent Browser's own strings; the English text is the key. {1}, {2} ... mark the variable parts of a sentence.
+// An entry here wins over the same key in t-agent's copy (vendor/t-agent/public/js/i18n-zh-ui.js). After a change, run `npm run build:browser-ui`.
+// Chinese characters belong only in dictionary files.
+I18n.add({});
+
+;
 // Chinese translations of the UI text (public/h5.html with the Material UI shell in scripts/h5-shell, public/login.html and public/js/*.js). English text is the key.
 // {1}, {2} ... mark the variable parts of a sentence. This file is data: it is the only place (besides i18n-zh-server.js and i18n-zh-extra.js) with Chinese text.
 I18n.add({
@@ -1261,7 +1267,7 @@ I18n.add({
   "Chinese \u2192 English, then send": "\u8f93\u5165\u4e2d\u6587\uff0c\u7ffb\u8bd1\u6210\u82f1\u6587\u540e\u53d1\u9001",
   "Enter sends, Option+Enter translates": "Enter \u53d1\u9001\uff0cOption+Enter \u7ffb\u8bd1",
   "Enter sends, Alt+Enter translates": "Enter \u53d1\u9001\uff0cAlt+Enter \u7ffb\u8bd1",
-  "Hold Send to translate": "\u6309\u4f4f\u53d1\u9001\u952e\u53ef\u7ffb\u8bd1",
+  "Hold Send: new line": "\u6309\u4f4f\u53d1\u9001\u952e\u6362\u884c",
   "Chinese \u2192 English": "\u4e2d\u6587 \u2192 \u82f1\u6587",
   "Choose an answer": "\u8bf7\u9009\u62e9\u4e00\u4e2a\u7b54\u6848",
   "Answer question {1}": "\u8bf7\u56de\u7b54\u7b2c {1} \u9898",
@@ -1523,7 +1529,8 @@ I18n.add({
   "List the sessions": "\u5217\u51fa\u4f1a\u8bdd",
   "Input": "\u8f93\u5165",
   "Translate and send": "\u7ffb\u8bd1\u5e76\u53d1\u9001",
-  "Send. Hold: translate and send": "\u53d1\u9001\u3002\u6309\u4f4f\uff1a\u7ffb\u8bd1\u540e\u53d1\u9001",
+  "Send. Hold: new line": "\u53d1\u9001\u3002\u6309\u4f4f\uff1a\u6362\u884c",
+  "EN": "\u8bd1",
   "Translate to English and send": "\u7ffb\u8bd1\u6210\u82f1\u6587\u5e76\u53d1\u9001",
   "Send as is": "\u6309\u539f\u6587\u53d1\u9001",
   // The bottom area's More tools menu
@@ -3239,7 +3246,7 @@ I18n.add({
   // The T-Attention desktop window (macOS): its own words (widgets/macos/strings.json, served by GET /api/attention/widget/strings) and its settings
   // card (scripts/h5-shell/AttentionWidgetSettings.jsx).
   "Done: {1}": "\u5df2\u5b8c\u6210\uff1a{1}", // also the page's T-Attention list (Attention.jsx)
-  "No matches": "\u6ca1\u6709\u5339\u914d\u7684\u4efb\u52a1",
+  "No matches": "\u6ca1\u6709\u5339\u914d\u7684\u5185\u5bb9",
   "Waits for your confirmation": "\u7b49\u4f60\u786e\u8ba4",
   "Quit": "\u9000\u51fa",
   "Could not reach T-Agent": "\u65e0\u6cd5\u8fde\u63a5 T-Agent",
@@ -3264,6 +3271,21 @@ I18n.add({
   "Pasted": "\u5df2\u7c98\u8d34",
   "Picture": "\u56fe\u7247",
   "Copied on {1}: {2}. Click to paste or copy.": "\u5728 {1} \u4e0a\u590d\u5236\uff1a{2}\u3002\u70b9\u51fb\u53ef\u7c98\u8d34\u6216\u590d\u5236\u3002",
+  "Clipboard history": "\u526a\u8d34\u677f\u5386\u53f2",
+  "Copied on: {1}": "\u590d\u5236\u4e8e\uff1a{1}",
+  "Copied: {1}": "\u65f6\u95f4\uff1a{1}",
+  "Size: {1} x {2}, {3}": "\u5927\u5c0f\uff1a{1} x {2}\uff0c{3}",
+  "1 entry": "1 \u6761",
+  "entries": "\u6761",
+  "copied on {1}": "\u590d\u5236\u4e8e {1}",
+  "pinned as {1}": "\u56fa\u5b9a\u4e3a {1}",
+  "Shortcut Command {1}": "\u5feb\u6377\u952e Command {1}",
+  "Clear the history? Pinned entries stay. This cannot be undone.": "\u6e05\u9664\u5386\u53f2\uff1f\u56fa\u5b9a\u7684\u6761\u76ee\u4f1a\u4fdd\u7559\u3002\u6b64\u64cd\u4f5c\u65e0\u6cd5\u64a4\u9500\u3002",
+  "Type to search": "\u8f93\u5165\u4ee5\u641c\u7d22",
+  "Nothing copied yet": "\u8fd8\u6ca1\u6709\u590d\u5236\u8fc7\u5185\u5bb9",
+  "Shared clipboard is off": "\u5171\u4eab\u526a\u8d34\u677f\u5df2\u5173\u95ed",
+  "Open its page": "\u6253\u5f00\u5b83\u7684\u9875\u9762",
+  "Copied. Allow pasting in System Settings": "\u5df2\u590d\u5236\u3002\u8bf7\u5728\u7cfb\u7edf\u8bbe\u7f6e\u91cc\u5141\u8bb8\u7c98\u8d34",
   "Paste into the focused field": "\u7c98\u8d34\u5230\u5f53\u524d\u8f93\u5165\u6846",
   "Typing into the field needs the Accessibility permission for t-attention-widget.": "\u8981\u8f93\u5165\u5230\u8f93\u5165\u6846\uff0c\u9700\u8981\u4e3a t-attention-widget \u5f00\u542f\u8f85\u52a9\u529f\u80fd\u6743\u9650\u3002",
   "Clicks cannot pass through on this Mac: the pointer cannot be watched": "\u8fd9\u53f0 Mac \u4e0a\u70b9\u51fb\u65e0\u6cd5\u7a7f\u8fc7\uff1a\u65e0\u6cd5\u76d1\u89c6\u6307\u9488",
@@ -3409,11 +3431,8 @@ I18n.add({
   "The newest one that connected": "\u6700\u8fd1\u8fde\u63a5\u7684\u90a3\u4e2a",
   "The default: the browser that connected last.": "\u9ed8\u8ba4\uff1a\u6700\u540e\u8fde\u63a5\u7684\u6d4f\u89c8\u5668\u3002",
   "T-Agent Browser data": "T-Agent Browser \u6570\u636e",
-  "Getting the build tools\u2026": "\u6b63\u5728\u83b7\u53d6\u6784\u5efa\u5de5\u5177\u2026",
-  "Building the new version\u2026": "\u6b63\u5728\u6784\u5efa\u65b0\u7248\u672c\u2026",
-  "The new version is ready. It is installed when T-Agent Browser is closed.": "\u65b0\u7248\u672c\u5df2\u5c31\u7eea\uff0c\u5173\u95ed T-Agent Browser \u540e\u5b89\u88c5\u3002",
-  "Updated to the new version": "\u5df2\u66f4\u65b0\u5230\u65b0\u7248\u672c",
   "Cookies, history, bookmarks and saved logins of T-Agent Browser stay on this computer. They are not synced and not sent to other devices.": "T-Agent Browser \u7684 Cookie\u3001\u5386\u53f2\u8bb0\u5f55\u3001\u4e66\u7b7e\u548c\u5df2\u4fdd\u5b58\u7684\u767b\u5f55\u4fe1\u606f\u53ea\u7559\u5728\u8fd9\u53f0\u7535\u8111\u4e0a\uff0c\u4e0d\u4f1a\u540c\u6b65\uff0c\u4e5f\u4e0d\u4f1a\u53d1\u5230\u5176\u4ed6\u8bbe\u5907\u3002",
+  "T-Agent Browser is installed and updated from its own repository:": "T-Agent Browser \u5728\u5b83\u81ea\u5df1\u7684\u4ed3\u5e93\u91cc\u5b89\u88c5\u548c\u66f4\u65b0\uff1a",
   "Profile folder": "\u914d\u7f6e\u6587\u4ef6\u5939",
   "Update the browser extension for the side panel and permissions": "\u8bf7\u66f4\u65b0\u6d4f\u89c8\u5668\u6269\u5c55\uff0c\u4ee5\u4f7f\u7528\u4fa7\u8fb9\u680f\u548c\u6743\u9650\u529f\u80fd",
   "Lets agent sessions use Chrome on this computer with tcli browser: open pages, click, type and read pages and their network traffic. Only tabs T-Agent opened (its \u201cT-Agent\u201d tab group) and tabs you hand over can be used. Cookies, tokens and passwords are hidden.": "\u8ba9\u667a\u80fd\u4f53\u4f1a\u8bdd\u901a\u8fc7 tcli browser \u4f7f\u7528\u8fd9\u53f0\u7535\u8111\u4e0a\u7684 Chrome\uff1a\u6253\u5f00\u7f51\u9875\u3001\u70b9\u51fb\u3001\u8f93\u5165\uff0c\u8bfb\u53d6\u9875\u9762\u53ca\u5176\u7f51\u7edc\u8bf7\u6c42\u3002\u53ea\u80fd\u4f7f\u7528 T-Agent \u81ea\u5df1\u6253\u5f00\u7684\u6807\u7b7e\u9875\uff08\u201cT-Agent\u201d\u6807\u7b7e\u7ec4\uff09\u548c\u4f60\u4ea4\u7ed9\u5b83\u7684\u6807\u7b7e\u9875\u3002Cookie\u3001\u4ee4\u724c\u548c\u5bc6\u7801\u4f1a\u88ab\u9690\u85cf\u3002",
@@ -3472,6 +3491,47 @@ I18n.add({
   "Remote (SSH tunnel)": "\u8fdc\u7a0b\uff08SSH \u96a7\u9053\uff09",
   "Remote (public page address)": "\u8fdc\u7a0b\uff08\u516c\u5f00\u9875\u9762\u5730\u5740\uff09",
   // Shell notebook (scripts/notebook/, the New session dialog and the session header; docs/design/shell-notebook-page.md)
+  "waiting for input": "\u7b49\u5f85\u8f93\u5165",
+  "starting": "\u6b63\u5728\u542f\u52a8",
+  "shell stopped": "Shell \u5df2\u505c\u6b62",
+  "reconnecting\u2026": "\u6b63\u5728\u91cd\u65b0\u8fde\u63a5\u2026",
+  "reconnecting\u2026 what you type is kept": "\u6b63\u5728\u91cd\u65b0\u8fde\u63a5\u2026 \u5df2\u8f93\u5165\u7684\u5185\u5bb9\u4f1a\u4fdd\u7559",
+  "the next command starts a new one": "\u4e0b\u4e00\u6761\u547d\u4ee4\u4f1a\u542f\u52a8\u65b0\u7684 shell",
+  "1 cell": "1 \u4e2a\u5355\u5143\u683c",
+  "Enter runs": "Enter \u8fd0\u884c",
+  "Shift+Enter new line": "Shift+Enter \u6362\u884c",
+  "Esc commands": "Esc \u547d\u4ee4\u6a21\u5f0f",
+  "Command mode": "\u547d\u4ee4\u6a21\u5f0f",
+  "Enter edit": "Enter \u7f16\u8f91",
+  "A / B add": "A / B \u6dfb\u52a0",
+  "D D delete": "D D \u5220\u9664",
+  "M text": "M \u8f6c\u4e3a\u6587\u672c",
+  "Y code": "Y \u8f6c\u4e3a\u4ee3\u7801",
+  "Z fold": "Z \u6298\u53e0",
+  "Cell menu": "\u5355\u5143\u683c\u83dc\u5355",
+  "Type a command and press Enter": "\u8f93\u5165\u547d\u4ee4\u540e\u6309 Enter",
+  "Type a command, then press Run": "\u8f93\u5165\u547d\u4ee4\u540e\u70b9\u201c\u8fd0\u884c\u201d",
+  "The shell stopped. Variables and the working folder are gone.": "Shell \u5df2\u505c\u6b62\u3002\u53d8\u91cf\u548c\u5de5\u4f5c\u6587\u4ef6\u5939\u5df2\u4e22\u5931\u3002",
+  "Text cell": "\u6587\u672c\u5355\u5143\u683c",
+  "Clear all outputs": "\u6e05\u9664\u5168\u90e8\u8f93\u51fa",
+  "Run from here": "\u4ece\u6b64\u5904\u8fd0\u884c",
+  "Run all above": "\u8fd0\u884c\u4e0a\u9762\u7684\u5168\u90e8",
+  "Send input": "\u53d1\u9001\u8f93\u5165",
+  "Clear output": "\u6e05\u9664\u8f93\u51fa",
+  "Copy command": "\u590d\u5236\u547d\u4ee4",
+  "Copy output": "\u590d\u5236\u8f93\u51fa",
+  "Make text": "\u8f6c\u4e3a\u6587\u672c",
+  "Make code": "\u8f6c\u4e3a\u4ee3\u7801",
+  "Add code below": "\u5728\u4e0b\u65b9\u6dfb\u52a0\u4ee3\u7801",
+  "Add text below": "\u5728\u4e0b\u65b9\u6dfb\u52a0\u6587\u672c",
+  "Cell deleted": "\u5355\u5143\u683c\u5df2\u5220\u9664",
+  "Not connected. The command stays here.": "\u5c1a\u672a\u8fde\u63a5\u3002\u547d\u4ee4\u4fdd\u7559\u5728\u8fd9\u91cc\u3002",
+  "This browser does not let the page read the clipboard": "\u6b64\u6d4f\u89c8\u5668\u4e0d\u5141\u8bb8\u9875\u9762\u8bfb\u53d6\u526a\u8d34\u677f",
+  "stopped": "\u5df2\u505c\u6b62",
+  "not finished": "\u672a\u5b8c\u6210",
+  "queued": "\u6392\u961f\u4e2d",
+  "text": "\u6587\u672c",
+  "Empty text cell": "\u7a7a\u6587\u672c\u5355\u5143\u683c",
   "Shell notebook": "Shell \u7b14\u8bb0\u672c",
   "cells that share one shell": "\u5171\u7528\u4e00\u4e2a shell \u7684\u547d\u4ee4\u5355\u5143",
   "New notebook": "\u65b0\u5efa\u7b14\u8bb0\u672c",
@@ -3482,42 +3542,27 @@ I18n.add({
   "Restart shell": "\u91cd\u542f shell",
   "+ Code": "+ \u4ee3\u7801",
   "+ Text": "+ \u6587\u672c",
-  "+ Cell": "+ \u5355\u5143\u683c",
   "Clear outputs": "\u6e05\u9664\u8f93\u51fa",
   "Cells": "\u5355\u5143\u683c",
-  "Run this cell": "\u8fd0\u884c\u8fd9\u4e2a\u5355\u5143\u683c",
-  "Stop this cell": "\u505c\u6b62\u8fd9\u4e2a\u5355\u5143\u683c",
   "Shell commands": "Shell \u547d\u4ee4",
   "Text (Markdown)": "\u6587\u672c\uff08Markdown\uff09",
-  "Double-click to write text": "\u53cc\u51fb\u8f93\u5165\u6587\u672c",
-  "This notebook has no cells yet": "\u8fd9\u4e2a\u7b14\u8bb0\u672c\u8fd8\u6ca1\u6709\u5355\u5143\u683c",
   "Not saved, retrying\u2026": "\u672a\u4fdd\u5b58\uff0c\u6b63\u5728\u91cd\u8bd5\u2026",
   "Reconnecting\u2026": "\u6b63\u5728\u91cd\u65b0\u8fde\u63a5\u2026",
   "Shell stopped": "Shell \u5df2\u505c\u6b62",
   "Starting": "\u6b63\u5728\u542f\u52a8",
   "Waiting for input": "\u7b49\u5f85\u8f93\u5165",
-  "Ctrl+C stops it": "Ctrl+C \u53ef\u505c\u6b62",
   "Run all stopped here": "\u5168\u90e8\u8fd0\u884c\u5728\u6b64\u505c\u6b62",
-  "the shell keeps its state": "shell \u4fdd\u7559\u5176\u72b6\u6001",
-  "Not finished: the shell was restarted": "\u672a\u5b8c\u6210\uff1ashell \u5df2\u91cd\u542f",
-  "Not finished: the shell was stopped": "\u672a\u5b8c\u6210\uff1ashell \u5df2\u505c\u6b62",
   "Show all": "\u5168\u90e8\u663e\u793a",
   "Show less": "\u6536\u8d77",
   "This program draws a full screen, which a cell cannot show. It was stopped.": "\u8fd9\u4e2a\u7a0b\u5e8f\u8981\u5360\u6ee1\u6574\u4e2a\u5c4f\u5e55\uff0c\u5355\u5143\u683c\u65e0\u6cd5\u663e\u793a\uff0c\u5df2\u505c\u6b62\u3002",
   "Open in a terminal": "\u5728\u7ec8\u7aef\u4e2d\u6253\u5f00",
-  "The command asks for input": "\u547d\u4ee4\u5728\u7b49\u5f85\u8f93\u5165",
   "Input for the running command": "\u53d1\u7ed9\u6b63\u5728\u8fd0\u884c\u7684\u547d\u4ee4\u7684\u8f93\u5165",
-  "Input for the running cell": "\u6b63\u5728\u8fd0\u884c\u7684\u5355\u5143\u683c\u7684\u8f93\u5165",
   "Hide what I type": "\u9690\u85cf\u8f93\u5165\u5185\u5bb9",
   "Enter sends": "\u6309 Enter \u53d1\u9001",
   "Restart the shell?": "\u91cd\u542f shell\uff1f",
   "Variables and the working directory are lost. The outputs stay in the notebook.": "\u53d8\u91cf\u548c\u5de5\u4f5c\u76ee\u5f55\u4f1a\u4e22\u5931\u3002\u8f93\u51fa\u4f1a\u4fdd\u7559\u5728\u7b14\u8bb0\u672c\u4e2d\u3002",
   "Download .ipynb": "\u4e0b\u8f7d .ipynb",
   "Stop shell": "\u505c\u6b62 shell",
-  "Shift+Enter runs the cell and moves on": "Shift+Enter \u8fd0\u884c\u5355\u5143\u683c\u5e76\u79fb\u5230\u4e0b\u4e00\u4e2a",
-  "Cmd+Enter runs it in place": "Cmd+Enter \u539f\u5730\u8fd0\u884c",
-  "Ctrl+Enter runs it in place": "Ctrl+Enter \u539f\u5730\u8fd0\u884c",
-  "Esc, then A / B adds a cell above / below": "\u5148\u6309 Esc\uff0c\u518d\u6309 A / B \u5728\u4e0a\u65b9 / \u4e0b\u65b9\u6dfb\u52a0\u5355\u5143\u683c",
   "This notebook no longer exists": "\u8fd9\u4e2a\u7b14\u8bb0\u672c\u5df2\u4e0d\u5b58\u5728",
   "The task is archived, so its notebook cannot run or change": "\u4efb\u52a1\u5df2\u5f52\u6863\uff0c\u5b83\u7684\u7b14\u8bb0\u672c\u4e0d\u80fd\u8fd0\u884c\u6216\u4fee\u6539",
   "The task has no folder for its notebooks": "\u8fd9\u4e2a\u4efb\u52a1\u6ca1\u6709\u5b58\u653e\u7b14\u8bb0\u672c\u7684\u6587\u4ef6\u5939",
@@ -5291,7 +5336,7 @@ I18n.add({
   "It leaves the network at once. A phone joins again from its app.": "\u5b83\u4f1a\u7acb\u523b\u9000\u51fa\u7f51\u7edc\u3002\u624b\u673a\u53ef\u4ee5\u5728\u5b83\u7684\u5e94\u7528\u91cc\u91cd\u65b0\u52a0\u5165\u3002",
   "Could not remove the member": "\u65e0\u6cd5\u79fb\u9664\u6210\u5458",
   "never": "\u4ece\u672a",
-  // The permission gate of T-Agent Browser (item 2.5; apps/browser/ui/).
+  // The permission gate of T-Agent Browser (item 2.5; t-browser ui/).
   "You have control. {1} is paused.": "\u4f60\u5df2\u63a5\u7ba1\u3002{1} \u5df2\u6682\u505c\u3002",
   "{1} is paused in this tab": "{1} \u5728\u6b64\u6807\u7b7e\u9875\u4e2d\u5df2\u6682\u505c",
   "{1} is waiting for your answer": "{1} \u6b63\u5728\u7b49\u4f60\u56de\u7b54",
@@ -5510,7 +5555,15 @@ I18n.add({
   "Shared clipboard": "\u5171\u4eab\u526a\u8d34\u677f",
   "What you copy on one device is on the others": "\u5728\u4e00\u53f0\u8bbe\u5907\u4e0a\u590d\u5236\u7684\u5185\u5bb9\uff0c\u5176\u4ed6\u8bbe\u5907\u4e0a\u4e5f\u80fd\u7528",
   "Share this device's clipboard. Everything that is copied is kept, passwords from password managers included.": "\u5171\u4eab\u672c\u8bbe\u5907\u7684\u526a\u8d34\u677f\u3002\u590d\u5236\u8fc7\u7684\u6240\u6709\u5185\u5bb9\u90fd\u4f1a\u4fdd\u7559\uff0c\u5305\u62ec\u5bc6\u7801\u7ba1\u7406\u5668\u91cc\u7684\u5bc6\u7801\u3002",
-  "Share the clipboard of {0}": "\u5171\u4eab {0} \u7684\u526a\u8d34\u677f",
+  "Share the clipboard of {1}": "\u5171\u4eab {1} \u7684\u526a\u8d34\u677f",
+  "Pinned entries": "\u5df2\u56fa\u5b9a",
+  "Pinned as {1}": "\u5df2\u56fa\u5b9a\u4e3a {1}",
+  "Unpinned": "\u5df2\u53d6\u6d88\u56fa\u5b9a",
+  "Clear unpinned": "\u6e05\u9664\u672a\u56fa\u5b9a\u7684",
+  "Clear unpinned keeps the pinned entries.": "\u201c\u6e05\u9664\u672a\u56fa\u5b9a\u7684\u201d\u4f1a\u4fdd\u7559\u5df2\u56fa\u5b9a\u7684\u6761\u76ee\u3002",
+  "Clipboard history with Shift+Command+V": "\u7528 Shift+Command+V \u6253\u5f00\u526a\u8d34\u677f\u5386\u53f2",
+  "Opens the history at the pointer": "\u5728\u9f20\u6807\u4f4d\u7f6e\u6253\u5f00\u5386\u53f2",
+  "On this Mac: Shift+Command+V opens the history at the pointer.": "\u5728\u8fd9\u53f0 Mac \u4e0a\uff1a\u6309 Shift+Command+V \u5728\u9f20\u6807\u4f4d\u7f6e\u6253\u5f00\u5386\u53f2\u3002",
   "Could not change the device": "\u65e0\u6cd5\u66f4\u6539\u8bbe\u5907",
   "Sharing its clipboard": "\u6b63\u5728\u5171\u4eab\u5b83\u7684\u526a\u8d34\u677f",
   "Paused: nothing is read from or written to its clipboard": "\u5df2\u6682\u505c\uff1a\u4e0d\u8bfb\u53d6\u4e5f\u4e0d\u5199\u5165\u5b83\u7684\u526a\u8d34\u677f",
@@ -5542,7 +5595,7 @@ I18n.add({
   "pasteboard": "\u526a\u8d34\u677f",
   "universal clipboard": "\u901a\u7528\u526a\u8d34\u677f",
   "share": "\u5206\u4eab",
-  // T-Agent Browser's Settings page (apps/browser/ui/Settings.jsx, main/search-engines.js).
+  // T-Agent Browser's Settings page (t-browser ui/Settings.jsx, main/search-engines.js).
   "Search engine": "\u641c\u7d22\u5f15\u64ce",
   "Search address": "\u641c\u7d22\u7f51\u5740",
   "Write %s where the search words go": "\u7528 %s \u8868\u793a\u641c\u7d22\u8bcd\u7684\u4f4d\u7f6e",
@@ -5557,7 +5610,7 @@ I18n.add({
   "The address must not contain a user name or password": "\u7f51\u5740\u4e0d\u80fd\u5305\u542b\u7528\u6237\u540d\u6216\u5bc6\u7801",
   "%s cannot be part of the site name": "%s \u4e0d\u80fd\u51fa\u73b0\u5728\u7f51\u7ad9\u540d\u79f0\u4e2d",
   "The address must contain %s where the search words go": "\u7f51\u5740\u4e2d\u5fc5\u987b\u7528 %s \u6807\u51fa\u641c\u7d22\u8bcd\u7684\u4f4d\u7f6e",
-  // T-Agent Browser's extensions: the Chrome Web Store, the confirmations and the Extensions page (apps/browser/ui, main/extensions.js).
+  // T-Agent Browser's extensions: the Chrome Web Store, the confirmations and the Extensions page (t-browser ui/, main/extensions.js).
   "Add to browser": "\u6dfb\u52a0\u5230\u6d4f\u89c8\u5668",
   "Adding": "\u6b63\u5728\u6dfb\u52a0",
   "Turn on extensions to add": "\u5f00\u542f\u6269\u5c55\u540e\u6dfb\u52a0",
@@ -6213,6 +6266,22 @@ I18n.add({
   "Updates come from GitHub.": "\u66f4\u65b0\u6765\u81ea GitHub\u3002",
   "Automatic: from GitHub; from the main engine when GitHub cannot be read.": "\u81ea\u52a8\uff1a\u4ece GitHub \u83b7\u53d6\uff1b\u65e0\u6cd5\u8bfb\u53d6 GitHub \u65f6\u4ece\u4e3b\u5f15\u64ce\u83b7\u53d6\u3002",
   "Updates come from": "\u66f4\u65b0\u6765\u6e90",
+  "Restart now": "\u7acb\u5373\u91cd\u542f",
+  "Install now": "\u7acb\u5373\u5b89\u88c5",
+  "Restart now restarts this machine and updates the ticked engines at once. Update all lets each engine update by itself when its terminals are idle.": "\u201c\u7acb\u5373\u91cd\u542f\u201d\u4f1a\u91cd\u542f\u672c\u673a\uff0c\u5e76\u9a6c\u4e0a\u66f4\u65b0\u52fe\u9009\u7684\u8bbe\u5907\u3002\u201c\u5168\u90e8\u66f4\u65b0\u201d\u8ba9\u6bcf\u53f0\u8bbe\u5907\u5728\u5176\u7ec8\u7aef\u7a7a\u95f2\u65f6\u81ea\u884c\u66f4\u65b0\u3002",
+  "Install now installs it on this machine and updates the ticked engines at once. Update all lets each engine update by itself when its terminals are idle.": "\u201c\u7acb\u5373\u5b89\u88c5\u201d\u4f1a\u5728\u672c\u673a\u5b89\u88c5\u65b0\u7248\u672c\uff0c\u5e76\u9a6c\u4e0a\u66f4\u65b0\u52fe\u9009\u7684\u8bbe\u5907\u3002\u201c\u5168\u90e8\u66f4\u65b0\u201d\u8ba9\u6bcf\u53f0\u8bbe\u5907\u5728\u5176\u7ec8\u7aef\u7a7a\u95f2\u65f6\u81ea\u884c\u66f4\u65b0\u3002",
+  "When idle": "\u7a7a\u95f2\u65f6\u91cd\u542f",
+  "Restarts when sessions are idle": "\u4f1a\u8bdd\u7a7a\u95f2\u65f6\u91cd\u542f",
+  "Ready to restart": "\u53ef\u4ee5\u91cd\u542f",
+  "Sessions restart: agent conversations resume, but running commands and terminal history are lost.": "\u4f1a\u8bdd\u4f1a\u91cd\u65b0\u542f\u52a8\uff1aAI \u5bf9\u8bdd\u4f1a\u6062\u590d\uff0c\u4f46\u6b63\u5728\u8fd0\u884c\u7684\u547d\u4ee4\u548c\u7ec8\u7aef\u5386\u53f2\u4f1a\u4e22\u5931\u3002",
+  "Running sessions keep running.": "\u6b63\u5728\u8fd0\u884c\u7684\u4f1a\u8bdd\u4e0d\u53d7\u5f71\u54cd\u3002",
+  "The restart also installs dependencies and takes a minute or two.": "\u91cd\u542f\u65f6\u8fd8\u4f1a\u5b89\u88c5\u4f9d\u8d56\uff0c\u9700\u8981\u4e00\u4e24\u5206\u949f\u3002",
+  "Downloaded, ready to restart": "\u5df2\u4e0b\u8f7d\uff0c\u7b49\u5f85\u91cd\u542f",
+  "Downloaded, ready to install": "\u5df2\u4e0b\u8f7d\uff0c\u7b49\u5f85\u5b89\u88c5",
+  "Downloading in the background": "\u6b63\u5728\u540e\u53f0\u4e0b\u8f7d",
+  "Ready to install": "\u53ef\u4ee5\u5b89\u88c5",
+  "Download updates in the background": "\u5728\u540e\u53f0\u4e0b\u8f7d\u66f4\u65b0",
+  "A restart to use one stays your decision.": "\u662f\u5426\u91cd\u542f\u4ee5\u542f\u7528\u65b0\u7248\u672c\uff0c\u4ecd\u7531\u4f60\u51b3\u5b9a\u3002",
 });
 // The note panel of Mind maps (scripts/mindmap/note-panel.js).
 I18n.add({
@@ -6251,7 +6320,7 @@ I18n.add({
   "In a note: end the block": "\u5907\u6ce8\u4e2d\uff1a\u7ed3\u675f\u7f16\u8f91\u5f53\u524d\u5757",
 });
 
-// T-Agent Browser: its menu bar, the toolbar, the Settings and New Tab pages (apps/browser).
+// T-Agent Browser: its menu bar, the toolbar, the Settings and New Tab pages (t-browser).
 I18n.add({
   "About T-Agent Browser": "\u5173\u4e8e T-Agent Browser",
   "Settings\u2026": "\u8bbe\u7f6e\u2026",
@@ -6594,3 +6663,9 @@ I18n.add({
   "Copying the new version took too long": "\u590d\u5236\u65b0\u7248\u672c\u8d85\u65f6",
   "Installing the new version": "\u6b63\u5728\u5b89\u88c5\u65b0\u7248\u672c",
 });
+
+;
+// The Chinese texts of T-Agent Browser's own strings; the English text is the key. {1}, {2} ... mark the variable parts of a sentence.
+// An entry here wins over the same key in t-agent's copy (vendor/t-agent/public/js/i18n-zh-ui.js). After a change, run `npm run build:browser-ui`.
+// Chinese characters belong only in dictionary files.
+I18n.add({});

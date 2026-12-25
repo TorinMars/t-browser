@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds the chrome UI of T-Agent Browser (item 1.4, "Chrome UI status (item 1.4)" in docs/design/browser-app-shell.md) into ui/dist/:
 //   ui.js      the React + MUI 9 bundle of ui/entry.jsx (one classic script, esbuild like the page's bundles in t-agent)
-//   i18n.js    the page's language door and Chinese dictionary, as the page loads them: public/js/local-keys.js, i18n.js and i18n-zh-ui.js of t-agent (copies in vendor/t-agent/) in this order
+//   i18n.js    the page's language door and Chinese dictionary, as the page loads them: public/js/local-keys.js, i18n.js and i18n-zh-ui.js of t-agent (copies in vendor/t-agent/) and the app's own dictionary i18n/zh.js (I18N_SOURCES below)
 //   index.html the page of the UI window (ui/index.html, copied)
 //   internal.js, internal.html  the browser's own pages tagent-browser://downloads, history and bookmarks (item 1.5; ui/internal-entry.jsx), served by main/internal-pages.js
 //   confirm.js, confirm.html  the confirmation window of extension support (ui/confirm-entry.jsx, main/confirm-window.js)
@@ -16,7 +16,10 @@ const esbuild = require('esbuild');
 const ROOT = path.resolve(__dirname, '..');
 const UI = path.join(ROOT, 'ui');
 const OUT = path.join(UI, 'dist');
-const I18N_SOURCES = ['vendor/t-agent/public/js/local-keys.js', 'vendor/t-agent/public/js/i18n.js', 'vendor/t-agent/public/js/i18n-zh-ui.js'];
+// The app's dictionary is in the list twice, so that it wins over t-agent's for every key: of two entries the runtime keeps the last for a plain key
+// and the first for a key with {1} placeholders.
+const APP_DICTIONARY = 'i18n/zh.js';
+const I18N_SOURCES = ['vendor/t-agent/public/js/local-keys.js', 'vendor/t-agent/public/js/i18n.js', APP_DICTIONARY, 'vendor/t-agent/public/js/i18n-zh-ui.js', APP_DICTIONARY];
 
 function buildOptions(extra = {}) {
   return {
@@ -70,4 +73,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(error => { console.error(error); process.exit(1); });
-module.exports = { buildInMemory, stale, OUT };
+module.exports = { buildInMemory, stale, OUT, I18N_SOURCES };
