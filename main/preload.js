@@ -10,7 +10,7 @@ applyLanguage(ipcRenderer.sendSync('i18n:language'));
 const EVENT_CHANNEL = 'tabs:event';
 const EVENT_NAMES = ['created', 'closed', 'activated', 'title', 'url', 'loading', 'favicon', 'moved', 'flags', 'agent', 'security'];
 const COMMAND_CHANNEL = 'page:command';
-const COMMAND_NAMES = ['focusAddress', 'openFind', 'found', 'zoom', 'bookmarksBar', 'bookmarkDeleted', 'windowButtons', 'addressDone', 'bubble', 'bookmarkBubble'];
+const COMMAND_NAMES = ['focusAddress', 'openFind', 'found', 'zoom', 'bookmarksBar', 'bookmarkDeleted', 'windowButtons', 'addressDone', 'bubble', 'bookmarkBubble', 'searchTabs'];
 
 const EXTENSION_EVENT_CHANNEL = 'extensions:event';
 const EXTENSION_EVENT_NAMES = ['actions', 'changed'];
@@ -117,7 +117,6 @@ contextBridge.exposeInMainWorld('tagentBrowser', Object.freeze({
   menus: Object.freeze({
     setMuted: (id, muted) => ipcRenderer.invoke('menu:set-muted', ids(id), muted === true),
     tab: id => ipcRenderer.invoke('menu:tab', ids(id)),
-    tabList: () => ipcRenderer.invoke('menu:tab-list'),
     bookmarkFolder: (id, point) => ipcRenderer.invoke('menu:bookmark-folder', text(id), spot(point)),
     bookmarkOverflow: (list, point) => ipcRenderer.invoke('menu:bookmark-overflow', Array.isArray(list) ? list.map(text) : [], spot(point)),
     bookmarkItem: (id, point) => ipcRenderer.invoke('menu:bookmark-item', id == null ? null : text(id), spot(point)),

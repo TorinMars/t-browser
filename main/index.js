@@ -173,7 +173,7 @@ app.whenReady().then(async () => {
     saveSettings: next => saveSettings({ fs: require('node:fs'), dir: userData }, next),
     extensionIds: () => extensionStore.list().map(entry => entry.id),
   });
-  // The bubbles over the page: page info (the lock) and the bookmark bubble (the star, Cmd+D).
+  // The bubbles over the page: page info (the lock), the bookmark bubble (the star, Cmd+D) and tab search (Shift+Cmd+A).
   bubbles = createBubbles({ electron: require('electron'), browser, privateSession, bookmarks: data.stores.bookmarks, sites: siteHost });
   // Item 2.2: the bridge to the T-Agent engine (agent sessions drive this browser) and its small pairing window; off in a test run.
   bridge = createBridgeHost({ electron: require('electron'), browser, userData, headless, version: app.getVersion(), session: profile, bookmarks: data.stores.bookmarks });
@@ -210,7 +210,7 @@ app.whenReady().then(async () => {
     zoom,
     privateZoom,
     openWindow: url => browser.openWindow(url ? { startUrl: url } : {}),
-    handlers: { openFile: () => { void chooseFile(); }, makeDefaultBrowser: () => { makeDefault(); }, newWindow: () => { browser.openWindow({}); }, newPrivateWindow: () => { browser.openWindow({ private: true }); }, reopenClosed: () => { browser.reopenClosed(); }, openExtensions: () => { extensionHost.openManager(); }, toggleBookmarksBar: () => { browser.toggleBookmarksBar(); }, ...bridge.menuHandlers, ...data.menuHandlers, ...tabMenuHandlers({ browser, actions: tabActions, pages: pageMenu }), ...siteHost.menuHandlers },
+    handlers: { openFile: () => { void chooseFile(); }, makeDefaultBrowser: () => { makeDefault(); }, newWindow: () => { browser.openWindow({}); }, newPrivateWindow: () => { browser.openWindow({ private: true }); }, reopenClosed: () => { browser.reopenClosed(); }, openExtensions: () => { extensionHost.openManager(); }, toggleBookmarksBar: () => { browser.toggleBookmarksBar(); }, ...bridge.menuHandlers, ...data.menuHandlers, ...tabMenuHandlers({ browser, actions: tabActions, pages: pageMenu }), ...siteHost.menuHandlers, ...bubbles.menuHandlers },
   });
   registerPageIpc({ dispatcher, shellOf: browser.everyShellOf });
   watchTabs({ session: profile, zoom, shells: browser.everyShell, privateSession, privateZoom });

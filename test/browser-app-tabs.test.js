@@ -79,9 +79,11 @@ test('the closed-tab stack: newest first out, 25 at most, blank and unsafe tabs 
   assert.equal(stack.size, 0);
   assert.equal(stack.push({ url: 'https://a.com/', title: 'A', windowId: 1, index: 2 }), true);
   assert.equal(stack.push({ url: 'https://b.com/', title: 'B', windowId: 2, index: 0 }), true);
-  assert.deepEqual(stack.peek(), { url: 'https://b.com/', title: 'B', windowId: 2, index: 0 });
-  assert.deepEqual(stack.pop(), { url: 'https://b.com/', title: 'B', windowId: 2, index: 0 });
-  assert.deepEqual(stack.pop(), { url: 'https://a.com/', title: 'A', windowId: 1, index: 2 });
+  // Each entry also has a key of its own and the time it was closed (tab search).
+  const plain = ({ key, closedAt, ...entry }) => { assert.ok(Number.isInteger(key) && closedAt > 0); return entry; };
+  assert.deepEqual(plain(stack.peek()), { url: 'https://b.com/', title: 'B', windowId: 2, index: 0 });
+  assert.deepEqual(plain(stack.pop()), { url: 'https://b.com/', title: 'B', windowId: 2, index: 0 });
+  assert.deepEqual(plain(stack.pop()), { url: 'https://a.com/', title: 'A', windowId: 1, index: 2 });
   assert.equal(stack.pop(), null);
   for (let i = 0; i < 40; i += 1) stack.push({ url: `https://t${i}.com/` });
   assert.equal(stack.size, 25);

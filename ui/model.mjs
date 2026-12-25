@@ -136,6 +136,37 @@ export function initialOf(tab) {
   return text ? text.slice(0, 1).toUpperCase() : '';
 }
 
+// ---- Tab search ----
+
+// The rows that match what is typed: every word, in the title or the address, case ignored.
+export function matchTabs(rows, query) {
+  const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  return rows.filter(row => {
+    const text = `${tabTitle(row)} ${row.url || ''}`.toLowerCase();
+    return words.every(word => text.includes(word));
+  });
+}
+
+// The host of a row's second line; nothing for a blank tab or an address without one.
+export function hostOf(url) {
+  try { return isNewTab(url) ? '' : new URL(url).host; } catch { return ''; }
+}
+
+// How long ago something happened.
+export function agoText(at, now) {
+  const minutes = Math.floor(Math.max(0, now - at) / 60_000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  return minutes < 24 * 60 ? `${Math.floor(minutes / 60)} h ago` : `${Math.floor(minutes / (24 * 60))} d ago`;
+}
+
+// The number of each window of the list as tab search names it: the list's own window is 1, the others count on in the list's order.
+export function windowNumbers(rows, own) {
+  const numbers = new Map([[own, 1]]);
+  for (const row of rows) if (!numbers.has(row.windowId)) numbers.set(row.windowId, numbers.size + 1);
+  return numbers;
+}
+
 // ---- Sound and the bookmarks bar's width ----
 
 // What the tab shows about sound: 'muted', 'audible' or null. A muted tab shows the crossed speaker whether it plays or not.

@@ -1,5 +1,5 @@
-// Starts the real T-Agent Browser (Electron, headless, a temporary profile) and checks the bubbles over a page: page info from the lock and the
-// bookmark bubble from the star and Cmd+D. "Bubble layer" in docs/design/browser-app-bubbles.md. Part of `npm run test:electron`.
+// Starts the real T-Agent Browser (Electron, headless, a temporary profile) and checks the bubbles over a page: page info from the lock, the
+// bookmark bubble from the star and Cmd+D, and tab search. "Bubble layer" in docs/design/browser-app-bubbles.md. Part of `npm run test:electron`.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -32,7 +32,7 @@ async function until(read, ok, what, ms = 20000) {
 function startServer() {
   const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': ['one=1; Path=/', 'two=2; Path=/'] });
-    res.end('<!doctype html><title>Invoices</title><p>page</p>');
+    res.end(`<!doctype html><title>${req.url === '/second' ? 'Second' : 'Invoices'}</title><p>page</p>`);
   });
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({ server, base: `http://127.0.0.1:${server.address().port}` })));
 }
@@ -152,6 +152,40 @@ test('the bookmark bubble renames the bookmark it added, and Remove, opened by C
     await page.click('#bookmarkRemove');
     await bubbleGone(app, ui);
     await until(bar, list => list.length === 0, 'the bookmark to go');
+  });
+});
+
+test('tab search: both tabs listed, Return goes to the other one, closing its row leaves the list open', { timeout: 180000 }, async t => {
+  await withApp(t, async ({ app, ui, base }) => {
+    const first = await visit(ui, `${base}/invoices`);
+    await ui.evaluate(url => window.tagentBrowser.tabs.create(url), `${base}/second`);
+    const list = () => ui.evaluate(() => window.tagentBrowser.tabs.list());
+    const state = await until(list, each => each.tabs.some(tab => tab.title === 'Second' && !tab.loading), 'the second tab');
+    const second = state.tabs.find(tab => tab.title === 'Second').id;
+    await ui.evaluate(id => window.tagentBrowser.tabs.activate(id), first);
+    await ui.click('#tabSearch');
+    await bubbleShown(app, ui);
+    let page = await bubblePage(app, '#tabSearch');
+    const titles = () => page.$$eval('.tabRow.open .tabRowTitle', nodes => nodes.map(node => node.textContent));
+    assert.deepEqual(await titles(), ['Invoices', 'Second']);
+    await focused(page);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await until(list, each => each.activeId === second, 'the other tab in front');
+    await bubbleGone(app, ui);
+
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('searchTabs').click());
+    await bubbleShown(app, ui);
+    page = await bubblePage(app, '#tabSearch');
+    await focused(page);
+    await page.hover(`.tabRow[data-id="${second}"]`);
+    await page.click(`.tabRow[data-id="${second}"] .tabRowClose`);
+    await until(titles, each => each.length === 1, 'the closed tab to leave the list');
+    await until(() => page.$$eval('.tabRow.closed .tabRowTitle', nodes => nodes.map(node => node.textContent)), each => each.includes('Second'), 'the tab under Recently closed');
+    assert.equal((await list()).activeId, first);
+    await bubbleShown(app, ui);
+    await page.keyboard.press('Escape');
+    await bubbleGone(app, ui);
   });
 });
 

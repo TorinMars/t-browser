@@ -1,6 +1,7 @@
-# T-Agent Browser: the bubble layer, page info and the bookmark bubble
+# T-Agent Browser: the bubble layer, page info, the bookmark bubble and tab search
 
-Items 5 and 6 of [chrome-parity.md](chrome-parity.md): boxes that lie over the page, as in Chrome. Built in v3.4.0. The permission gate's
+Items 5, 6 and 7 of [chrome-parity.md](chrome-parity.md): boxes that lie over the page, as in Chrome. The layer, page info and the bookmark
+bubble were built in v3.4.0, tab search in v3.5.0. The permission gate's
 overlay, the precedent, is in [browser-app-engine-connection.md](browser-app-engine-connection.md).
 
 ## Why a layer
@@ -13,15 +14,17 @@ drawn by a `WebContentsView` of its own above the page.
 - **Module** `main/bubbles.js`, one view per window, made when the first bubble opens there: the app's own page `ui/dist/bubble.html`
   (`ui/bubble-entry.jsx`, `ui/BubblePage.jsx`) with `main/bubble-preload.js`; sandboxed, context isolated, no Node, transparent, it never
   navigates and opens no window.
-- **One at a time.** Opening a bubble closes the other one. A kind (`pageInfo`, `bookmark`) has its width and side in `KINDS`, its data in
-  `gather()` and its screen in `SCREENS` of `BubblePage.jsx`; a new kind (tab search, the suggestions) is those three.
+- **One at a time.** Opening a bubble closes the other one. A kind (`pageInfo`, `bookmark`, `tabSearch`) has its width and side in `KINDS`, its
+  data in `gather()` and its screen in `SCREENS` of `BubblePage.jsx`. What differs between the kinds in opening and closing is a property of
+  the kind in `KINDS`: `ofTab` (it is about the tab in front, so a change of that tab closes it) and `holdsKeyboard` (tabs that change under it
+  leave the keyboard in it).
 - **Opening.** The window's page asks with the kind and the rectangle of its button. The view is added invisible with all the room below the
   button, the page draws the box and reports its natural height, and only then is the view shown and given the keyboard.
 - **Place** (`computeBounds`): 4 px under the button; page info with its left edge on the button's, the bookmark bubble with its right edge on
   it; 350 px wide with 12 px of transparent room around for the shadow; kept inside the window. A box taller than the room scrolls.
 - **Stacking.** Above the page, a crash cover and the gate's overlay (`tabs.setBubbleView`); `layout()` does not size it.
 - **Closing.** Escape; the close button; the bubble loses the focus or the transparent room around it is pressed (a click outside); the button
-  is pressed again; another tab comes to the front, the tab closes or goes to another address; the window loses the focus, is resized or
+  is pressed again; for a kind of the tab in front, another tab comes to the front, the tab closes or goes to another address; the window loses the focus, is resized or
   moved, enters or leaves full screen, or closes. The window's page is told (`bubble` command), so the button looks pressed. After Escape,
   Done, Remove and the close button the keyboard goes back to the page. Tab stays inside the box.
 - **Who may ask.** `bubble:open` answers the main frame of a window's page; `bubble:state`, `size` and `draft` the main frame of a bubble view
@@ -57,15 +60,37 @@ An `http` page shows "Not secure" in words beside the warning sign.
 - Cmd+D is the menu's action in the main process: it adds the bookmark and asks the window's page (`bookmarkBubble` command) to open the bubble
   at the star, which alone knows where that is.
 
+## Tab search (Shift+Cmd+A)
+
+Opened by the button at the right end of the tab strip ("Search tabs", always shown; it replaces the list button that appeared when the tabs did
+not fit) and by Window > "Search Tabs…", which asks the window's page (`searchTabs` command) to open the bubble at the button. 380 px wide, its
+right edge on the button's.
+
+- **Content** (`main/tab-search.js`): a search field with the keyboard; "Open tabs", the tabs of this window in the order of the strip and then
+  those of the other windows of the same kind, each with its icon or first letter, title, host (and "Window 2" for another window), a sound mark,
+  the agent mark and, on the highlighted row, a close button; then "Recently closed", up to five entries of the closed-tab list with how long ago.
+  For each tab the bubble gets its id, window id, title, address, icon address and those flags, nothing else.
+- **Typing** filters both lists by title and address (case ignored, every typed word must match). "No tabs match" when nothing is left.
+- **Keys.** Up and Down move the highlight (it wraps), Return or a click goes to the tab (its window comes to the front) or reopens the closed
+  one, Escape closes. The close button of a row closes that tab, with the page's question about unsaved changes when it has one.
+- **Staying open.** A tab that opens, closes or comes to the front does not close the list, and the list follows the tabs' changes of every
+  window of its kind. While it is open `tabs.js` moves no keyboard focus on a tab change (`setBubbleView(view, { keepsKeyboard: true })`), and
+  a lost focus is judged one turn later, so that a focus a tab change took is given back instead of counting as a click elsewhere.
+- **Private windows.** A private window lists only the tabs of private windows and has no "Recently closed". A normal window's list never
+  contains, counts or refreshes for a private tab.
+- **Requests** (`bubble:tab-go`, `tab-close`, `tab-reopen`) are taken only from the view that shows the list, and only for windows of its kind.
+
 ## Tests
 
 `test/browser-app-bubbles.test.js` (the bounds, opening and closing, the sender checks, the data of each kind, the requests of other modules),
+`test/browser-app-tab-search.test.js` and `browser-app-private.test.js` (the rows, their order, the filter, what a private window changes),
 `test/browser-app-ui-browser.test.js` (the built pages: the lock, the star, both bubbles, Chinese) and
 `test/browser-app-bubbles-electron.test.js` (the real app).
 
 ## Not done
 
-- Tab search and the address suggestions are not in the layer yet.
+- The address suggestions are not in the layer yet.
+- Tab search has no preview of a tab and no icons for closed tabs; tabs of agent sessions are closed from it as from the strip.
 - The permissions have no icons of their own.
 - A reload of the same address leaves a bubble open.
 - To be checked by a person: the shadow and the corners, the native choice lists over the view, where the keyboard goes when a bubble closes,

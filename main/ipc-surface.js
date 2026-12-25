@@ -27,7 +27,6 @@ const CHANNELS = Object.freeze({
 const MENU_CHANNELS = Object.freeze({
   setMuted: 'menu:set-muted',           // (id, muted: boolean)        the sound icon of a tab
   tab: 'menu:tab',                      // (id)                        the right click menu of a tab
-  tabList: 'menu:tab-list',             // ()                          every tab of the window, to jump to one
   bookmarkFolder: 'menu:bookmark-folder', // (folderId, point?)        a folder of the bookmarks bar
   bookmarkOverflow: 'menu:bookmark-overflow', // (ids, point?)         the items of the bar that do not fit
   bookmarkItem: 'menu:bookmark-item',   // (id | null, point?)         the right click menu of an item (null: of the bar)
@@ -68,17 +67,22 @@ const COMMANDS = Object.freeze({
   addressDone: 'addressDone',    // {}                               "Paste and Go" navigated: the address field lets go
   bubble: 'bubble',              // { kind }                         a bubble opened (its kind) or closed (null): its button looks pressed
   bookmarkBubble: 'bookmarkBubble', // { added }                     Cmd+D: open the bookmark bubble at the star; added: the page was just bookmarked
+  searchTabs: 'searchTabs',      // {}                                 Window > Search Tabs: open tab search at its button
 });
 
 // The bubble layer (bubbles.js): boxes over the page, in a view of their own. `open` only from a UI window; `close` from a UI window or a bubble;
 // the others only from the main frame of a bubble view of a known window. A bubble also calls bookmarks:update / move / remove (for its own
 // bookmark), site:set / remove (for its own site) and chrome:site-settings.
 const BUBBLE_CHANNELS = Object.freeze({
-  open: 'bubble:open',   // (kind: 'pageInfo' | 'bookmark', anchor: { x, y, width, height }, { added? })  resolves to { open }; again for the same kind closes it
+  open: 'bubble:open',   // (kind: 'pageInfo' | 'bookmark' | 'tabSearch', anchor: { x, y, width, height }, { added? })  resolves to { open }; again for the same kind closes it
   close: 'bubble:close', // (reason: 'escape' | 'done' | 'remove' | 'button' | 'outside' | 'anchor')
   state: 'bubble:state', // ()                 { opening, kind, data, shown } of the window's bubble, or null
   size: 'bubble:size',   // (opening, height)  the natural height of the box: the first report of an opening shows the view
   draft: 'bubble:draft', // (opening, { title, parentId })  the bookmark bubble's fields: kept in memory, saved when a click outside closes it
+  // Tab search only, from its own bubble view:
+  tabGo: 'bubble:tab-go',         // (windowId, id)  that window comes to the front with that tab
+  tabClose: 'bubble:tab-close',   // (windowId, id)  closes the tab, the list stays
+  tabReopen: 'bubble:tab-reopen', // (key)           reopens a closed tab of the list
 });
 const BUBBLE_EVENT_CHANNEL = 'bubble:event'; // the same object as bubble:state, sent to the bubble view whenever it changes
 

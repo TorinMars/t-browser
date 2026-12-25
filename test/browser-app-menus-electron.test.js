@@ -222,26 +222,28 @@ test('T-Agent Browser menus: the page, the tabs, pinned tabs, sound, many tabs a
       await until(list, state => !state.tabs.some(tab => tab.id === tone.id || tab.id === second.id), 'both tabs to close');
     });
 
-    await t.test('sixty tabs scroll, the one in front stays in view, and the list button lists them', async () => {
-      assert.equal(await ui.$('#tabList'), null);
+    await t.test('sixty tabs scroll, the one in front stays in view, and tab search lists them', async () => {
       for (let n = 0; n < 60; n += 1) await ui.evaluate(() => window.tagentBrowser.tabs.create(''));
       const state = await until(list, each => each.tabs.length >= 62, 'sixty tabs');
-      await ui.waitForSelector('#tabList');
       const inView = () => ui.evaluate(() => {
         const box = document.getElementById('tabScroller').getBoundingClientRect();
         const active = document.querySelector('.tab.active').getBoundingClientRect();
-        return { left: active.left >= box.left - 1, right: active.right <= box.right + 1, scrolls: document.getElementById('tabScroller').scrollWidth > box.width, list: document.getElementById('tabList').getBoundingClientRect().right <= window.innerWidth };
+        return { left: active.left >= box.left - 1, right: active.right <= box.right + 1, scrolls: document.getElementById('tabScroller').scrollWidth > box.width, search: document.getElementById('tabSearch').getBoundingClientRect().right <= window.innerWidth };
       });
-      await until(inView, v => v.left && v.right && v.scrolls && v.list, 'the last tab in view');
+      await until(inView, v => v.left && v.right && v.scrolls && v.search, 'the last tab in view');
       await shot('tabs-many.png');
       const firstUnpinned = state.tabs.find(tab => !tab.pinned);
       await ui.evaluate(id => window.tagentBrowser.tabs.activate(id), firstUnpinned.id);
       await until(inView, v => v.left && v.right, 'the first tab brought into view');
-      await forget();
-      await ui.click('#tabList');
-      const menu = await lastMenu('tabList');
-      assert.equal(menu.labels.length, state.tabs.length);
-      await app.evaluate(() => globalThis.__taMenus.at(-1).items.at(-1).click(null, null, {}));
+      await ui.click('#tabSearch');
+      const search = await until(async () => {
+        for (const page of app.windows().filter(each => each.url().endsWith('/ui/dist/bubble.html'))) {
+          if (await page.$('#tabSearch .tabRow').catch(() => null)) return page;
+        }
+        return null;
+      }, Boolean, 'the list of tabs');
+      assert.equal(await search.locator('.tabRow.open').count(), state.tabs.length);
+      await search.locator('.tabRow.open').last().click();
       await until(list, each => each.activeId === state.tabs.at(-1).id, 'the jump to the last tab');
       await closeExcept(state.tabs.find(tab => tab.id === first).id);
     });

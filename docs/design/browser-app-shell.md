@@ -136,7 +136,7 @@ Built: the browser's own page is now React + MUI 9 in the project's shared dark 
 
 ## Menus, pinned tabs, sound and many tabs (2026-12-23)
 
-All menus are native (`Menu.popup`), because an HTML menu cannot be drawn over a web view. Each kind has a pure function that returns the template from the event's parameters (`pageMenuTemplate` in `main/context-menu.js`, `tabMenuTemplate` and `tabListTemplate` in `main/tab-menus.js`, the bookmark templates in `main/bookmark-menus.js`); `main/popup-menu.js` translates the labels through the window's own UI page (`I18n`, so the language is the UI's), builds and shows the menu. A tab's or a bookmark's title is the person's text and is never translated. In a test run (`TAGENT_BROWSER_HEADLESS=1`) no menu pops up: the built menu is kept in `globalThis.__taMenus` for the test.
+All menus are native (`Menu.popup`), because an HTML menu cannot be drawn over a web view. Each kind has a pure function that returns the template from the event's parameters (`pageMenuTemplate` in `main/context-menu.js`, `tabMenuTemplate` in `main/tab-menus.js`, the bookmark templates in `main/bookmark-menus.js`); `main/popup-menu.js` translates the labels through the window's own UI page (`I18n`, so the language is the UI's), builds and shows the menu. A tab's or a bookmark's title is the person's text and is never translated. In a test run (`TAGENT_BROWSER_HEADLESS=1`) no menu pops up: the built menu is kept in `globalThis.__taMenus` for the test.
 
 | Menu | Shown on | Items |
 | --- | --- | --- |
@@ -148,7 +148,6 @@ All menus are native (`Menu.popup`), because an HTML menu cannot be drawn over a
 | Every page menu | | Inspect, last (the developer tools at that element) |
 | The browser's own pages | a field of a `tagent-browser://` page | the editing group and Inspect (the menu bar opens the tools there too); nothing elsewhere |
 | Tab | a right click on a tab | New Tab to the Right, Reload, Duplicate, Pin / Unpin, Mute Tab / Unmute Tab, Move Tab to New Window, Close, Close Other Tabs, Close Tabs to the Right, Reopen Closed Tab |
-| Tab list | the arrow button that appears when the tabs scroll | every tab of the window, the one in front checked, with "(muted)", "(playing sound)", "(agent session)" |
 | Menu bar | | File: Save Page As... (Cmd+S); View: View Source (Cmd+Alt+U); Window: Duplicate Tab, Pin or Unpin Tab, Mute or Unmute Tab; History: Recently Closed (the last 10; choosing one reopens it) beside Reopen Closed Tab |
 
 - **Agent sessions.** A tab an agent session holds (`bridge-host.js` `holds`: the gate covers it, or the agent's own input is arriving) has no page menu, so an agent's right click through the bridge never pops a menu on the person's screen; its tab menu offers only New Tab to the Right and Reopen Closed Tab, and the menu bar items above do nothing for it. After Take over (or while recording) the menus are back. No bridge command was added.
@@ -157,7 +156,7 @@ All menus are native (`Menu.popup`), because an HTML menu cannot be drawn over a
 - **Pinned tabs** stay first, icon only (favicon, else the first letter), with no close button. A pinned tab is reordered only among the pinned ones (`TabList.clampPlace`), Close Other Tabs and Close Tabs to the Right keep them, Cmd+W and a middle click close them as in Chrome, and the session file and the closed-tab stack keep the pin.
 - **Duplicate** copies the back and forward list (`navigationHistory.getAllEntries` / `restore`); a tab that is not loaded yet, or has an entry a tab may not load, is copied by its address only. A copy of a pinned tab is pinned.
 - **Sound.** A tab that plays sound has a speaker icon, a muted tab a crossed one (`audio-state-changed`, `setAudioMuted`); a click on it mutes or unmutes that tab (per tab, not per site; not kept across a restart).
-- **Many tabs.** Unpinned tabs shrink to 40px (the active one to 96px) and then scroll sideways with the wheel or trackpad; the active tab is brought into view; the list button appears while they scroll.
+- **Many tabs.** Unpinned tabs shrink to 40px (the active one to 96px) and then scroll sideways with the wheel or trackpad; the active tab is brought into view; the button at the right end of the strip opens tab search, which lists them all ([browser-app-bubbles.md](browser-app-bubbles.md)).
 - **Not built.** Menu items of extensions (their place is `extensionItems` in `context-menu.js`), a menu in popup windows, muting a whole site, and dragging a tab onto another window's strip (the empty strip of the other window is a window drag region, which gets no drag events, and a drag between windows cannot be tested here; Move Tab to New Window covers leaving).
 
 ## User agent

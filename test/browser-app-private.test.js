@@ -1,5 +1,5 @@
 // T-Agent Browser: private windows, with fakes and no Electron: the session that lives in memory and its clean-up, the window manager's two
-// readers (what may see a private window has to ask), the session file and the closed-tab list without it, what agent sessions are shown,
+// readers (what may see a private window has to ask), the session file and the closed-tab list without it, what tab search is given, what agent sessions are shown,
 // the downloads list's private entries, the menu, the zoom and the UI's own decisions. "Private windows" in docs/design/browser-app-private.md.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -70,6 +70,7 @@ const { createMemoryStore } = require('../main/site-permissions');
 const { respond } = require('../main/internal-pages');
 const { openLinkInFront } = require('../main/links');
 const { CHANNELS, CHROME_CHANNELS } = require('../main/ipc-surface');
+const { searchData } = require('../main/tab-search');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ta-private-'));
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -342,4 +343,41 @@ test('the UI of a private window: the chip, no extension or session parts, its t
   assert.equal(iconSource({ favicon: 'https://a.test/i.png' }, true), null);
   assert.equal(iconSource({ favicon: 'data:image/png;base64,AA==' }, true), 'data:image/png;base64,AA==');
   assert.equal(iconSource({ favicon: 'https://a.test/i.png' }, false), 'https://a.test/i.png');
+});
+
+test('tab search: a normal window is given the tabs of the normal windows only, a private one those of the private ones, and no closed tabs', async () => {
+  const { browser, open } = await setup();
+  const first = await open({ startUrl: 'https://one.test/' });
+  const hidden = await open({ private: true, startUrl: 'https://hidden.test/' });
+  const second = await open({ startUrl: 'https://two.test/' });
+  second.tabs.create('https://three.test/');
+  const gone = [];
+  browser.onShellTabEvent((shell, name) => { if (name === 'gone') gone.push(shell.id); });
+  second.tabs.close(second.tabs.create('https://closed.test/').id);
+  hidden.tabs.close(hidden.tabs.create('https://hidden-closed.test/').id);
+
+  const normal = searchData(browser, second, 5000);
+  assert.deepEqual(normal.tabs.map(row => [row.windowId, row.url]), [
+    [second.id, 'https://two.test/'], [second.id, 'https://three.test/'], [first.id, 'https://one.test/'],
+  ], 'its own window first, in the order of the strip');
+  assert.deepEqual(normal.closed.map(row => row.url), ['https://closed.test/']);
+  assert.ok(normal.closed[0].key > 0 && normal.closed[0].at > 0);
+  assert.deepEqual(Object.keys(normal.tabs[0]).sort(), ['agent', 'audible', 'favicon', 'id', 'muted', 'title', 'url', 'windowId']);
+  assert.deepEqual([normal.private, normal.windowId, normal.now], [false, second.id, 5000]);
+  assert.doesNotMatch(JSON.stringify(normal), /hidden/);
+
+  const own = searchData(browser, hidden, 5000);
+  assert.deepEqual(own.tabs.map(row => row.url), ['https://hidden.test/']);
+  assert.deepEqual(own.closed, []);
+
+  // A closed tab comes back by its key, wherever it is in the list by then.
+  first.tabs.close(first.tabs.create('https://later.test/').id);
+  const back = browser.reopenClosedKey(normal.closed[0].key);
+  assert.equal(back.url, 'https://closed.test/');
+  assert.ok(second.tabs.has(back.id), 'in the window it was closed in');
+  assert.equal(browser.reopenClosedKey(normal.closed[0].key), null);
+  assert.deepEqual(browser.closedList().map(entry => entry.url), ['https://later.test/']);
+
+  first.win.close();
+  assert.deepEqual(gone, [first.id], 'a closed window is told, its tabs have no events of their own');
 });

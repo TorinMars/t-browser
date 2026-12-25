@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const main = name => require(`../main/${name}`);
 const { pageMenuTemplate, engineName, nameFromUrl } = main('context-menu');
-const { tabMenuTemplate, tabListTemplate, closeOthersIds, closeRightIds } = main('tab-menus');
+const { tabMenuTemplate, closeOthersIds, closeRightIds } = main('tab-menus');
 const { folderTemplate, overflowTemplate, itemTemplate, managerUrl } = main('bookmark-menus');
 const { shorten, fill, labelsOf, toElectron } = main('popup-menu');
 const { TabList, viewSourceUrl, isViewSourceUrl, tabMayLoad, normalizeInput, internalPageName } = main('tab-model');
@@ -121,15 +121,6 @@ test('Close Other Tabs and Close Tabs to the Right keep the pinned ones', () => 
   assert.deepEqual(closeOthersIds(tabs, 1), [3, 4, 5]);
   assert.deepEqual(closeRightIds(tabs, 1), [3, 4, 5]);
   assert.deepEqual(closeRightIds(tabs, 4), [5]);
-});
-
-test('the list of every tab marks the one in front, sound and agent sessions; titles are not translated', () => {
-  const template = tabListTemplate([tab(1, { audible: true }), tab(2, { muted: true }), tab(3)], 3, id => id === 2);
-  assert.deepEqual(template.map(item => item.checked), [false, false, true]);
-  assert.equal(fill(template[0].label, template[0].vars), 'T1 (playing sound)');
-  assert.equal(fill(template[1].label, template[1].vars), 'T2 (muted) (agent session)');
-  assert.equal(template[2].user, true);
-  assert.deepEqual(template[2].args, [3]);
 });
 
 const folder = {

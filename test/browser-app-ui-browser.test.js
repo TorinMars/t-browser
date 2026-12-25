@@ -67,7 +67,7 @@ function fakeBrowser({ bookmarks, lang, windowButtons = false, privateWindow = f
   };
   // The native menus and the sound icon: recorded only.
   api.menus = {
-    setMuted: rec('setMuted', true), tab: rec('tabMenu', true), tabList: rec('tabList', true),
+    setMuted: rec('setMuted', true), tab: rec('tabMenu', true),
     bookmarkFolder: rec('bookmarkFolder', true), bookmarkOverflow: rec('bookmarkOverflow', true), bookmarkItem: rec('bookmarkItem', true),
   };
   // Item 1.5: the bookmarks group. `bookmarks` fills the bar; the star keeps a set of bookmarked addresses.
@@ -328,6 +328,20 @@ test('tabs, address field, star, suggestions, find bar, extension buttons and la
   await page.waitForFunction(() => !document.getElementById('suggestions'));
   await clear(page);
 
+  // Tab search: the button at the right end of the strip opens the bubble there, and so does Window > Search Tabs.
+  assert.equal(await page.$('#tabList'), null);
+  await page.click('#tabSearch');
+  const [pressed] = await called(page, 'bubbleOpen');
+  assert.equal(pressed[1], 'tabSearch');
+  assert.ok(pressed[2].x + pressed[2].width > 1240, 'at the right end of the strip');
+  await emit(page, 'page', 'bubble', { kind: 'tabSearch' });
+  await page.waitForSelector('#tabSearch[aria-expanded="true"]');
+  await emit(page, 'page', 'bubble', { kind: null });
+  await clear(page);
+  await emit(page, 'page', 'searchTabs', {});
+  assert.equal((await called(page, 'bubbleOpen'))[0][1], 'tabSearch');
+  await clear(page);
+
   // The bookmarks bar: toggled by the menu's command, with the hint while it is empty.
   assert.equal(await page.$('#bookmarks'), null);
   await emit(page, 'page', 'bookmarksBar', { visible: true });
@@ -466,6 +480,7 @@ function fakeBubble({ lang }) {
     bubble: { state: () => Promise.resolve(null), on: callback => { listeners.add(callback); return () => listeners.delete(callback); }, size: rec('size'), draft: rec('draft'), close: rec('close') },
     bookmarks: { update: rec('update'), move: rec('move'), remove: rec('remove') },
     site: { set: rec('set'), remove: rec('removeSite'), settings: rec('settings') },
+    tabs: { go: rec('tabGo'), close: rec('tabClose'), reopen: rec('tabReopen') },
   };
 }
 
@@ -584,6 +599,53 @@ test('the bookmark bubble: the name selected, the folders, Done, Return, Remove,
   await context.close();
 });
 
+const tabRow = (id, windowId, title, url, more = {}) => ({ id, windowId, title, url, favicon: null, audible: false, muted: false, agent: false, ...more });
+const TABS = { kind: 'tabSearch', data: { private: false, windowId: 1, now: 10_000_000, tabs: [
+  tabRow(1, 1, 'Invoices', 'https://acme.test/invoices'), tabRow(2, 1, 'Release notes', 'https://notes.test/', { audible: true, agent: true }), tabRow(9, 4, 'Mail', 'https://mail.test/'),
+], closed: [{ key: 3, title: 'Status', url: 'https://status.acme.test/', at: 10_000_000 - 4 * 60_000 }] } };
+
+test('tab search: the rows, typing filters them, the arrows and Return pick, the button closes a tab, Escape closes', { skip: SKIP }, async () => {
+  const { page, context, errors, show } = await openBubble(browser, TABS);
+  const titles = () => page.$$eval('.tabRowTitle', nodes => nodes.map(node => node.textContent));
+  const selected = () => page.textContent('.tabRow[aria-selected="true"] .tabRowTitle');
+  assert.equal(await page.evaluate(() => document.activeElement.closest('#tabQuery') !== null), true, 'the field has the keyboard');
+  assert.deepEqual(await titles(), ['Invoices', 'Release notes', 'Mail', 'Status']);
+  assert.deepEqual(await page.$$eval('#tabSearch h3', nodes => nodes.map(node => node.textContent)), ['Open tabs \u00b7 3', 'Recently closed']);
+  assert.equal(await page.textContent('.tabRow[data-id="9"] .tabRowWindow'), 'Window 2');
+  assert.equal(await page.textContent('.tabRow.closed .ago'), '4 min ago');
+  assert.equal(await page.$$eval('.tabRow[data-id="2"] .agent-dot, .tabRow[data-id="2"] .sound[data-state="audible"]', nodes => nodes.length), 2);
+  assert.equal(await selected(), 'Invoices');
+  await page.keyboard.press('ArrowUp'); // wraps to the closed one
+  assert.equal(await selected(), 'Status');
+  await page.keyboard.press('Enter');
+  assert.deepEqual((await called(page, 'tabReopen')).pop(), ['tabReopen', 3]);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.deepEqual((await called(page, 'tabGo')).pop(), ['tabGo', 1, 2]);
+  await page.hover('.tabRow[data-id="9"]');
+  await page.click('.tabRow[data-id="9"] .tabRowClose');
+  assert.deepEqual((await called(page, 'tabClose')).pop(), ['tabClose', 4, 9]);
+  assert.equal((await called(page, 'tabGo')).length, 1, 'the close button does not go there');
+  assert.equal(await page.evaluate(() => document.activeElement.closest('#tabQuery') !== null), true);
+  await page.click('.tabRow[data-id="1"]');
+  assert.deepEqual((await called(page, 'tabGo')).pop(), ['tabGo', 1, 1]);
+  await page.fill('#tabQuery', 'ACME');
+  assert.deepEqual(await titles(), ['Invoices', 'Status']);
+  assert.equal(await selected(), 'Invoices');
+  await page.fill('#tabQuery', 'nothing like it');
+  await page.waitForSelector('#noTabs');
+  assert.equal(await page.textContent('#noTabs'), 'No tabs match');
+  if (SHOT) { await page.fill('#tabQuery', ''); await page.screenshot({ path: SHOT.replace(/\.png$/, '-tab-search.png') }); }
+  await page.keyboard.press('Escape');
+  assert.deepEqual((await called(page, 'close')).pop(), ['close', 'escape']);
+  // A private window's list has no closed tabs.
+  await show({ kind: 'tabSearch', data: { ...TABS.data, private: true, closed: [] } });
+  assert.equal((await page.$$('.tabRow.closed')).length, 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('the Chinese texts of the bubbles', { skip: SKIP }, async () => {
   const { page, context, show } = await openBubble(browser, INFO, { lang: 'zh' });
   await page.waitForFunction(() => document.querySelector('#connection').textContent.includes('\u8fde\u63a5\u662f\u5b89\u5168\u7684'));
@@ -592,6 +654,10 @@ test('the Chinese texts of the bubbles', { skip: SKIP }, async () => {
     assert.ok((await body()).includes(part), part);
   }
   if (SHOT) await page.screenshot({ path: SHOT.replace(/\.png$/, '-page-info-zh.png') });
+  await show(TABS);
+  await page.waitForFunction(() => document.querySelector('#tabSearch h3').textContent.startsWith('\u6253\u5f00'));
+  for (const part of ['\u6253\u5f00\u7684\u6807\u7b7e\u9875 \u00b7 3', '\u6700\u8fd1\u5173\u95ed', '\u7a97\u53e3 2', '4 \u5206\u949f\u524d']) assert.ok((await body()).includes(part), part);
+  assert.equal(await page.getAttribute('#tabQuery', 'placeholder'), '\u641c\u7d22\u6807\u7b7e\u9875');
   await show(BOOKMARK);
   await page.waitForFunction(() => document.querySelector('#bubbleTitle').textContent === '\u5df2\u6dfb\u52a0\u4e66\u7b7e');
   for (const part of ['\u540d\u79f0', '\u6587\u4ef6\u5939', '\u4e66\u7b7e\u680f', '\u5176\u4ed6\u4e66\u7b7e', '\u79fb\u9664', '\u5b8c\u6210', 'Work']) assert.ok((await body()).includes(part), part);

@@ -235,7 +235,7 @@ test('a tab changed while the data was read opens nothing; a page without a bubb
   const none = setup({ shells: [fakeWindow({ url: 'view-source:https://a.test/' })] });
   assert.deepEqual(await none.open('bookmark'), { open: false });
   assert.equal(none.store.all().length, 0);
-  assert.deepEqual(await none.open('tabSearch'), { open: false });
+  assert.deepEqual(await none.open('nothing'), { open: false });
 });
 
 test('only a window of the browser opens a bubble, and only the main frame of a bubble view uses its channels', async () => {

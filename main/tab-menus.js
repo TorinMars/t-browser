@@ -1,8 +1,7 @@
 'use strict';
-// The native menus of the tab strip ("Menus" and "Pinned tabs" in docs/design/browser-app-shell.md): the right click menu of a tab, the list of every
-// tab when the strip overflows, and the same tab actions for the menu bar (menu.js). The templates are pure (test/browser-app-context-menu.test.js).
+// The native menus of the tab strip ("Menus" and "Pinned tabs" in docs/design/browser-app-shell.md): the right click menu of a tab, and the same
+// tab actions for the menu bar (menu.js). The templates are pure (test/browser-app-context-menu.test.js).
 // A tab an agent session holds offers only what does not act on its page.
-const { shorten } = require('./popup-menu');
 const { MENU_CHANNELS } = require('./ipc-surface');
 const { isViewSourceUrl } = require('./tab-model');
 const { isFileUrl } = require('./local-files');
@@ -33,20 +32,6 @@ function tabMenuTemplate(tabs, id, ctx = {}) {
     sep(),
     item('reopenClosed', 'Reopen Closed Tab', { enabled: ctx.canReopen === true }),
   ];
-}
-
-// Every tab of the window, to jump to one. `held(id)` marks the tabs an agent session has.
-function tabListTemplate(tabs, activeId, held = () => false) {
-  return tabs.map(tab => {
-    const marks = [];
-    if (tab.muted) marks.push('(muted)'); else if (tab.audible) marks.push('(playing sound)');
-    if (held(tab.id)) marks.push('(agent session)');
-    const title = shorten(tab.title || tab.url || 'New Tab');
-    const base = { action: 'activate', args: [tab.id], checked: tab.id === activeId };
-    // The title is the person's text; the marks are translated, so the label is a template.
-    if (!marks.length) return { ...base, label: title, user: !(!tab.title && !tab.url) };
-    return { ...base, label: `{1} ${marks.map((_mark, at) => `{${at + 2}}`).join(' ')}`, vars: [title, ...marks] };
-  });
 }
 
 // The ids "Close Other Tabs" / "Close Tabs to the Right" close: never a pinned tab.
@@ -128,12 +113,7 @@ function createTabMenus({ electron, browser, popup, holds }) {
     void popup({ win: shell.win, kind: 'tab', template, run: action => actions.run(shell, id, action) });
     return true;
   });
-  handle(MENU_CHANNELS.tabList, shell => {
-    const { tabs, activeId } = shell.tabs.list();
-    void popup({ win: shell.win, kind: 'tabList', template: tabListTemplate(tabs, activeId, id => actions.held(shell, id)), run: (_action, [id]) => shell.tabs.activate(id) });
-    return true;
-  });
   return actions;
 }
 
-module.exports = { tabMenuHandlers, tabMenuTemplate, tabListTemplate, closeOthersIds, closeRightIds, createTabActions, createTabMenus };
+module.exports = { tabMenuHandlers, tabMenuTemplate, closeOthersIds, closeRightIds, createTabActions, createTabMenus };

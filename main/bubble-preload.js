@@ -24,6 +24,12 @@ contextBridge.exposeInMainWorld('tagentBrowser', Object.freeze({
     draft: (opening, value) => ipcRenderer.invoke('bubble:draft', number(opening), { title: text(value && value.title), parentId: text(value && value.parentId) }),
     close: reason => ipcRenderer.invoke('bubble:close', text(reason)),
   }),
+  // Tab search.
+  tabs: Object.freeze({
+    go: (windowId, id) => ipcRenderer.invoke('bubble:tab-go', number(windowId), number(id)),
+    close: (windowId, id) => ipcRenderer.invoke('bubble:tab-close', number(windowId), number(id)),
+    reopen: key => ipcRenderer.invoke('bubble:tab-reopen', number(key)),
+  }),
   bookmarks: Object.freeze({
     update: (id, patch) => ipcRenderer.invoke('bookmarks:update', text(id), { title: text(patch && patch.title) }),
     move: (id, target) => ipcRenderer.invoke('bookmarks:move', text(id), { parentId: text(target && target.parentId) }),

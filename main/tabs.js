@@ -72,6 +72,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
   let rightInset = 0; // item 2.5: the width of the session panel beside the page
   let overlay = null; // item 2.5: the gate's view above the page in front (overlay.js)
   let bubble = null; // the bubble above everything else of the window (bubbles.js), which also sizes it
+  let bubbleHolds = false; // that bubble keeps the keyboard while tabs change under it (tab search)
 
   // True when the patch changed something of the tab (an event is sent only then).
   const update = (id, patch) => {
@@ -339,8 +340,8 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     loadPending(id);
     const contents = contentsOf(id);
     if (observer && contents) observer.activated(contents);
-    // A blank tab leaves the focus to the UI (the address field); a page takes it.
-    if (contents && model.get(id).url !== ABOUT_BLANK) contents.focus();
+    // A blank tab leaves the focus to the UI (the address field); a page takes it. A bubble that holds the keyboard keeps it.
+    if (bubbleHolds) { /* nothing moves */ } else if (contents && model.get(id).url !== ABOUT_BLANK) contents.focus();
     else if ((changed || announce) && !win.isDestroyed()) win.webContents.focus(); // Cmd+T while a page has the keyboard
     if (changed || announce) emit(EVENTS.activated, { id });
     return true;
@@ -571,7 +572,8 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
       if (overlay) { win.contentView.addChildView(overlay); layout(); }
       stack();
     },
-    setBubbleView(view) {
+    setBubbleView(view, { keepsKeyboard = false } = {}) {
+      bubbleHolds = Boolean(view) && keepsKeyboard;
       if (bubble === view) return;
       if (view) leaveFullScreen();
       if (bubble && !win.isDestroyed()) win.contentView.removeChildView(bubble);

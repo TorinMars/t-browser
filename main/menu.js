@@ -20,7 +20,7 @@ const ACTIONS = Object.freeze([
   'selectNextTab', 'selectPreviousTab', 'selectTab', 'selectLastTab', 'openExtensions', 'openPairing', 'help', 'makeDefaultBrowser',
   'siteSettings',
   // Tabs and pages (tab-menus.js replaces these through `handlers`).
-  'savePage', 'viewSource', 'duplicateTab', 'pinTab', 'muteTab', 'reopenClosedEntry',
+  'savePage', 'viewSource', 'duplicateTab', 'pinTab', 'muteTab', 'reopenClosedEntry', 'searchTabs',
 ]);
 
 // Items that keep a second shortcut: Electron gives an item one accelerator, so the second one is a hidden twin (macOS runs a hidden item's
@@ -156,6 +156,7 @@ function buildTemplate({ appName = 'T-Agent Browser', closedTabs = [], visited =
       id: 'window', label: 'Window', role: 'window', submenu: [
         { id: 'minimize', label: 'Minimize', role: 'minimize' },
         { id: 'zoomWindow', label: 'Zoom', role: 'zoom' },
+        { id: 'searchTabs', label: 'Search Tabs\u2026', accelerator: 'CmdOrCtrl+Shift+A', action: 'searchTabs' }, // bubbles.js
         sep('sepWindowTabs'),
         { id: 'selectNextTab', label: 'Select Next Tab', accelerator: 'Ctrl+Tab', action: 'selectNextTab' },
         twin('selectNextTabArrow', 'Alt+CmdOrCtrl+Right', 'selectNextTab'),
@@ -287,6 +288,7 @@ function createDispatcher({ current, zoom, privateZoom = createPrivateZoom(zoom)
     forward: onWindow(shell => shell.tabs.forward(activeId(shell))),
     home: onWindow(shell => shell.tabs.navigate(activeId(shell), NEW_TAB_URL)), // the New Tab page
     bookmarkThisPage: () => {}, // replaced by the data host (data-host.js, item 1.5) through `handlers`
+    searchTabs: () => {}, // replaced by the bubbles (bubbles.js) through `handlers`
     openHistory: () => {}, // likewise
     openDownloads: () => {}, // likewise
     openBookmarks: () => {}, // likewise

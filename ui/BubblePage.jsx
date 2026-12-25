@@ -11,6 +11,7 @@ import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
 import './browser-icons.jsx';
 import { permissionLabel } from './internal-model.mjs';
 import { PrivateTheme } from './private-theme.jsx';
+import { TabSearch } from './TabSearch.jsx';
 
 // The bubble over a page (main/bubbles.js, "Bubble layer" in docs/design/browser-app-bubbles.md): the view is a box with a transparent margin
 // for its shadow. This page draws the box of the kind it is told, reports the box's natural height, and asks to close.
@@ -122,7 +123,7 @@ function Bookmark({ api, data, opening }) {
   );
 }
 
-const SCREENS = { pageInfo: PageInfo, bookmark: Bookmark };
+const SCREENS = { pageInfo: PageInfo, bookmark: Bookmark, tabSearch: TabSearch };
 const FOCUSABLE = 'button:not([disabled]), input:not([type="hidden"]), select, [tabindex]:not([tabindex="-1"])';
 
 export function BubblePage({ api }) {

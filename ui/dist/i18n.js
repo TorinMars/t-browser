@@ -450,6 +450,16 @@ I18n.add({
   'Bookmark added': '\u5df2\u6dfb\u52a0\u4e66\u7b7e',
   'Edit bookmark': '\u7f16\u8f91\u4e66\u7b7e',
   'Ask': '\u8be2\u95ee',
+  'Search tabs': '\u641c\u7d22\u6807\u7b7e\u9875',
+  'Search Tabs\u2026': '\u641c\u7d22\u6807\u7b7e\u9875\u2026',
+  'Open tabs \u00b7 {1}': '\u6253\u5f00\u7684\u6807\u7b7e\u9875 \u00b7 {1}',
+  'Recently closed': '\u6700\u8fd1\u5173\u95ed\u7684\u6807\u7b7e\u9875',
+  'No tabs match': '\u6ca1\u6709\u5339\u914d\u7684\u6807\u7b7e\u9875',
+  'Window {1}': '\u7a97\u53e3 {1}',
+  'Just now': '\u521a\u521a',
+  '{1} min ago': '{1} \u5206\u949f\u524d',
+  '{1} h ago': '{1} \u5c0f\u65f6\u524d',
+  '{1} d ago': '{1} \u5929\u524d',
 });
 
 ;
@@ -6772,4 +6782,14 @@ I18n.add({
   'Bookmark added': '\u5df2\u6dfb\u52a0\u4e66\u7b7e',
   'Edit bookmark': '\u7f16\u8f91\u4e66\u7b7e',
   'Ask': '\u8be2\u95ee',
+  'Search tabs': '\u641c\u7d22\u6807\u7b7e\u9875',
+  'Search Tabs\u2026': '\u641c\u7d22\u6807\u7b7e\u9875\u2026',
+  'Open tabs \u00b7 {1}': '\u6253\u5f00\u7684\u6807\u7b7e\u9875 \u00b7 {1}',
+  'Recently closed': '\u6700\u8fd1\u5173\u95ed\u7684\u6807\u7b7e\u9875',
+  'No tabs match': '\u6ca1\u6709\u5339\u914d\u7684\u6807\u7b7e\u9875',
+  'Window {1}': '\u7a97\u53e3 {1}',
+  'Just now': '\u521a\u521a',
+  '{1} min ago': '{1} \u5206\u949f\u524d',
+  '{1} h ago': '{1} \u5c0f\u65f6\u524d',
+  '{1} d ago': '{1} \u5929\u524d',
 });

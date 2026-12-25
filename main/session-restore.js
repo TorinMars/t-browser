@@ -35,15 +35,17 @@ class ClosedTabStack {
   constructor(limit = CLOSED_TAB_LIMIT) {
     this.limit = limit;
     this.entries = [];
+    this.pushed = 0; // the key of the next entry
   }
 
   get size() { return this.entries.length; }
 
   // Returns true when the tab was remembered. The oldest entry falls off at the limit.
-  push(input) {
+  push(input, at = Date.now()) {
     const entry = closedEntry(input);
     if (!entry) return false;
-    this.entries.push(entry);
+    // For tab search: a key that stays the entry's own while others come and go, and when the tab was closed. Kept in memory only.
+    this.entries.push({ ...entry, key: ++this.pushed, closedAt: at });
     while (this.entries.length > this.limit) this.entries.shift();
     return true;
   }

@@ -198,7 +198,13 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
     // The tabs of a window that is closed go on the closed-tab stack.
     // (A close held back to ask about unsaved changes, site-host.js, is not a close yet.)
     win.on('close', event => { if (event.defaultPrevented || isPrivate) return; for (const entry of tabs.closedEntries()) closedTabs.push(entry); closedListener(); });
-    win.on('closed', () => { shells.delete(uiId); tabs.destroy(); if (isPrivate) privateSession.release(); else saver.schedule(); tabsReady(); });
+    win.on('closed', () => {
+      shells.delete(uiId);
+      tabs.destroy();
+      if (isPrivate) privateSession.release(); else saver.schedule();
+      tabsReady();
+      for (const listener of shellTabListeners) listener(shell, 'gone', {}); // its tabs went without events of their own
+    });
     const firstTabs = () => {
       if (win.isDestroyed()) return;
       if (adopt) {
@@ -268,6 +274,20 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
     const shell = shellById(target.windowId);
     raise(shell);
     return shell.tabs.create(entry.url, { index: target.index, activate: true, pinned: entry.pinned === true, local: isFileUrl(entry.url) });
+  }
+
+  // The same, for the entry with this key (tab search): null when it is not there any more.
+  function reopenClosedKey(key) {
+    const at = closedTabs.entries.findIndex(entry => entry.key === key);
+    return at < 0 ? null : reopenClosed(closedTabs.entries.length - 1 - at);
+  }
+
+  // A window the person asked to go to comes to the front.
+  function focusShell(shell) {
+    if (headless || !shell || shell.win.isDestroyed()) return;
+    if (shell.win.isMinimized()) shell.win.restore();
+    shell.win.show();
+    shell.win.focus();
   }
 
   // Moves a tab of `from` into another open window.
@@ -363,6 +383,8 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
     openWindow,
     restoreSession,
     reopenClosed,
+    reopenClosedKey,
+    focusShell,
     // Menus (context-menu.js, tab-menus.js): the right click of a page, "Move Tab to New Window", and the closed tabs, newest first.
     setPageMenu: listener => { pageMenu = listener; },
     setHeld: check => { held = check; },
@@ -390,7 +412,8 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
     isPrivateTab: contents => everyShell().some(shell => shell.private && shell.tabs.ownsContents(contents)),
     setInternalOpener: opener => { internalOpener = opener; },
     onTabEvent: listener => { tabListeners.add(listener); },
-    // (shell, name, payload) of every window's tab events, private windows too: only for what draws in that same window.
+    // (shell, name, payload) of every window's tab events, private windows too, and 'gone' for a window that closed: only for what draws in a
+    // window of the same kind.
     onShellTabEvent: listener => { shellTabListeners.add(listener); },
     extensionApi,
   };

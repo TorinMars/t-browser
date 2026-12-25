@@ -1,23 +1,32 @@
 'use strict';
 // The bubble layer: small boxes that lie over the page. A window's own page lies under the tabs' views, so what has to be drawn over a page is a
 // transparent WebContentsView of its own (as the gate's overlay is, overlay.js), one per window, showing one bubble at a time. A bubble has a kind
-// (pageInfo, bookmark) with its own data and actions; a new kind is an entry of KINDS, a branch of gather() and a screen in ui/BubblePage.jsx.
+// (pageInfo, bookmark, tabSearch) with its own data and actions; a new kind is an entry of KINDS, a branch of gather() and a screen in
+// ui/BubblePage.jsx. Where the kinds differ, the difference is a property of the kind (KINDS), not a test for its name.
 // The view is the app's own page: it is no tab, so agent sessions, the recorder and the extension host never see it.
 // docs/design/browser-app-bubbles.md.
 const path = require('node:path');
 const { BUBBLE_CHANNELS, BUBBLE_EVENT_CHANNEL, COMMAND_CHANNEL, COMMANDS, EVENTS } = require('./ipc-surface');
 const { originOf } = require('./site-permissions');
 const { BAR } = require('./bookmarks');
+const { searchData } = require('./tab-search');
 
 const BUBBLE_PAGE = path.join(__dirname, '..', 'ui', 'dist', 'bubble.html');
 const MARGIN = 12; // transparent room around the box, for its shadow
 const GAP = 4; // between the anchor and the box
 const MIN_HEIGHT = 120; // the box keeps this much even under an anchor at the bottom of a low window
 const REOPEN_MS = 400; // pressing the anchor again first takes the focus from the bubble: the press must not open it again
+//   width, align     the box's width, and which of its edges is on the anchor's
+//   ofTab            it is about the tab in front: another tab in front, that tab closing or going elsewhere closes it
+//   holdsKeyboard    tabs that open, close or come to the front while it is open leave the keyboard in it
+const kind = props => Object.freeze({ ofTab: true, holdsKeyboard: false, ...props });
 const KINDS = Object.freeze({
-  pageInfo: Object.freeze({ width: 350, align: 'left' }),
-  bookmark: Object.freeze({ width: 350, align: 'right' }),
+  pageInfo: kind({ width: 350, align: 'left' }),
+  bookmark: kind({ width: 350, align: 'right' }),
+  tabSearch: kind({ width: 380, align: 'right', ofTab: false, holdsKeyboard: true }),
 });
+// The tab events that change what the list of tabs shows ('gone' is a window that closed, window.js).
+const LISTED = new Set([EVENTS.created, EVENTS.closed, EVENTS.activated, EVENTS.title, EVENTS.url, EVENTS.favicon, EVENTS.flags, EVENTS.agent, EVENTS.moved, 'gone']);
 // Closed by these, an edited bookmark is saved. Escape, Remove and Done are not here: the first drops the edit, the page does the others itself.
 const APPLIES = new Set(['blur', 'window', 'tab', 'anchor', 'replaced', 'outside']);
 // Closed by these, the keyboard goes back to the page in front.
@@ -87,10 +96,10 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
     if (shell.private) privateSession?.mark(contents); // nothing of it is recorded
     contents.on('will-navigate', event => event.preventDefault());
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    entry = { shell, view, current: null, lastBlur: null, ticket: 0 };
+    entry = { shell, view, current: null, lastBlur: null, ticket: 0, blurTimer: null, refresh: null };
     contents.on('did-finish-load', () => { if (entry.current) send(entry); });
     // A click anywhere else in the window takes the focus from the bubble.
-    contents.on('blur', () => { if (entry.current?.shown && !contents.isFocused?.()) close(shell, 'blur'); });
+    contents.on('blur', () => blurred(entry));
     contents.loadFile(BUBBLE_PAGE);
     entries.set(shell.id, entry);
     for (const event of ['resize', 'move', 'enter-full-screen', 'leave-full-screen', 'blur']) shell.win.on(event, () => close(shell, 'window'));
@@ -102,6 +111,20 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
     return entry;
   }
 
+  // The view lost the keyboard. A bubble that holds it waits one turn: a tab that closes or opens moves the focus before it is told, and that is
+  // no click elsewhere (the tab event of that turn takes the focus back).
+  function blurred(entry) {
+    const { current } = entry;
+    const contents = entry.view.webContents;
+    if (!current?.shown || contents.isFocused?.()) return;
+    if (!KINDS[current.kind].holdsKeyboard) { close(entry.shell, 'blur'); return; }
+    clearTimeout(entry.blurTimer);
+    entry.blurTimer = setTimeout(() => {
+      entry.blurTimer = null;
+      if (entry.current?.opening === current.opening && !contents.isDestroyed() && !contents.isFocused?.()) close(entry.shell, 'blur');
+    }, 0);
+  }
+
   const activeTabOf = shell => {
     const { tabs, activeId } = shell.tabs.list();
     return tabs.find(tab => tab.id === activeId) || null;
@@ -109,6 +132,7 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
 
   // What the bubble of a kind shows for the tab in front, or null when there is no such bubble for it.
   async function gather(shell, tab, kind, options) {
+    if (kind === 'tabSearch') return searchData(browser, shell, now());
     if (kind === 'pageInfo') {
       const origin = originOf(tab.url);
       const contents = shell.tabs.contentsFor(tab.id);
@@ -151,11 +175,11 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
     // Another request, or another tab in front, while the data was read.
     if (ticket !== entry.ticket) return { open: false };
     entry.pending = null;
-    if (!data || shell.win.isDestroyed() || activeTabOf(shell)?.id !== tab.id) return { open: false };
+    if (!data || shell.win.isDestroyed() || (KINDS[kind].ofTab && activeTabOf(shell)?.id !== tab.id)) return { open: false };
     entry.current = { opening: ++openings, kind, data, tabId: tab.id, url: tab.url, anchor: { x: num(anchor.x), y: num(anchor.y), width: num(anchor.width), height: num(anchor.height) }, draft: null, shown: false };
     entry.view.setVisible(false);
     entry.view.setBounds(computeBounds({ kind, anchor: entry.current.anchor, window: shell.win.contentView.getBounds() }));
-    shell.tabs.setBubbleView(entry.view);
+    shell.tabs.setBubbleView(entry.view, { keepsKeyboard: KINDS[kind].holdsKeyboard });
     send(entry);
     tell(shell, { kind });
     return { open: true };
@@ -174,6 +198,8 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
     const current = entry?.current;
     if (!current) return false;
     entry.current = null; // first: removing the view may report a blur
+    clearTimeout(entry.blurTimer);
+    entry.blurTimer = null;
     entry.lastBlur = reason === 'blur' ? { kind: current.kind, at: now() } : null;
     if (current.kind === 'bookmark' && APPLIES.has(reason)) apply(current);
     if (!shell.win.isDestroyed()) {
@@ -195,6 +221,7 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
     const entry = entries.get(shell.id);
     const current = entry?.current;
     if (!current || current.opening !== opening || !Number.isFinite(height) || height <= 0 || shell.win.isDestroyed()) return false;
+    current.height = height;
     entry.view.setBounds(computeBounds({ kind: current.kind, anchor: current.anchor, window: shell.win.contentView.getBounds(), contentHeight: height }));
     if (!current.shown) {
       current.shown = true;
@@ -215,8 +242,22 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
     return true;
   }
 
+  // The list of tabs follows the tabs of every window of its kind: a normal window never hears of a private one. Asked for once a turn.
+  function refreshLists(shell) {
+    for (const entry of entries.values()) {
+      if (entry.current?.kind !== 'tabSearch' || entry.shell.private !== shell.private || entry.refresh) continue;
+      entry.refresh = setImmediate(() => {
+        entry.refresh = null;
+        if (entry.current?.kind !== 'tabSearch' || entry.shell.win.isDestroyed()) return;
+        entry.current.data = searchData(browser, entry.shell, now());
+        send(entry);
+      });
+    }
+  }
+
   // The tab in front changes, closes or goes to another page.
   browser.onShellTabEvent((shell, name, payload) => {
+    if (LISTED.has(name)) refreshLists(shell);
     const entry = entries.get(shell.id);
     if (!entry) return;
     // A tab change moves the focus before it is told, so the bubble may already be closed as if by a click elsewhere: that was no press of its
@@ -225,6 +266,13 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
     if (name === EVENTS.activated && entry.pending) { entry.pending = null; entry.ticket += 1; }
     const current = entry.current;
     if (!current) return;
+    // The focus this change took from a bubble that holds the keyboard goes back.
+    if (entry.blurTimer && (name === EVENTS.activated || name === EVENTS.closed || name === EVENTS.created)) {
+      clearTimeout(entry.blurTimer);
+      entry.blurTimer = null;
+      if (alive(entry.view.webContents)) entry.view.webContents.focus();
+    }
+    if (!KINDS[current.kind].ofTab) return;
     if ((name === EVENTS.activated && payload.id !== current.tabId)
       || (name === EVENTS.closed && payload.id === current.tabId)
       || (name === EVENTS.url && payload.id === current.tabId && payload.url !== current.url)) close(shell, 'tab');
@@ -246,6 +294,45 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
     return { origin: entry.current.data.origin, private: entry.shell.private, close: () => close(entry.shell, 'button') };
   }
 
+  // ---- What the list of tabs asks for. Only the windows of its own kind are within reach. ----
+  const listOfSender = event => {
+    const entry = entryOfSender(event);
+    return entry?.current?.kind === 'tabSearch' ? entry : null;
+  };
+  const peersOf = shell => (shell.private ? browser.everyShell().filter(each => each.private) : browser.allShells());
+  const targetOf = (entry, windowId, id) => {
+    const target = peersOf(entry.shell).find(each => each.id === windowId);
+    return target && target.tabs.has(id) ? target : null;
+  };
+  function goToTab(entry, windowId, id) {
+    const target = targetOf(entry, windowId, id);
+    if (!target) return false;
+    close(entry.shell, 'picked'); // first: the tab takes the keyboard when it comes to the front
+    browser.focusShell(target);
+    return target.tabs.activate(id);
+  }
+  function closeTab(entry, windowId, id) {
+    const target = targetOf(entry, windowId, id);
+    return target ? target.tabs.close(id, { ask: true }) !== false : false;
+  }
+  function reopen(entry, key) {
+    if (entry.shell.private) return false;
+    close(entry.shell, 'picked');
+    const tab = browser.reopenClosedKey(key);
+    if (!tab) return false;
+    const target = browser.allShells().find(each => tab.id !== undefined && each.tabs.has(tab.id));
+    if (target) browser.focusShell(target);
+    return true;
+  }
+
+  // Window > Search Tabs (Shift+Cmd+A): the window's page opens the list at its button, which it knows the place of.
+  const menuHandlers = {
+    searchTabs: () => {
+      const shell = browser.frontAny();
+      if (shell && !shell.win.isDestroyed() && alive(shell.win.webContents)) shell.win.webContents.send(COMMAND_CHANNEL, { name: COMMANDS.searchTabs, payload: {} });
+    },
+  };
+
   const must = (value, run) => { if (!value) throw new Error('Not allowed'); return run(value); };
   ipcMain.handle(BUBBLE_CHANNELS.open, (event, kind, anchor, options) => must(browser.everyShellOf(event), shell => open(shell, String(kind), anchor, options)));
   ipcMain.handle(BUBBLE_CHANNELS.close, (event, reason) => must(entryOfSender(event)?.shell || browser.everyShellOf(event),
@@ -253,8 +340,11 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
   ipcMain.handle(BUBBLE_CHANNELS.state, event => must(entryOfSender(event), ({ current }) => (current ? { opening: current.opening, kind: current.kind, data: current.data, shown: current.shown } : null)));
   ipcMain.handle(BUBBLE_CHANNELS.size, (event, opening, height) => must(entryOfSender(event), ({ shell }) => size(shell, opening, height)));
   ipcMain.handle(BUBBLE_CHANNELS.draft, (event, opening, value) => must(entryOfSender(event), ({ shell }) => draft(shell, opening, value)));
+  ipcMain.handle(BUBBLE_CHANNELS.tabGo, (event, windowId, id) => must(listOfSender(event), entry => goToTab(entry, windowId, id)));
+  ipcMain.handle(BUBBLE_CHANNELS.tabClose, (event, windowId, id) => must(listOfSender(event), entry => closeTab(entry, windowId, id)));
+  ipcMain.handle(BUBBLE_CHANNELS.tabReopen, (event, key) => must(listOfSender(event), entry => reopen(entry, key)));
 
-  return { open, close, size, draft, bookmarkOfSender, siteOfSender };
+  return { open, close, size, draft, bookmarkOfSender, siteOfSender, menuHandlers };
 }
 
 module.exports = { createBubbles, computeBounds, folderList, BUBBLE_PAGE, KINDS, MARGIN, GAP, REOPEN_MS };
