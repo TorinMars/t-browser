@@ -8,6 +8,7 @@
 | [browser-app-data.md](docs/design/browser-app-data.md) | Bookmarks, history, downloads, the `tagent-browser://` pages and address suggestions. |
 | [browser-app-extensions.md](docs/design/browser-app-extensions.md) | Chrome extension support and Chrome Web Store installs. |
 | [browser-app-sites.md](docs/design/browser-app-sites.md) | What websites may do, failed pages, sign-in, clearing browsing data. |
+| [browser-app-private.md](docs/design/browser-app-private.md) | Private windows: what they keep, what sees them, the module table. |
 | [browser-app-diagnostics.md](docs/design/browser-app-diagnostics.md) | What is recorded about errors, and the local debug log. |
 | [browser-app-updates.md](docs/design/browser-app-updates.md) | How a Mac installs and updates the app. |
 | [chrome-parity.md](docs/design/chrome-parity.md) | What Chrome has that the app lacks: what is planned, in which order, and what will not be done. |

@@ -19,13 +19,13 @@ Web Store, English and Chinese. Chrome has no counterpart to the agent sessions 
 | 1 | The user agent names Electron and the app, so some sites refuse the browser or serve a reduced page | Built in v3.2.0 |
 | 2 | A PDF link is downloaded: there is no PDF viewer in a tab | Built in v3.2.0 |
 | 3 | Local files cannot be opened (`file:`, File > Open File, a document from Finder) | Built in v3.2.0 |
-| 4 | No private window | Batch 1 |
+| 4 | No private window | Built in v3.3.0 |
 | 5 | The lock opens the Site settings page; there is no page info bubble | Batch 1 |
 | 6 | Cmd+D adds the bookmark without a bubble to rename it or choose its folder | Batch 1 |
 | 7 | No tab search (Shift+Cmd+A) | Batch 1 |
 | 8 | The address suggestions hide the page instead of lying over it | Batch 1 |
 | 9 | No stored site icons: the New Tab tiles, the history and the bookmarks show letters | Batch 1 |
-| 10 | Menu gaps: Open File, New Private Window, JavaScript Console, Clear Browsing Data, the recently visited pages in the History menu | All but New Private Window built in v3.2.0; that one is in batch 1 |
+| 10 | Menu gaps: Open File, New Private Window, JavaScript Console, Clear Browsing Data, the recently visited pages in the History menu | Built in v3.2.0; New Private Window in v3.3.0 |
 | 11 | No saved passwords and no autofill of the app's own (item 3.1; the Bitwarden extension is the way for now, item E.3) | Later |
 | 12 | Tab groups, tab hover cards, dragging a tab onto another window's strip, drag and drop in the bookmarks bar and manager, Bookmark All Tabs | Later |
 | 13 | Translate, reader mode, reading list, global media controls, a task manager, memory saver | Later |
@@ -57,6 +57,8 @@ of a local file, and Open Link in New Window for a local link.
 
 ### 4. Private windows (item 3.2)
 
+Built in v3.3.0; the rules as built are in [browser-app-private.md](browser-app-private.md).
+
 - File > New Private Window (Shift+Cmd+N), and "Open Link in Private Window" in the link menu.
 - All private windows share one session that lives in memory. When the last private window closes, its cookies, storage and cache are removed.
 - Not kept: history, the closed-tab list, the window in the saved session, zoom changes, answers to permission questions.
@@ -84,7 +86,7 @@ bar and manager, tab search and the History menu show it, with the letter as the
 ### 7. Menu and shortcut gaps
 
 Built in v3.2.0: File > Open File (Cmd+O), View > JavaScript Console (Option+Cmd+J), History > Clear Browsing Data (Shift+Cmd+Delete) and
-Recently Visited (without icons). Still to come with their features: New Private Window (Shift+Cmd+N) and Window > Search Tabs
+Recently Visited (without icons). Built in v3.3.0: New Private Window (Shift+Cmd+N). Still to come with its feature: Window > Search Tabs
 (Shift+Cmd+A).
 
 ## To be checked by a person
