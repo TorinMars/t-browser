@@ -206,12 +206,31 @@ app.whenReady().then(async () => {
     const url = !answer.canceled && answer.filePaths[0] ? require('node:url').pathToFileURL(answer.filePaths[0]).href : '';
     if (url) openDocument(url, { any: true });
   };
+  // "Check for Updates…" (updater.js): its checkout and log live outside the profile, in a folder of their own.
+  let appMenu = () => {};
+  const updater = require('./updater').createUpdater({
+    dir: path.join(app.getPath('appData'), 'T-Agent Browser Updater'),
+    info: { version: app.getVersion(), execPath: process.execPath, isPackaged: app.isPackaged, arch: process.arch, pid: process.pid },
+    dialogs: {
+      ask: async ({ message, detail, buttons }) => {
+        const options = { type: 'info', message, detail, buttons, defaultId: buttons.length - 1, cancelId: 0 };
+        const parent = headless ? null : browser.frontAny()?.win;
+        return (await (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options))).response;
+      },
+      showLog: file => require('electron').shell.showItemInFolder(file),
+    },
+    quit: () => app.quit(),
+    t: text => i18n.t(text),
+    progress: fraction => { for (const win of require('electron').BrowserWindow.getAllWindows()) win.setProgressBar(fraction); },
+    changed: () => appMenu(),
+  });
+  app.on('will-quit', () => updater.cancel()); // a build that still runs ends with the app
   const dispatcher = createDispatcher({
     current: () => windowFacade(browser.frontAny()), // the menu acts on the window in front, of either kind
     zoom,
     privateZoom,
     openWindow: url => browser.openWindow(url ? { startUrl: url } : {}),
-    handlers: { openFile: () => { void chooseFile(); }, makeDefaultBrowser: () => { makeDefault(); }, newWindow: () => { browser.openWindow({}); }, newPrivateWindow: () => { browser.openWindow({ private: true }); }, reopenClosed: () => { browser.reopenClosed(); }, openExtensions: () => { extensionHost.openManager(); }, toggleBookmarksBar: () => { browser.toggleBookmarksBar(); }, ...bridge.menuHandlers, ...data.menuHandlers, ...tabMenuHandlers({ browser, actions: tabActions, pages: pageMenu }), ...siteHost.menuHandlers, ...bubbles.menuHandlers },
+    handlers: { checkForUpdates: () => { void updater.check(); }, openFile: () => { void chooseFile(); }, makeDefaultBrowser: () => { makeDefault(); }, newWindow: () => { browser.openWindow({}); }, newPrivateWindow: () => { browser.openWindow({ private: true }); }, reopenClosed: () => { browser.reopenClosed(); }, openExtensions: () => { extensionHost.openManager(); }, toggleBookmarksBar: () => { browser.toggleBookmarksBar(); }, ...bridge.menuHandlers, ...data.menuHandlers, ...tabMenuHandlers({ browser, actions: tabActions, pages: pageMenu }), ...siteHost.menuHandlers, ...bubbles.menuHandlers },
   });
   registerPageIpc({ dispatcher, shellOf: browser.everyShellOf });
   watchTabs({ session: profile, zoom, shells: browser.everyShell, privateSession, privateZoom });
@@ -225,10 +244,10 @@ app.whenReady().then(async () => {
   // What the list of visited pages shows, the icons included.
   const visitedKey = visited => JSON.stringify(visited.map(entry => [entry.url, entry.title, data.stores.icons.get(hostKey(entry.url))?.source]));
   let shownVisited = '';
-  const appMenu = () => {
+  appMenu = () => {
     const visited = visitedPages();
     shownVisited = visitedKey(visited);
-    installMenu(dispatcher, { closedTabs: browser.closedList(10).map(withIcon), visited: visited.map(withIcon) });
+    installMenu(dispatcher, { closedTabs: browser.closedList(10).map(withIcon), visited: visited.map(withIcon), updateState: updater.state() });
   };
   appMenu();
   // The menu follows the history, at most about once a second, and only when its list of pages changes.

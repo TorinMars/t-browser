@@ -18,7 +18,7 @@ const ACTIONS = Object.freeze([
   'reload', 'forceReload', 'stop', 'actualSize', 'zoomIn', 'zoomOut', 'devTools', 'javaScriptConsole', 'clearBrowsingData', 'openVisited',
   'back', 'forward', 'home', 'bookmarkThisPage', 'toggleBookmarksBar', 'openHistory', 'openDownloads', 'openBookmarks', 'openImport',
   'selectNextTab', 'selectPreviousTab', 'selectTab', 'selectLastTab', 'openExtensions', 'openPairing', 'help', 'makeDefaultBrowser',
-  'siteSettings',
+  'siteSettings', 'checkForUpdates',
   // Tabs and pages (tab-menus.js replaces these through `handlers`).
   'savePage', 'viewSource', 'duplicateTab', 'pinTab', 'muteTab', 'reopenClosedEntry', 'searchTabs',
 ]);
@@ -58,14 +58,21 @@ function addTabItems(template, closedTabs, visited) {
   return template;
 }
 
+// "Check for Updates\u2026", off while a check or an update runs, with what runs as its label.
+function updateItem(state) {
+  const label = state === 'checking' ? 'Checking for Updates\u2026' : state === 'updating' ? 'Updating\u2026' : 'Check for Updates\u2026';
+  return { id: 'checkForUpdates', label, action: 'checkForUpdates', ...(state === 'idle' ? {} : { enabled: false }) };
+}
+
 // The menu as data. Item fields: id (unique), label, accelerator, role | action (+ args), hidden, type: 'separator', submenu.
-function buildTemplate({ appName = 'T-Agent Browser', closedTabs = [], visited = [] } = {}) {
+function buildTemplate({ appName = 'T-Agent Browser', closedTabs = [], visited = [], updateState = 'idle' } = {}) {
   const sep = id => ({ id, type: 'separator' });
   const tabByNumber = [1, 2, 3, 4, 5, 6, 7, 8].map(n => twin(`selectTab${n}`, `CmdOrCtrl+${n}`, 'selectTab', [n - 1]));
   return addTabItems([
     {
       id: 'app', label: appName, submenu: [
         { id: 'about', label: `About ${appName}`, role: 'about' },
+        updateItem(updateState), // updater.js
         sep('sepAppSettings'),
         { id: 'settings', label: 'Settings\u2026', accelerator: 'CmdOrCtrl+,', action: 'openSettings' }, // tagent-browser://settings
         { id: 'siteSettings', label: 'Site Settings\u2026', action: 'siteSettings' }, // tagent-browser://site-settings (site-host.js)
@@ -306,6 +313,7 @@ function createDispatcher({ current, zoom, privateZoom = createPrivateZoom(zoom)
     siteSettings: () => {}, // replaced by the site host (site-host.js) through `handlers`
     openPairing: () => {}, // replaced by the bridge host (bridge-host.js, item 2.2) through `handlers`
     help: () => {}, // a placeholder until there is a help page
+    checkForUpdates: () => {}, // replaced in index.js (updater.js) through `handlers`
     savePage: () => {}, // these six are replaced by tab-menus.js through `handlers`
     viewSource: () => {},
     duplicateTab: () => {},
@@ -377,9 +385,9 @@ function menuIcon(nativeImage, data) {
 }
 
 // The Electron part: builds and sets the application menu. `dispatcher` is createDispatcher(...).
-function installMenu(dispatcher, { appName, closedTabs, visited } = {}) {
+function installMenu(dispatcher, { appName, closedTabs, visited, updateState } = {}) {
   const { Menu } = require('electron');
-  const menu = Menu.buildFromTemplate(toElectronItems(buildTemplate({ appName, closedTabs, visited }), dispatcher.dispatch, i18n.t));
+  const menu = Menu.buildFromTemplate(toElectronItems(buildTemplate({ appName, closedTabs, visited, updateState }), dispatcher.dispatch, i18n.t));
   Menu.setApplicationMenu(menu);
   return menu;
 }

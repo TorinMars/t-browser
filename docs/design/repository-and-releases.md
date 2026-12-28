@@ -3,7 +3,8 @@
 > Part of the T-Agent Browser design. The index of all parts is [DESIGN.md](../../DESIGN.md).
 
 The app lives in its own repository (decided by the owner on 2026-12-24). This repository alone builds, installs and updates it (2026-12-25):
-a Mac does that by hand from a checkout, with the commands in [README.md](../../README.md).
+a Mac installs from a checkout, with the commands in [README.md](../../README.md), and updates from the app's menu or by hand
+([browser-app-updates.md](browser-app-updates.md)).
 
 ## The two repositories
 
