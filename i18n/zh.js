@@ -2,6 +2,9 @@
 // An entry here wins over the same key in t-agent's copy (vendor/t-agent/public/js/i18n-zh-ui.js). After a change, run `npm run build:browser-ui`.
 // Chinese characters belong only in dictionary files.
 I18n.add({
+  'No bookmarks were found in this Chrome profile': '这个 Chrome 用户资料中没有找到书签',
+  'No history was found in this Chrome profile': '这个 Chrome 用户资料中没有找到历史记录',
+  'Some of the bookmarks could not be read': '部分书签无法读取',
   'New Private Window': '新建无痕窗口',
   "Open Link in Private Window": '在无痕窗口中打开链接',
   'Private': '无痕',

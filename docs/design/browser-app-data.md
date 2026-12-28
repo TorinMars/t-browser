@@ -34,11 +34,12 @@ What the merge between engines uses ("Bookmark sync" below):
 
 Item E.2 (`import-chrome.js`, `ui/ImportChrome.jsx`): the page `tagent-browser://import`, opened by "Import from Chrome..." in the app menu and by the button in the bookmark manager.
 
-- **Profiles** come from `info_cache` of Chrome's `Local State` (`~/Library/Application Support/Google/Chrome`); only those with a `Bookmarks` or `History` file are offered. The page sends a profile's folder name, checked against that list; it never sends a path.
+- **Profiles** come from `info_cache` of Chrome's `Local State` (`~/Library/Application Support/Google/Chrome`); only those with a `Bookmarks`, `AccountBookmarks` or `History` file are offered. The page sends a profile's folder name, checked against that list; it never sends a path.
 - **Files are copied** into a temporary folder, read there and removed (Chrome holds a lock on the live files).
+- **Two bookmark files.** Signed in to a Google account, Chrome keeps the account's bookmarks in `AccountBookmarks`, next to `Bookmarks` and in the same shape. Both are read when they exist.
 - **Bookmarks** (`bookmarks.importTree`): Chrome's bar goes into our bar, "Other bookmarks" into ours, "Mobile bookmarks" becomes a folder of "Other bookmarks". A folder with the same name in the same place is reused; the same address in the same folder is skipped. An imported record's id comes from its place and address (or name), so two engines that import the same profile hold one copy after the sync. The file is written once.
 - **History** (`history.importVisits`): the newest 100,000 visits of `http(s)` addresses, without visits inside frames; a visit already there (same address and time) is skipped. History is not synced.
-- **Result**: counts of bookmarks and folders added, duplicates, addresses that cannot be bookmarked, visits added; one part that cannot be read is reported and the other still imported.
+- **Result**: counts of bookmarks and folders added, duplicates, addresses that cannot be bookmarked, visits added; a part for which the files hold nothing (or have no file) says so instead of zeros ("No bookmarks were found in this Chrome profile"). One part that cannot be read is reported and the other still imported; with one bookmark file unreadable, what the other holds is imported and the page says that some of the bookmarks could not be read.
 - **Passwords are not imported** (the owner's decision, 2026-12-22): neither `Login Data` nor the Keychain is read. The page says to export them from Chrome as CSV (chrome://password-manager/settings, Export), import the file into Bitwarden and delete it.
 - A test run of the app (`TAGENT_BROWSER_USER_DATA`) reads only the folder `TAGENT_BROWSER_CHROME_DIR` names, never the person's Chrome.
 

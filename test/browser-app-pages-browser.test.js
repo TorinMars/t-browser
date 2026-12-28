@@ -187,6 +187,10 @@ test('the Import from Chrome page', { skip: SKIP }, async () => {
   await zh.page.click('#runImport');
   await zh.page.waitForFunction(() => /\u65b0\u589e\u4e66\u7b7e\uff1a3/.test(document.querySelector('#importResult')?.textContent || ''));
   assert.match(await zh.page.textContent('#passwordNote'), /Bitwarden.*\u5220\u9664/);
+  // A profile in which nothing is found says so instead of zeros.
+  await zh.page.evaluate(() => { window.tagentBrowser.importChrome.run = () => Promise.resolve({ errors: [], bookmarks: { added: 0, folders: 0, duplicates: 0, unsupported: 0, full: 0 }, history: { added: 0, duplicates: 0, unsupported: 0 } }); });
+  await zh.page.click('#runImport');
+  await zh.page.waitForFunction(() => /\u6ca1\u6709\u627e\u5230\u4e66\u7b7e.*\u6ca1\u6709\u627e\u5230\u5386\u53f2\u8bb0\u5f55/.test(document.querySelector('#importResult')?.textContent || ''));
   await zh.context.close();
 });
 

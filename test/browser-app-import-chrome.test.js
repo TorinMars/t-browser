@@ -104,6 +104,57 @@ test('import: a damaged file is an error for that part only; no file of password
   assert.deepEqual([...new Set(read)].sort(), ['Bookmarks', 'History']);
 });
 
+const bookmarkFile = (bar, other = [], mobile = []) => JSON.stringify({ roots: { bookmark_bar: folder('Bookmarks Bar', bar), other: folder('Other', other), synced: folder('Mobile', mobile) } });
+// A Chrome folder with one profile, Default, holding the given files.
+function profileWith(files) {
+  const dir = tmp();
+  fs.mkdirSync(path.join(dir, 'Default'));
+  for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(dir, 'Default', name), content);
+  return dir;
+}
+
+test('import: a profile with only the account\'s bookmarks is offered and imported', () => {
+  const each = stores();
+  const importer = chrome.createChromeImporter({ dir: profileWith({ AccountBookmarks: bookmarkFile([url('A', 'https://a.test/')]) }), ...each });
+  assert.deepEqual(importer.profiles(), [{ id: 'Default', name: 'Default' }]);
+  const out = importer.run({ profile: 'Default', bookmarks: true, history: true });
+  assert.deepEqual(out.errors, []);
+  assert.equal(out.bookmarks.added, 1);
+  assert.deepEqual(out.history, { added: 0, duplicates: 0, unsupported: 0 });
+});
+
+test('import: both bookmark files are merged root by root, an address in the same folder is kept once', () => {
+  const dir = profileWith({
+    Bookmarks: bookmarkFile([url('A', 'https://a.test/'), folder('Dev', [url('B', 'https://b.test/')])], [url('C', 'https://c.test/')], [url('D', 'https://d.test/')]),
+    AccountBookmarks: bookmarkFile([url('A', 'https://a.test/'), folder('Dev', [url('B', 'https://b.test/'), url('E', 'https://e.test/')])], [url('F', 'https://f.test/')], [url('D', 'https://d.test/'), url('G', 'https://g.test/')]),
+  });
+  const each = stores();
+  const out = chrome.createChromeImporter({ dir, ...each }).run({ profile: 'Default', bookmarks: true });
+  assert.deepEqual(out, { errors: [], bookmarks: { added: 7, folders: 2, duplicates: 3, unsupported: 0, full: 0 } });
+  const [bar, other] = each.bookmarks.tree();
+  assert.deepEqual(titles(bar.children), ['A', ['Dev', ['B', 'E']]]);
+  assert.deepEqual(titles(other.children), ['C', [chrome.MOBILE_TITLE, ['D', 'G']], 'F']);
+});
+
+test('import: one damaged bookmark file leaves the other imported and is reported', () => {
+  for (const [damaged, good] of [['Bookmarks', 'AccountBookmarks'], ['AccountBookmarks', 'Bookmarks']]) {
+    const dir = profileWith({ [damaged]: '{ broken', [good]: bookmarkFile([url('A', 'https://a.test/')]) });
+    const out = chrome.createChromeImporter({ dir, ...stores() }).run({ profile: 'Default', bookmarks: true });
+    assert.deepEqual(out.errors, ['bookmarksPart']);
+    assert.equal(out.bookmarks.added, 1);
+  }
+  const dir = profileWith({ Bookmarks: bookmarkFile([]), AccountBookmarks: '{ broken' });
+  assert.deepEqual(chrome.createChromeImporter({ dir, ...stores() }).run({ profile: 'Default', bookmarks: true }), { errors: ['bookmarks'] });
+});
+
+test('import: neither bookmark file, or empty ones, give zero counts and no error', () => {
+  const zero = { added: 0, folders: 0, duplicates: 0, unsupported: 0, full: 0 };
+  for (const files of [{ History: '' }, { Bookmarks: bookmarkFile([]), AccountBookmarks: bookmarkFile([]) }]) {
+    const out = chrome.createChromeImporter({ dir: profileWith(files), ...stores() }).run({ profile: 'Default', bookmarks: true });
+    assert.deepEqual(out, { errors: [], bookmarks: zero });
+  }
+});
+
 test('a test run of the app never looks at the person\'s Chrome', () => {
   assert.equal(chrome.chromeDir({ env: { TAGENT_BROWSER_USER_DATA: '/x' } }), path.join('/x', 'no-chrome'));
   assert.equal(chrome.chromeDir({ env: { TAGENT_BROWSER_CHROME_DIR: '/fixture' } }), '/fixture');

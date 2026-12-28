@@ -10,6 +10,8 @@ const { BAR, OTHER } = require('./bookmarks');
 const CHROME_EPOCH_MS = 11644473600000; // 1601-01-01 to 1970-01-01
 const MAX_VISITS = 100000;
 const MOBILE_TITLE = 'Mobile bookmarks';
+// Signed in to a Google account, Chrome keeps the account's bookmarks in a second file of the same shape.
+const BOOKMARK_FILES = ['Bookmarks', 'AccountBookmarks'];
 
 // Chrome's times are microseconds since 1601; 0 when there is none.
 function chromeTimeToMs(value) {
@@ -79,7 +81,7 @@ function createChromeImporter({ dir, bookmarks, history, fsImpl = fs, tmp = os.t
     let listed = [];
     try { listed = parseProfiles(JSON.parse(fsImpl.readFileSync(path.join(dir, 'Local State'), 'utf8'))); } catch { /* no Chrome, or no list */ }
     if (!listed.length) listed = [{ id: 'Default', name: 'Default' }];
-    return listed.filter(profile => has(profile.id, 'Bookmarks') || has(profile.id, 'History'));
+    return listed.filter(profile => [...BOOKMARK_FILES, 'History'].some(name => has(profile.id, name)));
   }
 
   // Copies the files into a new folder of ours, runs `read(folder)`, and removes the folder.
@@ -91,11 +93,22 @@ function createChromeImporter({ dir, bookmarks, history, fsImpl = fs, tmp = os.t
     } finally { fsImpl.rmSync(folder, { recursive: true, force: true }); }
   }
 
+  // Both files in one tree each for the bar and "Other bookmarks", so the merge keeps an address once per folder. `unread`: a file that exists
+  // could not be read; it throws when nothing was found in the others.
   function importBookmarks(profile) {
-    const trees = withCopy(profile, ['Bookmarks'], folder => parseBookmarks(JSON.parse(fsImpl.readFileSync(path.join(folder, 'Bookmarks'), 'utf8'))));
+    const trees = { bar: [], other: [] };
+    let unread = false;
+    for (const name of BOOKMARK_FILES.filter(file => has(profile, file))) {
+      try {
+        const found = withCopy(profile, [name], folder => parseBookmarks(JSON.parse(fsImpl.readFileSync(path.join(folder, name), 'utf8'))));
+        trees.bar = trees.bar.concat(found.bar);
+        trees.other = trees.other.concat(found.other);
+      } catch { unread = true; }
+    }
+    if (unread && !trees.bar.length && !trees.other.length) throw new Error('unreadable');
     const bar = bookmarks.importTree(BAR, trees.bar);
     const other = bookmarks.importTree(OTHER, trees.other);
-    return Object.fromEntries(Object.keys(bar).map(key => [key, bar[key] + other[key]]));
+    return { summary: Object.fromEntries(Object.keys(bar).map(key => [key, bar[key] + other[key]])), unread };
   }
 
   function importHistory(profile) {
@@ -109,18 +122,20 @@ function createChromeImporter({ dir, bookmarks, history, fsImpl = fs, tmp = os.t
     return summary;
   }
 
-  // { profile, bookmarks: boolean, history: boolean } -> { bookmarks?, history?, errors: ['bookmarks' | 'history' | 'profile'] }
+  // { profile, bookmarks: boolean, history: boolean } -> { bookmarks?, history?, errors: ['bookmarks' | 'bookmarksPart' | 'history' | 'profile'] }
+  // A part whose file does not exist is not an error: its counts are zero.
   function run({ profile, bookmarks: wantBookmarks, history: wantHistory } = {}) {
     const out = { errors: [] };
     if (!safeProfileId(profile) || !profiles().some(item => item.id === profile)) return { errors: ['profile'] };
-    const part = (name, file, work) => {
-      try {
-        if (!has(profile, file)) throw new Error('missing');
-        out[name] = work(profile);
-      } catch { out.errors.push(name); }
+    const part = (name, work) => {
+      try { work(); } catch { out.errors.push(name); }
     };
-    if (wantBookmarks) part('bookmarks', 'Bookmarks', importBookmarks);
-    if (wantHistory) part('history', 'History', importHistory);
+    if (wantBookmarks) part('bookmarks', () => {
+      const { summary, unread } = importBookmarks(profile);
+      out.bookmarks = summary;
+      if (unread) out.errors.push('bookmarksPart');
+    });
+    if (wantHistory) part('history', () => { out.history = has(profile, 'History') ? importHistory(profile) : { added: 0, duplicates: 0, unsupported: 0 }; });
     return out;
   }
 

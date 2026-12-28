@@ -14,16 +14,20 @@ import { PageShell, Empty } from './PageShell.jsx';
 export function resultLines(result) {
   const lines = [];
   const { bookmarks, history } = result;
-  if (bookmarks) {
+  const nothing = counts => Object.values(counts).every(count => !count);
+  // With a file that could not be read, zeros do not mean that there is nothing.
+  if (bookmarks && nothing(bookmarks) && !(result.errors || []).includes('bookmarksPart')) lines.push('No bookmarks were found in this Chrome profile');
+  else if (bookmarks) {
     lines.push(`Bookmarks added: ${bookmarks.added}`, `Folders added: ${bookmarks.folders}`, `Duplicates skipped: ${bookmarks.duplicates}`);
     if (bookmarks.unsupported) lines.push(`Addresses that cannot be bookmarked: ${bookmarks.unsupported}`);
     if (bookmarks.full) lines.push(`Left out, the bookmark list is full: ${bookmarks.full}`);
   }
-  if (history) lines.push(`Visits added: ${history.added}`, `Visits already there: ${history.duplicates}`);
+  if (history && nothing(history)) lines.push('No history was found in this Chrome profile');
+  else if (history) lines.push(`Visits added: ${history.added}`, `Visits already there: ${history.duplicates}`);
   return lines;
 }
 
-const FAILURES = { profile: 'This Chrome profile was not found', bookmarks: 'The bookmarks could not be read', history: 'The history could not be read' };
+const FAILURES = { profile: 'This Chrome profile was not found', bookmarks: 'The bookmarks could not be read', bookmarksPart: 'Some of the bookmarks could not be read', history: 'The history could not be read' };
 
 // tagent-browser://import: choose a Chrome profile and what to take from it. Passwords are not imported; the page says where they go.
 export function ImportChrome({ api }) {
