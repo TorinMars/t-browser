@@ -47,3 +47,4 @@ are files of [t-agent](https://github.com/TorinMars/t-agent).
 - **3.7.0** (2026-12-28): Check for Updates in the application menu: the installed app downloads the newest version, builds it while you browse and swaps itself in after a restart
 - **3.7.1** (2026-12-28): Import from Chrome also reads the bookmarks of a signed-in Google account (AccountBookmarks), and says so when a profile has none
 - **3.7.2** (2026-12-28): A new tab, a new window and a new private window leave the cursor in the address bar
+- **3.7.3** (2026-12-28): Making T-Agent Browser the default no longer shows a false error when macOS has set both http and https at once
