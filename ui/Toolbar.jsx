@@ -261,7 +261,12 @@ export function Toolbar({ api, state, tab, zoom, zoomShown, height, panelOpen = 
   useEffect(() => api.page.on('openFind', ({ text }) => setFind({ open: true, seed: { text: text || '' } })), [api]);
   // A new blank tab puts the keyboard in the address field.
   const blankActive = Boolean(tab) && (!tab.url || tab.url === 'about:blank');
-  useEffect(() => { if (blankActive && field.current) field.current.focus(); }, [blankActive, id]);
+  // The field may have the keyboard already (Cmd+T while typing): no focus event follows, so what was typed for the other tab is dropped here.
+  useEffect(() => {
+    if (!blankActive || !field.current) return;
+    setDraft(''); setExtending(false); setLocal([]); setEngine([]);
+    field.current.focus();
+  }, [blankActive, id]);
 
   const submit = event => {
     event.preventDefault();

@@ -192,7 +192,7 @@ The English text in the source is the key. The dictionary has two sources, joine
 
 ## Keyboard, windows and the toolbar
 
-- Cmd+L and Cmd+F give the UI page the keyboard before they send their command (`windowFacade.send`), and a new empty tab leaves it there.
+- Cmd+L and Cmd+F give the UI page the keyboard before they send their command (`windowFacade.send`), and a new empty tab leaves it there. Electron would move it to the page as the New Tab page loads (`focusOnNavigation`, on by default, in the window in front only, so a headless run never shows it): the view of a newly opened empty tab (Cmd+T, the menus, the new tab button, a new window, a new private window) has that switched off, and `tabs.js` gives the page the keyboard itself on the first real page the person goes to from it. A tab opened with an address or restored from a session keeps the default. The UI also drops a draft of the tab before when the field kept the keyboard.
 - Shift+click on a link (a `new-window` disposition without features) opens a browser window (`windowOpenDecision` answers `window`).
 - Home (Cmd+Shift+H) loads the New Tab page.
 - The toolbar's suggestions, completion, menus, lock and download button: "The chrome UI parts" and "Downloads" in browser-app-data.md.

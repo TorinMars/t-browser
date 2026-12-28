@@ -156,6 +156,13 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     contents.on('will-frame-navigate', event => { if (event.isMainFrame) refuse(event, event.url); });
   }
 
+  // A tab opened empty does not take the keyboard when it loads (create()): the address field has it. The first real page the person then
+  // goes to from there takes it, as any navigation does, and only in the window in front, which is Electron's own rule.
+  function focusOnFirstPage(id, contents) {
+    if (!contents.taAwaitsPage || internalPageName(contents.getURL()) === 'newtab') return;
+    if (id === model.activeId && !bubbleHolds && win.isFocused()) contents.focus();
+  }
+
   // Pinned, muted and playing sound: one event with all three.
   function flags(id, patch) {
     if (!update(id, patch)) return false;
@@ -219,7 +226,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
       if (update(id, { loading: false })) emit(EVENTS.loading, { id, loading: false });
       pushNavigationState(id);
     });
-    on('did-navigate', () => pushNavigationState(id));
+    on('did-navigate', () => { pushNavigationState(id); focusOnFirstPage(id, contents); });
     on('did-navigate-in-page', () => pushNavigationState(id));
     on('did-create-window', popup => adoptPopup(popup, id));
     on('enter-html-full-screen', () => { fullScreenId = id; layout(); });
@@ -280,7 +287,8 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
   //   `pinned` makes a pinned tab. `viewSource: true` (menu items only) opens view-source: of an http(s) address. `internal: true` keeps the
   //   query of one of the browser's own pages. `history: { entries, index }` (Duplicate) loads a copied back and forward list instead.
   //   `local: true` also accepts a local file. Only what carries the person's own choice passes it.
-  function create(input, { afterId = null, index = null, activate = true, lazy = false, title = '', extensionPage = false, pinned = false, viewSource = false, internal = false, history = null, local = false } = {}) {
+  //   `restored: true` marks a tab of a saved session: it is not a newly opened one, so its page takes the keyboard as before.
+  function create(input, { afterId = null, index = null, activate = true, lazy = false, title = '', extensionPage = false, pinned = false, viewSource = false, internal = false, history = null, local = false, restored = false } = {}) {
     if (destroyed) return null;
     let url = ABOUT_BLANK;
     if (extensionPage && EXTENSION_PAGE.test(String(input))) {
@@ -297,7 +305,11 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     }
     if (sendElsewhere(url, internal)) return null;
     const tab = model.add({ url, title, pinned }, { afterId, index, activate });
-    const view = new WebContentsView({ webPreferences: { ...TAB_WEB_PREFERENCES, session } });
+    // A newly opened empty tab: the keyboard belongs to the address field. Electron would give it to the page as the New Tab page loads
+    // (focusOnNavigation, on by default, in the window in front).
+    const empty = !input && !history && !restored;
+    const view = new WebContentsView({ webPreferences: { ...TAB_WEB_PREFERENCES, session, ...(empty && { focusOnNavigation: false }) } });
+    if (empty) view.webContents.taAwaitsPage = true;
     guardNavigation(view.webContents, viewSource);
     if (local && (isFileUrl(url) || history?.entries.some(entry => isFileUrl(entry.url)))) view.webContents.taLocal = true;
     if (viewSource) sourceTabs.add(tab.id);
