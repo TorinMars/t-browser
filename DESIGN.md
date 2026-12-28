@@ -50,3 +50,4 @@ are files of [t-agent](https://github.com/TorinMars/t-agent).
 - **3.7.3** (2026-12-28): Making T-Agent Browser the default no longer shows a false error when macOS has set both http and https at once
 - **3.7.4** (2026-12-28): Sessions can be told apart: the list shows each session's own name, task, state and last browser use, and the banner and questions say name and task
 - **3.8.0** (2026-12-28): Agent sessions work in the background: their tabs never change your window, active tab or focus; when you are needed you get a notification and the tab joins your window only after you click, then goes back
+- **3.9.0** (2026-12-29): Every bookmark syncs through T-Agent between computers, up to 200,000, and says when the limit is reached.
