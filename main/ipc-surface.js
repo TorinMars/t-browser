@@ -199,8 +199,8 @@ const EXTENSION_EVENTS = Object.freeze({
 
 // Item 2.5: the permission gate's screens (overlay.js). Requests come from a UI window or from its overlay view above a tab.
 const GATE_CHANNELS = Object.freeze({
-  state: 'gate:state',    // ()              { view, panelOpen, canAsk } of the window's active tab (view: gate-control.js `view`, or null)
-  action: 'gate:action',  // (name, args)    answer, crossing, pause, takeOver, resume, takeBack, mode, interrupt, sessions, handOver, show, panel; resolves to { ok, ... }
+  state: 'gate:state',    // ()              { view, panelOpen, canAsk, attention, visiting, requested } of the window's active tab (view: gate-control.js `view`, or null)
+  action: 'gate:action',  // (name, args)    answer, crossing, pause, takeOver, resume, takeBack, mode, interrupt, sessions, handOver, show, sendBack, panel; resolves to { ok, ... }
 });
 const GATE_EVENT_CHANNEL = 'gate:event'; // the same object as gate:state, sent whenever it may have changed
 

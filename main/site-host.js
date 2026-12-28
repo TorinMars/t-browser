@@ -34,7 +34,7 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
   // ---- Who a page is --------------------------------------------------------------------------------------------------------------------
   const isPrivate = contents => Boolean(contents && privateSession?.owns(contents));
   const notesOf = contents => (isPrivate(contents) ? privateNotes : profileNotes);
-  const everyShell = () => (browser.everyShell || browser.allShells)();
+  const everyShell = () => (browser.anyShells || browser.everyShell || browser.allShells)(); // also the sessions' background tabs
   const anyWindow = () => (browser.frontAny || browser.frontWindow)();
   const shellOfContents = contents => everyShell().find(each => each.tabs.ownsContents(contents)) || null;
   const tabOf = contents => { const each = shellOfContents(contents); const tab = each && each.tabs.tabOf(contents); return tab ? { shell: each, tab } : null; };
@@ -49,7 +49,7 @@ function createSiteHost({ electron, session, browser, userData, agent, text = va
     return opener && !opener.isDestroyed() ? agentState(opener) : own;
   }
   // A check with no page behind it (a service worker): held when any held tab is on that site.
-  const originHeld = origin => browser.allShells().some(each => each.tabs.list().tabs.some(tab => {
+  const originHeld = origin => (browser.tabShells || browser.allShells)().some(each => each.tabs.list().tabs.some(tab => {
     const contents = each.tabs.contentsFor(tab.id);
     return permissions.originOf(tab.url) === origin && contents && agentState(contents).held;
   }));

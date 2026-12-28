@@ -74,10 +74,10 @@ export function App({ api }) {
     <Box sx={{ userSelect: 'none', cursor: 'default', color: 'text.primary', typography: 'body2', fontSize: 13 }}>
       <GlobalStyles styles={{ html: { overflow: 'hidden' }, 'html, body': { margin: 0, background: privateWindow ? PRIVATE.page : '#121212' }, 'input': { userSelect: 'text' } }} />
       <TabStrip api={api} state={state} height={STRIP_HEIGHT} windowButtons={windowButtons} privateWindow={privateWindow === true} />
-      <Toolbar api={api} state={state} tab={tab} zoom={zoom} zoomShown={zoomIsShown(zoom)} height={TOOLBAR_HEIGHT} panelOpen={Boolean(gate?.panelOpen)} onPanel={sessions ? () => panel(!gate?.panelOpen) : null} privateWindow={privateWindow} />
+      <Toolbar api={api} state={state} tab={tab} zoom={zoom} zoomShown={zoomIsShown(zoom)} height={TOOLBAR_HEIGHT} attention={gate?.attention} panelOpen={Boolean(gate?.panelOpen)} onPanel={sessions ? () => panel(!gate?.panelOpen) : null} privateWindow={privateWindow} />
       {bookmarksBar && <BookmarksBar api={api} activeId={state.activeId} height={BOOKMARKS_HEIGHT} />}
-      {sessions && banner > 0 && <SessionBanner view={view} height={banner} act={ask} onPanel={() => panel(!gate?.panelOpen)} />}
-      {sessions && <SessionPanel open={Boolean(gate?.panelOpen)} view={view} top={top + banner} act={ask} ask={ask} onClose={() => panel(false)} />}
+      {sessions && banner > 0 && <SessionBanner view={view} height={banner} act={ask} visiting={Boolean(gate?.visiting)} requested={Boolean(gate?.requested)} onPanel={() => panel(!gate?.panelOpen)} />}
+      {sessions && <SessionPanel open={Boolean(gate?.panelOpen)} background={gate?.attention?.tabs} view={view} top={top + banner} act={ask} ask={ask} onClose={() => panel(false)} />}
     </Box>
   );
   return <PrivateTheme on={privateWindow === true}>{chrome}</PrivateTheme>;

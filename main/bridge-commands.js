@@ -203,9 +203,12 @@ function createCommands({ host, shared, approve = null, onActivity = () => {}, o
         last.set(keyOf(session), tab.id);
         if (host.watch) await Promise.resolve(host.watch(tab.id)).catch(() => {});
       };
-      if (params.record !== undefined) return recording.open(params, adopt);
-      const tab = await host.open(params.url, { active: params.active === true, ...(params.window ? { window: params.window } : {}) });
+      // `active` and a recording's `window: 'front'` mean the person is wanted: the tab still opens in the background and they are asked.
+      const wanted = params.active === true || params.window === 'front';
+      if (params.record !== undefined) return recording.open(params, async tab => { await adopt(tab); if (wanted) host.forPerson?.(tab.id); });
+      const tab = await host.open(params.url, { active: params.active === true });
       await adopt(tab);
+      if (wanted) host.forPerson?.(tab.id);
       return { tab: info(tab) };
     },
     'tabs.close': async (params, session) => {

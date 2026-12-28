@@ -7,14 +7,16 @@ import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
 import { bannerText } from './gate-model.mjs';
 
 // The band above a page that an agent session has: who it is, the current step, Pause or Resume, and Take over or Hand back.
-export function SessionBanner({ view, height, act, onPanel }) {
+export function SessionBanner({ view, height, act, onPanel, visiting = false, requested = false }) {
   if (!view?.controlled) return null;
   return (
     <Paper id="sessionBanner" square elevation={2} role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, height, boxSizing: 'border-box', px: 2 }}>
-      <Box sx={{ display: 'flex', flex: 'none', color: view.approval || view.crossing ? 'warning.main' : 'primary.main' }}><Icon name="shield" size={20} /></Box>
+      <Box sx={{ display: 'flex', flex: 'none', color: view.approval || view.crossing || requested ? 'warning.main' : 'primary.main' }}><Icon name="shield" size={20} /></Box>
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography variant="body2" noWrap id="bannerText" title={bannerText(view, Infinity)}>{bannerText(view)}</Typography>
-        {view.current && !view.takenOver && <Typography variant="caption" color="text.secondary" component="div" noWrap id="bannerStep">{view.current.text}</Typography>}
+        <Typography variant="body2" noWrap id="bannerText" title={bannerText(view, Infinity, { requested })}>{bannerText(view, undefined, { requested })}</Typography>
+        {requested && !view.takenOver
+          ? <Typography variant="caption" color="text.secondary" component="div" noWrap id="bannerStep">Take over to sign in or to pass a check, then hand back</Typography>
+          : view.current && !view.takenOver && <Typography variant="caption" color="text.secondary" component="div" noWrap id="bannerStep">{view.current.text}</Typography>}
       </Box>
       {view.recording && (
         <Box id="bannerRecording" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flex: 'none', color: 'error.main' }}>
@@ -22,6 +24,7 @@ export function SessionBanner({ view, height, act, onPanel }) {
           <Typography variant="caption" color="error.main">Recording</Typography>
         </Box>
       )}
+      {visiting && <Button size="small" id="sendBack" onClick={() => act('sendBack')}>Back to background</Button>}
       {view.takenOver
         ? <Button size="small" id="handBack" onClick={() => act('resume')}>Hand back</Button>
         : (

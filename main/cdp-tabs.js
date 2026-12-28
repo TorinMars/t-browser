@@ -17,7 +17,7 @@ function consoleEntry(method, p, at) {
 }
 
 // createCdpTabs({ showNative }): showNative false keeps the dialog box of Electron away (headless runs).
-function createCdpTabs({ showNative = true, now = Date.now } = {}) {
+function createCdpTabs({ showNative = true, shows = () => true, now = Date.now } = {}) {
   const states = new WeakMap(); // contents -> { console, traffic, since, dialog, listening }
 
   const addLine = (state, line) => { state.console.push(line); if (state.console.length > CONSOLE_KEEP) state.console.shift(); };
@@ -51,7 +51,8 @@ function createCdpTabs({ showNative = true, now = Date.now } = {}) {
         callback(accept, text);
       };
       state.dialog = dialog;
-      if (showNative) for (const each of originals) each.call(contents, info, dialog.finish);
+      // A box for a page in the background would appear in front of the person: the session answers it.
+      if (showNative && shows(contents)) for (const each of originals) each.call(contents, info, dialog.finish);
     });
     contents.on('-cancel-dialogs', () => { state.dialog = null; });
   }
@@ -101,11 +102,11 @@ function createCdpTabs({ showNative = true, now = Date.now } = {}) {
   };
 }
 
-// The part of the tab host (bridge-host.js) that needs CDP. need(id) is the tab's webContents; show(id) brings the tab to the front, which
-// input and pictures still need: a page that is not shown answers neither mouse events nor pictures reliably. find(id), when given, is the
+// The part of the tab host (bridge-host.js) that needs CDP. need(id) is the tab's webContents; show(id) makes the tab draw as a shown one
+// without bringing it to the front, which input and pictures need. find(id), when given, is the
 // webContents of any tab or null: detach uses it, to end what is collected from a tab that sessions no longer see.
-function createCdpHost({ need, find = need, show, showNative = true }) {
-  const tabs = createCdpTabs({ showNative });
+function createCdpHost({ need, find = need, show, showNative = true, shows }) {
+  const tabs = createCdpTabs({ showNative, ...(shows ? { shows } : {}) });
   return {
     show,
     watch: id => tabs.watch(need(id)),

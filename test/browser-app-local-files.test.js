@@ -147,7 +147,7 @@ test('a tab that shows a local file does not exist for agent sessions', async ()
   const tabs = makeTabs();
   const web = tabs.create('https://a.test/');
   const file = tabs.create('/tmp/secret.html', { local: true });
-  const host = createTabHost({ browser: { allShells: () => [{ id: 1, tabs }], frontWindow: () => ({ id: 1, tabs }) } });
+  const host = createTabHost({ browser: { allShells: () => [{ id: 1, tabs }], frontWindow: () => ({ id: 1, tabs }), backgroundShell: () => ({ id: 2, background: true, tabs }) } });
   assert.deepEqual(host.tabs().map(tab => tab.id), [web.id]);
   assert.equal(host.tab(file.id), null);
   assert.throws(() => host.contents(file.id), /no such tab/);

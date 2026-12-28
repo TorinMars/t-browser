@@ -77,6 +77,16 @@ function createGateControl({ host, shared, emit = () => {}, onChange = () => {},
     onChange();
   }
 
+  // A page of a session's tab opened another tab: it belongs to the same session, with the same handover.
+  function openedBy(from, to) {
+    if (!owners.has(from) || owners.has(to)) return false;
+    owners.set(to, owners.get(from));
+    if (handed.has(from)) { handed.add(to); gate.inherit(from, to); } else { const session = gate.view(from)?.session; if (session) gate.setOwner(to, session); }
+    gate.refresh(to);
+    onChange();
+    return true;
+  }
+
   // A line for the session panel: the app refused something a page asked while the session had the tab.
   function note(id, text) {
     if (!owners.has(id)) return;
@@ -222,7 +232,7 @@ function createGateControl({ host, shared, emit = () => {}, onChange = () => {},
 
   return {
     gate, owners, handed, released, takenOver,
-    note, welcome, adopt, closed, takeBack, pause, takeOver, resume, handOver, answer, answerCrossing, remoteAnswer, navigated, disconnected, rulesChanged, handovers, covered, view,
+    note, welcome, adopt, openedBy, closed, takeBack, pause, takeOver, resume, handOver, answer, answerCrossing, remoteAnswer, navigated, disconnected, rulesChanged, handovers, covered, view,
     canAsk: () => gate.conn.approval,
     askDownload: info => gate.askDownload({ ...info, handed: handed.has(info.tab_id) }),
   };

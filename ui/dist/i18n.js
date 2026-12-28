@@ -512,6 +512,15 @@ I18n.add({
   'Check the certificate in Keychain Access, then try again.': '\u8bf7\u5728\u201c\u94a5\u5319\u4e32\u8bbf\u95ee\u201d\u4e2d\u68c0\u67e5\u8be5\u8bc1\u4e66\uff0c\u7136\u540e\u91cd\u8bd5\u3002',
   'Updating works only in the installed app': '\u53ea\u6709\u5df2\u5b89\u88c5\u7684\u5e94\u7528\u53ef\u4ee5\u66f4\u65b0',
   'This copy runs from a checkout of the repository. Update the checkout with git pull.': '\u5f53\u524d\u8fd0\u884c\u7684\u662f\u4ee3\u7801\u4ed3\u5e93\u4e2d\u7684\u526f\u672c\u3002\u8bf7\u7528 git pull \u66f4\u65b0\u4ee3\u7801\u3002',
+  // The quiet browser: sessions' tabs in the background.
+  'Background tabs \u00b7 {1}': '\u540e\u53f0\u6807\u7b7e\u9875 \u00b7 {1}',
+  'Show': '\u663e\u793a',
+  'Back to background': '\u653e\u56de\u540e\u53f0',
+  '{1} asks for you': '{1} \u8bf7\u4f60\u6765\u5904\u7406',
+  'Take over to sign in or to pass a check, then hand back': '\u63a5\u7ba1\u540e\u767b\u5f55\u6216\u5b8c\u6210\u9a8c\u8bc1\uff0c\u7136\u540e\u4ea4\u8fd8',
+  'Handed back \u201c{1}\u201d, back in the background': '\u5df2\u4ea4\u8fd8\u201c{1}\u201d\uff0c\u56de\u5230\u540e\u53f0',
+  '{1} waiting for you': '{1} \u4e2a\u5728\u7b49\u4f60',
+  '{1} sessions in the background': '{1} \u4e2a\u4f1a\u8bdd\u5728\u540e\u53f0',
 });
 
 ;
@@ -7362,4 +7371,13 @@ I18n.add({
   'Check the certificate in Keychain Access, then try again.': '\u8bf7\u5728\u201c\u94a5\u5319\u4e32\u8bbf\u95ee\u201d\u4e2d\u68c0\u67e5\u8be5\u8bc1\u4e66\uff0c\u7136\u540e\u91cd\u8bd5\u3002',
   'Updating works only in the installed app': '\u53ea\u6709\u5df2\u5b89\u88c5\u7684\u5e94\u7528\u53ef\u4ee5\u66f4\u65b0',
   'This copy runs from a checkout of the repository. Update the checkout with git pull.': '\u5f53\u524d\u8fd0\u884c\u7684\u662f\u4ee3\u7801\u4ed3\u5e93\u4e2d\u7684\u526f\u672c\u3002\u8bf7\u7528 git pull \u66f4\u65b0\u4ee3\u7801\u3002',
+  // The quiet browser: sessions' tabs in the background.
+  'Background tabs \u00b7 {1}': '\u540e\u53f0\u6807\u7b7e\u9875 \u00b7 {1}',
+  'Show': '\u663e\u793a',
+  'Back to background': '\u653e\u56de\u540e\u53f0',
+  '{1} asks for you': '{1} \u8bf7\u4f60\u6765\u5904\u7406',
+  'Take over to sign in or to pass a check, then hand back': '\u63a5\u7ba1\u540e\u767b\u5f55\u6216\u5b8c\u6210\u9a8c\u8bc1\uff0c\u7136\u540e\u4ea4\u8fd8',
+  'Handed back \u201c{1}\u201d, back in the background': '\u5df2\u4ea4\u8fd8\u201c{1}\u201d\uff0c\u56de\u5230\u540e\u53f0',
+  '{1} waiting for you': '{1} \u4e2a\u5728\u7b49\u4f60',
+  '{1} sessions in the background': '{1} \u4e2a\u4f1a\u8bdd\u5728\u540e\u53f0',
 });
