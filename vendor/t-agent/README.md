@@ -3,7 +3,7 @@
 These files belong to [t-agent](https://github.com/TorinMars/t-agent). The build of this app's UI needs them, so they are copied here, each
 under its path in t-agent.
 
-Taken from t-agent commit `44a7b9cacb19f46cf2685321e460c674dc0f11df`.
+Taken from t-agent commit `d15f88fd417ae5b81fa7ccbe1d04d997354a29f6`.
 
 Do not edit them here. The same holds for `shared/`, which is a copy of `lib/browser-shared` and of `extensions/chrome/page.js`. With a t-agent
 checkout in `T_AGENT_DIR` (or `-- --from <dir>`), from the repository root:
