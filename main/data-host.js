@@ -71,6 +71,7 @@ function createDataApi({ bookmarks, history, downloads, control, chrome = null, 
   const target = value => ({ parentId: optionalId(value && value.parentId) || BAR, index: optionalIndex(value && value.index) });
   return {
     [DATA_CHANNELS.bookmarksTree]: () => bookmarks.tree(),
+    [DATA_CHANNELS.bookmarksStatus]: () => bookmarks.status(),
     [DATA_CHANNELS.bookmarksBar]: () => bookmarks.children(BAR),
     [DATA_CHANNELS.bookmarksState]: url => { const found = bookmarks.findByUrl(str(url)); return { bookmarked: Boolean(found), id: found ? found.id : null }; },
     [DATA_CHANNELS.bookmarksToggle]: (url, title) => bookmarks.toggle({ url: str(url), title: str(title, 512) }),
@@ -81,7 +82,7 @@ function createDataApi({ bookmarks, history, downloads, control, chrome = null, 
     }),
     [DATA_CHANNELS.bookmarksMove]: (id, place) => (optionalId(place && place.parentId) ? bookmarks.move(str(id, 80), { parentId: place.parentId, index: optionalIndex(place.index) }) : null),
     [DATA_CHANNELS.bookmarksRemove]: id => bookmarks.remove(str(id, 80)),
-    [DATA_CHANNELS.bookmarksRestore]: ids => bookmarks.restore(Array.isArray(ids) ? ids.slice(0, 5000).map(id => str(id, 80)) : []),
+    [DATA_CHANNELS.bookmarksRestore]: ids => bookmarks.restore(Array.isArray(ids) ? ids.slice(0, bookmarks.status().limit).map(id => str(id, 80)) : []),
     [DATA_CHANNELS.bookmarksSearch]: text => bookmarks.search(str(text, 200)),
     [DATA_CHANNELS.importProfiles]: () => (chrome ? chrome.profiles() : []),
     [DATA_CHANNELS.importRun]: options => (chrome ? chrome.run({ profile: str(options && options.profile, 80), bookmarks: Boolean(options && options.bookmarks), history: Boolean(options && options.history) }) : null),
@@ -237,7 +238,7 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
 
   const bookmarkListeners = new Set(); // the sync with the engine (bookmark-sync.js, through bridge-host.js)
   const dropIcons = () => keepSiteIcons(icons, bookmarks, history); // called only after all three stores exist
-  const bookmarks = createBookmarkStore({ dir: userData, fs, onRemove: dropIcons, onChange: () => { notify(DATA_EVENTS.bookmarks); for (const listener of bookmarkListeners) listener(); } });
+  const bookmarks = createBookmarkStore({ dir: userData, fs, onRemove: dropIcons, onChange: () => { notify(DATA_EVENTS.bookmarks); for (const listener of bookmarkListeners) listener(); }, onStatus: () => notify(DATA_EVENTS.bookmarks) });
   const historyListeners = new Set(); // the History menu's "Recently Visited"
   const history = createHistory({ file: historyFile(userData), onRemove: dropIcons, onChange: () => { notify(DATA_EVENTS.history); for (const listener of historyListeners) listener(); } });
   const downloads = createDownloadList({ dir: userData, fs, onChange: () => notify(DATA_EVENTS.downloads) });
