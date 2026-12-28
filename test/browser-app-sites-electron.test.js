@@ -378,7 +378,8 @@ test('a tab a session holds gets nothing asked: no question, no remembered allow
     server.bridge.createAppPairingFile();
     await waitFor(() => server.bridge.status().browsers.some(b => b.online), { timeoutMs: 30000 });
     const tabId = (await command('tabs.open', { url: home })).tab.tab_id;
-    await command('tabs.activate', { tab_id: tabId });
+    const bring = id => run.app.evaluate((_electron, wanted) => globalThis.__taTest.attention.open(wanted, { row: true }), id); // out of the background
+    await bring(tabId);
     await run.ui.waitForSelector('#sessionBanner');
     assert.equal(await run.inPage(home, CAMERA), 'NotAllowedError', 'a remembered Always allow does not apply');
     assert.equal(await run.inPage(home, "navigator.permissions.query({ name: 'camera' }).then(p => p.state)"), 'denied');
@@ -401,7 +402,7 @@ test('a tab a session holds gets nothing asked: no question, no remembered allow
     assert.equal(await run.inPage(home, CAMERA), 'NotAllowedError');
 
     const secureTab = (await command('tabs.open', { url: tls })).tab.tab_id;
-    await command('tabs.activate', { tab_id: secureTab });
+    await bring(secureTab);
     await until(() => run.inPage(tls, "document.getElementById('back') ? 'warning' : ''"), value => value === 'warning', 'the warning on the session tab');
     assert.equal(await run.inPage(tls, "document.getElementById('proceed') ? 'offered' : 'none'"), 'none');
   } finally {

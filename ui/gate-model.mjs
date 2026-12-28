@@ -42,14 +42,32 @@ export function sessionRows(sessions, now = Date.now()) {
 export const sessionRowTitle = row => [`${row.named ? own(row.name) : row.name}${row.number ? ` (${row.number})` : ''}`, row.task && own(row.task), row.agent, row.state, row.used]
   .filter(Boolean).join(' · ');
 
-export function bannerText(view, max) {
+export function bannerText(view, max, { requested = false } = {}) {
   const who = whoIs(view.session, max);
+  if (requested && !view.takenOver && !view.approval && !view.crossing) return `${who} asks for you`;
   if (view.takenOver) return `You have control. ${who} is paused.`;
   if (view.paused) return `${who} is paused in this tab`;
   if (view.approval || view.crossing) return `${who} is waiting for your answer`;
   if (view.state === 'working') return `${who} is working in this tab`;
   return `${who} has this tab`;
 }
+
+// The T button of the toolbar: who waits comes first, else how many sessions work in the background.
+export function attentionBadge(attention) {
+  if (attention?.waiting) return { text: String(attention.waiting), waiting: true, title: `${attention.waiting} waiting for you` };
+  if (attention?.sessions) return { text: String(attention.sessions), waiting: false, title: `${attention.sessions} sessions in the background` };
+  return { text: '', waiting: false, title: 'Session panel' };
+}
+
+// The rows of "Background tabs": the session's name and task as in the session list, the tab's title and site, and the state.
+export const backgroundRows = tabs => (tabs || []).map(tab => {
+  let site = '';
+  try { site = new URL(tab.url).host; } catch { /* no address yet */ }
+  return {
+    tabId: tab.tabId, state: tab.state, name: tab.session?.name || agentName(tab.session) || 'A session', named: Boolean(tab.session?.name), task: tab.session?.task_title || '',
+    page: [tab.title, site].filter(Boolean).join(' · '),
+  };
+});
 
 export function countdown(expiresAt, now = Date.now()) {
   const left = Math.max(0, Math.ceil((expiresAt - now) / 1000));

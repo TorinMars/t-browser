@@ -4,15 +4,32 @@
 // "Built: CDP methods (item 2.3)" in docs/design/browser-app-engine-connection.md.
 const enabled = new WeakMap(); // contents -> Set of enabled domains
 const watched = new WeakSet(); // contents whose 'detach' is heard
+const emulating = new WeakMap(); // contents -> the promise of focus emulation on the present attach
 
 const problem = (code, message) => Object.assign(new Error(message), { code });
 
 function attach(contents) {
   const dbg = contents.debugger;
-  if (!watched.has(contents)) { watched.add(contents); dbg.on('detach', () => enabled.delete(contents)); }
-  if (dbg.isAttached()) return;
+  if (!watched.has(contents)) { watched.add(contents); dbg.on('detach', () => { enabled.delete(contents); emulating.delete(contents); }); }
+  if (dbg.isAttached()) { if (!emulating.has(contents)) emulate(contents); return; }
   enabled.delete(contents);
   try { dbg.attach('1.3'); } catch { throw problem('DEBUGGER_BUSY', 'Another debugger is attached to this tab'); }
+  emulate(contents);
+}
+
+// Focus emulation on every attach: a tab that is not shown still draws frames, gives pictures and says it is visible ('The background place'
+// in docs/design/browser-app-shell.md). It ends with the attach.
+function emulate(contents) {
+  const done = Promise.resolve(contents.debugger.sendCommand?.('Emulation.setFocusEmulationEnabled', { enabled: true })).catch(() => {});
+  emulating.set(contents, done);
+}
+
+// Attaches and resolves when the tab draws as a shown one. True when this attach was made now.
+async function live(contents) {
+  const fresh = !contents.debugger.isAttached() || !emulating.has(contents);
+  attach(contents);
+  await emulating.get(contents);
+  return fresh;
 }
 
 // One CDP command; TIMEOUT when the tab does not answer in time (a page that is not shown draws nothing, and a dialog blocks it).
@@ -41,9 +58,10 @@ async function enable(contents, domain) {
 // True when something was attached and is not any more.
 function detach(contents) {
   enabled.delete(contents);
+  emulating.delete(contents);
   if (contents.isDestroyed() || !contents.debugger.isAttached()) return false;
   try { contents.debugger.detach(); } catch { return false; }
   return true;
 }
 
-module.exports = { attach, send, enable, detach, problem };
+module.exports = { attach, live, send, enable, detach, problem };

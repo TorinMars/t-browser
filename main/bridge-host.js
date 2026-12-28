@@ -13,11 +13,15 @@ const { createBookmarkSync } = require('./bookmark-sync'); // item E.2
 const { createCommands, loadShared, METHODS, WIRE_FEATURES } = require('./bridge-commands');
 const { createTokenStore, resolveDataHome, readDataHomePreference, PairingError } = require('./pairing');
 const { createGateScreens, createInputMarks } = require('./overlay'); // item 2.5
+const { createAttention } = require('./attention'); // the quiet browser
+const cdp = require('./cdp-session');
 const { isFileUrl } = require('./local-files');
 
 const SCRIPT_WORLD = 997; // the isolated world of the bridge's page scripts (the extension host uses others)
 const LOAD_WAIT_MS = 15_000;
 const INDICATOR_LINGER_MS = 6_000; // the tab stays marked this long after the agent's last command
+const TOAST_MS = 2_400;
+const FIRST_FRAME_MS = 80; // after an attach the page needs a moment to draw its first frame
 const CHANNELS = Object.freeze({ state: 'bridge:state', pair: 'bridge:pair', unpair: 'bridge:unpair', event: 'bridge:event' });
 
 // The keys of sendInputEvent that differ from the wire's key names.
@@ -35,16 +39,21 @@ const sessionMaySee = (shell, tab) => {
   return contents?.taLocal !== true && !isFileUrl(tab.url) && !isFileUrl(contents?.getURL?.());
 };
 
-// The host of bridge-commands.js over the windows of window.js. `browser` is the window manager (createBrowser).
-function createTabHost({ browser, wait: pause = wait, showNative = true, marks = createInputMarks() }) {
+// The host of bridge-commands.js over the windows of window.js. `browser` is the window manager (createBrowser). The tabs a session opens live in
+// its background shell; nothing here changes the person's window, tab or focus. `attention` (attention.js) is who may bring a tab to the person,
+// and `owns(id)` says whether a session has a tab.
+function createTabHost({ browser, wait: pause = wait, showNative = true, marks = createInputMarks(), attention = null, owns = () => false }) {
+  // Every shell a session's tab can be in; a test's browser may have no background.
+  const shells = () => (browser.tabShells || browser.allShells)();
   // The window that has the tab, whoever may see it; shellOf is the one for sessions.
-  const windowOf = id => browser.allShells().find(shell => shell.tabs.has(id)) || null;
+  const windowOf = id => shells().find(shell => shell.tabs.has(id)) || null;
   const shellOf = id => {
     const shell = windowOf(id);
     const tab = shell?.tabs.list().tabs.find(item => item.id === id);
     return tab && sessionMaySee(shell, tab) ? shell : null;
   };
-  const describe = (shell, tab, activeId) => ({ id: tab.id, windowId: shell.id, url: tab.url, title: tab.title, active: tab.id === activeId });
+  // "Active" is what the person sees: never true in the background.
+  const describe = (shell, tab, activeId) => ({ id: tab.id, windowId: shell.id, url: tab.url, title: tab.title, active: !shell.background && tab.id === activeId });
   const contentsOf = id => { const shell = shellOf(id); return shell ? shell.tabs.contentsFor(id) : null; };
   const need = id => { const contents = contentsOf(id); if (!contents) throw Object.assign(new Error('There is no such tab'), { code: 'TAB_NOT_FOUND' }); return contents; };
 
@@ -59,10 +68,12 @@ function createTabHost({ browser, wait: pause = wait, showNative = true, marks =
       if (!contents.isLoading()) setTimeout(finish, 50);
     });
   }
-  // The tab must be the one in front for input and pictures: a page that is not shown does not paint or take the focus.
+  // Input and pictures need a page that draws and takes the focus: focus emulation on the debugger (cdp-session.js) gives it that wherever the
+  // tab is, so no tab is ever brought to the front for a session's work.
   async function show(id) {
-    const shell = shellOf(id);
-    if (shell && shell.tabs.list().activeId !== id) { shell.tabs.activate(id); await pause(80); }
+    const contents = contentsOf(id);
+    if (!contents) return;
+    try { if (await cdp.live(contents)) await pause(FIRST_FRAME_MS); } catch { /* another debugger (DevTools): the command says what fails */ }
   }
 
   // The agent's input events (the gate's guard on a covered tab lets them through: marks).
@@ -94,7 +105,7 @@ function createTabHost({ browser, wait: pause = wait, showNative = true, marks =
     opening,
     tabs() {
       const out = [];
-      for (const shell of browser.allShells()) { const { tabs, activeId } = shell.tabs.list(); for (const tab of tabs) if (sessionMaySee(shell, tab)) out.push(describe(shell, tab, activeId)); }
+      for (const shell of shells()) { const { tabs, activeId } = shell.tabs.list(); for (const tab of tabs) if (sessionMaySee(shell, tab)) out.push(describe(shell, tab, activeId)); }
       return out;
     },
     tab(id) {
@@ -108,35 +119,30 @@ function createTabHost({ browser, wait: pause = wait, showNative = true, marks =
     // A tab that exists in a window and is the person's alone (the session panel says why, gate-control.js).
     personOnly: id => Boolean(windowOf(id)) && !shellOf(id),
     tabIdOf(contents) {
-      for (const shell of browser.allShells()) { const tab = shell.tabs.tabOf(contents); if (tab) return tab.id; }
+      for (const shell of shells()) { const tab = shell.tabs.tabOf(contents); if (tab) return tab.id; }
       return null;
     },
-    async open(url, { active = false, window: place = null } = {}) {
-      let shell = null;
-      let tab = null;
-      if (place) {
-        // `window` front or back: a window of its own, focused or behind the person's (a recording may ask for one).
-        // A blank first tab comes as a restored one: `startUrl: 'about:blank'` is not an address a tab is created for.
-        const first = url === 'about:blank' ? { restore: { tabs: [{ url, title: '' }], activeIndex: 0 } } : { startUrl: url };
-        shell = browser.openWindow({ ...first, inactive: place === 'back' });
-        await new Promise(resolve => shell.win.webContents.once('did-finish-load', resolve));
-        [tab] = shell.tabs.list().tabs;
-      } else {
-        shell = browser.frontWindow() || browser.openWindow({});
-        tab = shell.tabs.create(url, { activate: active });
-      }
+    // A session's tab always opens in the background, also one that is to be shown to the person (`active`, a recording's `window: 'front'`):
+    // that is a request for them, made once the session has the tab (forPerson).
+    async open(url) {
+      const shell = browser.backgroundShell();
+      const tab = shell.tabs.create(url, { activate: false });
       if (!tab) throw Object.assign(new Error('This address cannot be opened in a tab'), { code: 'TAB_NOT_SCRIPTABLE' });
       opening.add(tab.id); // the caller adopts it right after this returns
       const release = () => setTimeout(() => opening.delete(tab.id), 0);
       const contents = shell.tabs.contentsFor(tab.id);
       // A blank tab has no document until it loads one; a recording needs it before the page loads.
       if (contents && url === 'about:blank') await contents.loadURL('about:blank').catch(() => {});
+      // Attached at once: a box of the page during its load is held for the session and does not appear in front of the person.
+      if (contents) Promise.resolve(host.watch?.(tab.id)).catch(() => {});
       if (contents) await loaded(contents);
       release();
-      return host.tab(tab.id) || { id: tab.id, windowId: shell.id, url, title: '', active };
+      return host.tab(tab.id) || { id: tab.id, windowId: shell.id, url, title: '', active: false };
     },
+    forPerson(id) { attention?.request(id); },
     close: id => { const shell = shellOf(id); return Boolean(shell) && shell.tabs.close(id); },
-    activate: id => { const shell = shellOf(id); return Boolean(shell) && shell.tabs.activate(id); },
+    // A session that asks to show a tab asks for the person: the tab comes to them when they click.
+    activate: id => { if (!shellOf(id)) return false; attention?.request(id); return true; },
     async navigate(id, { url, action, wait: waitFor }) {
       const shell = shellOf(id);
       const contents = need(id);
@@ -184,16 +190,20 @@ function createTabHost({ browser, wait: pause = wait, showNative = true, marks =
     reveal(origin) {
       const found = host.tabs().filter(tab => { try { return new URL(tab.url).origin === origin; } catch { return false; } });
       if (!found.length) return { focused: false };
-      const chosen = found.find(tab => tab.active) || found[found.length - 1];
-      host.activate(chosen.id);
+      const inBackground = tab => Boolean(shellOf(tab.id)?.background);
+      const chosen = found.find(tab => tab.active) || found.filter(tab => !inBackground(tab)).pop() || found[found.length - 1];
       const shell = shellOf(chosen.id);
-      if (shell && !shell.win.isDestroyed()) shell.win.show();
+      if (!shell) return { focused: false };
+      // A session's background tab: the person is asked. A tab in their window is shown, as they asked for it.
+      if (shell.background) { if (owns(chosen.id)) attention?.request(chosen.id); return { focused: false, tab_id: chosen.id }; }
+      shell.tabs.activate(chosen.id);
+      if (!shell.win.isDestroyed()) shell.win.show();
       return { focused: true, tab_id: chosen.id };
     },
   };
   // The debugger is also detached from a tab that sessions no longer see (hide() of bridge-commands.js).
   const find = id => windowOf(id)?.tabs.contentsFor(id) || null;
-  Object.assign(host, createCdpHost({ need, find, show, showNative }));
+  Object.assign(host, createCdpHost({ need, find, show, showNative, shows: contents => !shells().some(shell => shell.background && shell.tabs.ownsContents(contents)) }));
   const sendCdp = host.send;
   host.send = (id, method, params, options) => (String(method).startsWith('Input.') ? marks.during(need(id), () => sendCdp(id, method, params, options)) : sendCdp(id, method, params, options));
   return host;
@@ -212,11 +222,50 @@ function createBridgeHost({ electron, browser, userData, headless = false, env =
   }
   const dataHome = () => resolveDataHome({ env, preference });
   const marks = createInputMarks();
-  const tabHost = createTabHost({ browser, showNative: !headless, marks });
+  // The quiet browser: the notices and the Dock, and the short line over the page. A test run shows none and reads `notices`.
+  const notices = []; // { title, body, click }, the last 20
+  const shownNotices = new Set();
+  const notify = notice => {
+    notices.push(notice);
+    if (notices.length > 20) notices.shift();
+    const { Notification } = electron;
+    if (headless || !Notification?.isSupported?.()) return;
+    const made = new Notification({ title: notice.title, body: notice.body });
+    const done = () => shownNotices.delete(made);
+    made.on('click', () => { done(); app.focus?.({ steal: true }); notice.click(); });
+    made.on('close', done);
+    shownNotices.add(made);
+    made.show();
+  };
+  const toast = (shell, text) => {
+    const { WebContentsView } = electron;
+    if (!WebContentsView || shell.win.isDestroyed()) return;
+    const view = new WebContentsView({ webPreferences: { sandbox: true, javascript: false, transparent: true } });
+    view.setBackgroundColor('#00000000');
+    const safe = String(text).replace(/[&<>"]/g, mark => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[mark]);
+    const page = `<!doctype html><meta charset="utf-8"><body style="margin:0;display:flex;justify-content:center;align-items:center;height:100vh;overflow:hidden;font:14px system-ui;background:transparent"><div style="height:44px;display:flex;align-items:center;padding:0 20px;border-radius:22px;background:#2c2c2e;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 16px)">${safe}</div>`;
+    view.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`).catch(() => {});
+    const { width, height } = shell.win.contentView.getBounds();
+    const wide = Math.min(520, width);
+    view.setBounds({ x: Math.round((width - wide) / 2), y: Math.max(0, height - 76), width: wide, height: 60 });
+    shell.tabs.setToastView(view);
+    const timer = setTimeout(() => {
+      if (!shell.win.isDestroyed()) shell.tabs.setToastView(null);
+      if (!view.webContents.isDestroyed()) view.webContents.close();
+    }, TOAST_MS);
+    timer.unref?.();
+  };
+  let refreshScreens = () => {};
+  const attention = createAttention({
+    browser, control: () => commands?.control || null, notify, toast, t: text => require('./i18n').t(text),
+    bounce: () => { if (!headless) app.dock?.bounce('informational'); },
+    onChange: () => refreshScreens(),
+  });
+  const tabHost = createTabHost({ browser, showNative: !headless, marks, attention, owns: id => Boolean(commands?.control.owners.has(id)) });
 
   // The indicator: a tab is marked while a command works in it and a few seconds after.
   const lingering = new Map();
-  const mark = (id, on) => { const shell = browser.allShells().find(each => each.tabs.has(id)); if (shell) shell.tabs.setAgent(id, on); };
+  const mark = (id, on) => { const shell = (browser.tabShells || browser.allShells)().find(each => each.tabs.has(id)); if (shell) shell.tabs.setAgent(id, on); };
   function onActivity(id, status) {
     clearTimeout(lingering.get(id));
     if (status === 'working') { mark(id, true); lingering.delete(id); return; }
@@ -232,8 +281,14 @@ function createBridgeHost({ electron, browser, userData, headless = false, env =
   let ready = null;
   // Item 2.5: the banner, the panel, the overlay and the questions.
   const screens = createGateScreens({
-    electron, browser, marks, control: () => commands?.control || null,
+    electron, browser, marks, attention, control: () => commands?.control || null,
     request: (method, params) => (bridge ? bridge.request(method, params) : Promise.reject(new Error('Not connected to T-Agent'))),
+  });
+  refreshScreens = screens.refresh;
+  // A page of a session's tab that opens a tab or a window: it stays in the background and belongs to the session.
+  browser.setSessionPages?.({
+    covered: id => Boolean(commands?.control.covered(id)),
+    opened: (from, to) => { commands?.control.openedBy(from, to); },
   });
   browser.onTabEvent((name, payload) => {
     if (name === 'closed' && !payload.moved) commands?.forget(payload.id);
@@ -319,7 +374,7 @@ function createBridgeHost({ electron, browser, userData, headless = false, env =
 
   // Whether an agent session has the tab of this web contents now: choices that only the person may make are refused from it (toolbar-host.js, data-host.js).
   const holdsContents = contents => {
-    for (const shell of browser.allShells()) {
+    for (const shell of (browser.tabShells || browser.allShells)()) {
       const tab = shell.tabs.tabOf(contents);
       if (!tab) continue;
       return holds(tab.id, contents) || shell.tabs.list().tabs.some(item => item.id === tab.id && item.agent === true);
@@ -350,7 +405,10 @@ function createBridgeHost({ electron, browser, userData, headless = false, env =
     upload: events => bridge.request('diag.upload', { events }),
   };
 
-  return { diagnosticsPipe, holds, holdsContents, ownsContents, isAgentDownload, enabled, start, stop, agentState, agentNote, bookmarksChanged: () => { if (sync) sync.changed(); }, state: publicState, openPairing, menuHandlers: { openPairing: () => { openPairing(); } }, tabHost, CHANNELS };
+  // The Dock: the first tab that waits comes to the person. Resolves to false when none does.
+  const openWaiting = () => attention.openNext();
+
+  return { openWaiting, attention, notices, diagnosticsPipe, holds, holdsContents, ownsContents, isAgentDownload, enabled, start, stop, agentState, agentNote, bookmarksChanged: () => { if (sync) sync.changed(); }, state: publicState, openPairing, menuHandlers: { openPairing: () => { openPairing(); } }, tabHost, CHANNELS };
 }
 
 module.exports = { sessionMaySee, createTabHost, createBridgeHost, CHANNELS, SCRIPT_WORLD, INDICATOR_LINGER_MS };

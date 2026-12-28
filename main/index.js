@@ -197,7 +197,7 @@ app.whenReady().then(async () => {
   const privateZoom = createPrivateZoom(zoom);
   privateSession.onEnd(() => privateZoom.clear());
   browser.setHeld((_tabId, contents) => bridge.holdsContents(contents) || bridge.ownsContents(contents));
-  if (headless) globalThis.__taTest = { tabHost: bridge.tabHost }; // for the real-app tests: what agent sessions see
+  if (headless) globalThis.__taTest = { tabHost: bridge.tabHost, browser, notices: bridge.notices, attention: bridge.attention }; // for the real-app tests
   // A document the person chose: in File > Open File a new tab of the window in front (also a private one), from Finder of a normal window.
   const links = require('./links');
   const openDocument = (url, { any = false } = {}) => links.openLinkInFront(browser, url, { local: isFileUrl(url), any });
@@ -279,7 +279,8 @@ app.whenReady().then(async () => {
   }
   // Item 1.6: links from other programs and documents from Finder, queued until now.
   linkInbox.attach(url => links.openLinkInFront(browser, url), file => { void links.resolveDocument(file).then(url => { if (url) openDocument(url); }); });
-  app.on('activate', () => { if (!browser.windowCount()) browser.openWindow({}); });
+  // A click on the Dock icon: a tab that waits for the person comes to them; else a window when there is none.
+  app.on('activate', () => { void bridge.openWaiting().then(opened => { if (!opened && !browser.windowCount()) browser.openWindow({}); }); });
   bridge.start();
   // The session is written one last time as the app quits, and never again: the windows that close during the quit must not empty it.
   app.on('before-quit', () => { clearTimeout(menuTimer); browser.flushSession(); browser.stopSession(); data.flush(); data.stop(); bridge.stop(); diagnostics.stop(); debugLog.stop(); });

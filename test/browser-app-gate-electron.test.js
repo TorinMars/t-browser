@@ -79,7 +79,7 @@ test('the gate in T-Agent Browser: the cover, an approval round trip over the wi
 
     const snap = await command('page.snapshot', { tab_id: tabId });
     const ref = name => ({ ref: snap.elements.find(element => element.name === name).ref });
-    await command('tabs.activate', { tab_id: tabId }); // a session opens its tab behind the person's
+    await app.evaluate((_electron, id) => globalThis.__taTest.attention.open(id, { row: true }), tabId); // the session's tab is in the background: the person shows it
     const overlay = await overlayPage();
     await overlay.waitForSelector('#coverTakeOver');
     await ui.waitForSelector('#sessionBanner');
@@ -162,6 +162,26 @@ test('the gate in T-Agent Browser: the cover, an approval round trip over the wi
     assert.equal(await out(), 'clicked 4');
     await new Promise(resolve => setTimeout(resolve, 1200)); // past the recording's send interval: nothing is to come
     assert.deepEqual(events.slice(sent).filter(([name]) => name === 'record.items'), []);
+
+    // A question for a background tab: the person is told, the tab comes when they click, and goes back after the answer.
+    const personTabs = () => ui.evaluate(() => window.tagentBrowser.tabs.list());
+    const soonTrue = async (check, what) => { for (let n = 0; n < 100; n += 1) { if (await check()) return; await new Promise(resolve => setTimeout(resolve, 100)); } throw new Error(`timed out: ${what}`); };
+    const second = (await command('tabs.open', { url: `${pageUrl}second` })).tab.tab_id;
+    const fresh = await command('page.snapshot', { tab_id: second });
+    const before = await personTabs();
+    const told = await app.evaluate(() => globalThis.__taTest.notices.length);
+    const asked = command('input.click', { tab_id: second, target: { ref: fresh.elements.find(element => element.name === 'Pay now').ref } });
+    await soonTrue(async () => (await app.evaluate(() => globalThis.__taTest.notices.length)) > told, 'the person is told');
+    assert.match(await app.evaluate(() => globalThis.__taTest.notices.at(-1).body), /waiting for your answer/);
+    assert.equal((await personTabs()).activeId, before.activeId, 'nothing of the person changes');
+    await app.evaluate(() => { globalThis.__taTest.notices.at(-1).click(); });
+    await soonTrue(async () => (await personTabs()).activeId === second, 'the tab is with the person');
+    await overlay.waitForSelector('#gateDialog').catch(() => {});
+    const dialog = await (async () => { for (let n = 0; n < 100; n += 1) { for (const each of app.windows().filter(w => w.url().endsWith('overlay.html'))) if (await each.$('[data-answer="allow_once"]')) return each; await new Promise(resolve => setTimeout(resolve, 100)); } throw new Error('no dialog'); })();
+    await dialog.click('[data-answer="allow_once"]');
+    await asked;
+    await soonTrue(async () => !(await personTabs()).tabs.some(tab => tab.id === second), 'back in the background');
+    assert.equal((await personTabs()).activeId, before.activeId);
   } finally {
     if (app) await app.close().catch(() => {});
     await server.close();
