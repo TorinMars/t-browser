@@ -65,6 +65,7 @@ if (window.location.protocol === 'tagent-browser:' && window === window.top) {
     ...(clearing ? { clearData: clearing } : {}),
     bookmarks: Object.freeze({
       tree: () => ipcRenderer.invoke('bookmarks:tree'),
+      status: () => ipcRenderer.invoke('bookmarks:status'),
       bar: () => ipcRenderer.invoke('bookmarks:bar'),
       state: url => ipcRenderer.invoke('bookmarks:state', text(url)),
       toggle: (url, title) => ipcRenderer.invoke('bookmarks:toggle', text(url), text(title)),

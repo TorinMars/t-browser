@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
@@ -58,6 +59,7 @@ function EditDialog({ edit, tree, onClose, onSave }) {
 // every bookmark, add / edit / move / delete (a deletion runs at once and offers Undo).
 export function Bookmarks({ api, search }) {
   const [tree, setTree] = useState([]);
+  const [status, setStatus] = useState(null);
   const [folderId, setFolderId] = useState(folderFromSearch(search));
   const [text, setText] = useState('');
   const [found, setFound] = useState([]);
@@ -74,7 +76,10 @@ export function Bookmarks({ api, search }) {
     else if (query.get('add') === 'folder') setEdit({ kind: 'folder', parentId: folderFromSearch(search) });
     else if (query.get('add') === 'bookmark') setEdit({ kind: 'bookmark', parentId: folderFromSearch(search), title: query.get('title') || '', url: query.get('url') || '' });
   }, [tree, search]);
-  const load = useCallback(() => api.bookmarks.tree().then(setTree).catch(() => setTree([])), [api]);
+  const load = useCallback(() => {
+    api.bookmarks.status().then(setStatus).catch(() => setStatus(null));
+    return api.bookmarks.tree().then(setTree).catch(() => setTree([]));
+  }, [api]);
   useEffect(() => { load(); return api.data.on('bookmarks', load); }, [api, load]);
   useEffect(() => {
     if (!text.trim()) { setFound([]); return undefined; }
@@ -123,6 +128,8 @@ export function Bookmarks({ api, search }) {
         </>
       )}
     >
+      {status && status.full && <Alert id="bookmarksFull" severity="warning" sx={{ mb: 2 }}>{`The limit of ${status.limit} bookmarks is reached. No new bookmark is added.`}</Alert>}
+      {status && status.notSynced > 0 && <Alert id="bookmarksNotSynced" severity="warning" sx={{ mb: 2 }}>{status.oldEngine ? `Bookmarks only on this computer: ${status.notSynced}. Update T-Agent to sync all of them.` : `Bookmarks only on this computer: ${status.notSynced}. T-Agent has reached its bookmark limit.`}</Alert>}
       <Box sx={{ display: 'flex', gap: 3, alignItems: 'flex-start' }}>
         <Box component="nav" aria-label="Folders" sx={{ width: 240, flex: 'none', position: 'sticky', top: 80 }}>{sidebar(tree)}</Box>
         <Box sx={{ flex: 1, minWidth: 0 }}>

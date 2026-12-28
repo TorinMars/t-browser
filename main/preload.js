@@ -50,6 +50,7 @@ const place = value => ({ parentId: typeof (value && value.parentId) === 'string
 // The browser's data (item 1.5): the same bookmarks group as the browser's own pages get (internal-preload.js), plus the star and the suggestions.
 const bookmarks = Object.freeze({
   tree: () => ipcRenderer.invoke('bookmarks:tree'),
+  status: () => ipcRenderer.invoke('bookmarks:status'),
   bar: () => ipcRenderer.invoke('bookmarks:bar'),
   state: url => ipcRenderer.invoke('bookmarks:state', text(url)),
   toggle: (url, title) => ipcRenderer.invoke('bookmarks:toggle', text(url), text(title)),

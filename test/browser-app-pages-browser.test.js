@@ -106,6 +106,7 @@ function fakeBrowser({ lang, noDiagnostics, privateWindow, icons }) {
       clear: rec('clear', range => { window.__visits = []; return range === 'all' ? 130 : 0; }),
     },
     bookmarks: {
+      status: () => Promise.resolve(window.__bookmarkStatus || { total: 0, limit: 200000, full: false, notSynced: 0, oldEngine: false }),
       tree: () => Promise.resolve(clone(tree())),
       search: text => { calls.push(['search', text]); return Promise.resolve(clone(records.filter(record => !record.deleted && record.kind === 'bookmark' && (record.title + record.url).toLowerCase().includes(text.toLowerCase())))); },
       add: item => { calls.push(['add', item]); const record = { id: `n${++seq}`, kind: 'bookmark', parentId: item.parentId, position: 99, title: item.title || item.url, url: item.url }; records.push(record); touch(); return Promise.resolve(record); },
@@ -363,6 +364,16 @@ test('the bookmarks page', { skip: SKIP }, async () => {
 });
 
 // ?folder= opens that folder
+test('the bookmarks page says when the limit is reached and what is not synced', { skip: SKIP }, async () => {
+  const { page, context, errors } = await open(browser, 'bookmarks');
+  assert.equal(await page.$('#bookmarksFull'), null);
+  await page.evaluate(() => { window.__bookmarkStatus = { total: 200000, limit: 200000, full: true, notSynced: 5, oldEngine: true }; window.__emit('bookmarks'); });
+  assert.equal(await page.textContent('#bookmarksFull .MuiAlert-message'), 'The limit of 200000 bookmarks is reached. No new bookmark is added.');
+  assert.equal(await page.textContent('#bookmarksNotSynced .MuiAlert-message'), 'Bookmarks only on this computer: 5. Update T-Agent to sync all of them.');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('the bookmarks page opens the folder of ?folder=', { skip: SKIP }, async () => {
   const { page, context, errors } = await open(browser, 'bookmarks', { query: '?folder=w' });
   await page.waitForFunction(() => document.querySelector('.trail') && document.querySelector('.trail').textContent === 'Bookmarks bar / Work');

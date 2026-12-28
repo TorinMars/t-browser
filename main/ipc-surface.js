@@ -116,6 +116,7 @@ const NEWTAB_CHANNELS = Object.freeze({
 // the two top folders); ids of downloads are strings; ids of history visits are integers. Nothing here takes a file path.
 const DATA_CHANNELS = Object.freeze({
   bookmarksTree: 'bookmarks:tree',          // ()                              [{ id, title, kind: 'folder', root: true, children: [...] }]: the two top folders with everything in them
+  bookmarksStatus: 'bookmarks:status',      // ()                              { total, limit, full, notSynced, oldEngine }: the bound and the sync
   bookmarksBar: 'bookmarks:bar',            // ()                              [{ id, kind, title, url? }]: the items of the bookmarks bar, in order
   bookmarksState: 'bookmarks:state',        // (url)                           { bookmarked: boolean, id: string | null }: for the star
   bookmarksToggle: 'bookmarks:toggle',      // (url, title)                    the star: { bookmarked, removed: [ids], bookmark }

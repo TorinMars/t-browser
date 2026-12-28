@@ -6,7 +6,8 @@ const EventEmitter = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createBookmarkStore, bookmarkableUrl, newerRecord, BAR, OTHER } = require('../main/bookmarks');
+const { createBookmarkStore, bookmarkableUrl, newerRecord, bucketOf, parentsFirst, BUCKETS, BAR, OTHER } = require('../main/bookmarks');
+const { parts } = require('../main/bookmark-sync');
 const { createHistory, recordable } = require('../main/history');
 const { createDownloadList, watchDownloads, safeName, uniquePath } = require('../main/downloads');
 const { suggestions, rank } = require('../main/suggest');
@@ -180,6 +181,25 @@ test('bookmarks: merge keeps the newer record per id, a deletion wins over an ol
   const y = { id: 'a', updatedAt: 5, title: 'y' };
   assert.equal(newerRecord(x, y), newerRecord(y, x));
   assert.equal(left.merge([{ id: 'junk' }, null, 5]), 0);
+});
+
+test('bookmarks: buckets, digests, folders before what they hold, and the bound', () => {
+  const store = createBookmarkStore({ dir: tmp(), fs, newId: counter(), maxRecords: 4 });
+  const folder = store.addFolder({ title: 'F' });
+  const inner = store.addFolder({ title: 'G', parentId: folder.id });
+  const mark = store.add({ url: 'https://a.test/', parentId: inner.id });
+  const before = store.digests();
+  assert.equal(before.length, BUCKETS);
+  assert.equal(before.filter(Boolean).length, new Set([folder.id, inner.id, mark.id].map(bucketOf)).size);
+  store.update(mark.id, { title: 'changed' });
+  assert.deepEqual(store.digests().map((digest, i) => (digest === before[i] ? null : i)).filter(i => i !== null), [bucketOf(mark.id)]);
+  assert.ok(store.recordsInBuckets([bucketOf(mark.id)]).some(record => record.id === mark.id));
+  assert.deepEqual(parentsFirst([store.get(mark.id), store.get(inner.id), store.get(folder.id)], store.recordById).map(record => record.id), [folder.id, inner.id, mark.id]);
+  assert.deepEqual(parts([{ a: 'x'.repeat(10) }, { a: 'y'.repeat(10) }, { a: 'z' }], 30).map(part => part.length), [1, 2]);
+  assert.ok(store.add({ url: 'https://b.test/' }));
+  assert.equal(store.add({ url: 'https://c.test/' }), null);
+  assert.deepEqual(store.status(), { total: 4, limit: 4, full: true, notSynced: 0, oldEngine: false });
+  assert.equal(store.merge([{ ...store.get(mark.id), id: 'bk_new' }]), 0, 'a new record over the bound is not taken');
 });
 
 test('bookmarks: search finds every word in the title or the address', () => {

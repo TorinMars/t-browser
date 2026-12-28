@@ -28,7 +28,7 @@ What the merge between engines uses ("Bookmark sync" below):
 - `merge(remoteRecords)` applies "the newer `updatedAt` wins per record; a tie goes to the larger JSON text", which gives the same result on every engine in any order of merges (tested both ways); `exportRecords()` gives the records. A record whose folder is gone for good goes to "Other bookmarks". Two folders moved into each other on two engines would make a circle: the one with the smallest id goes to "Other bookmarks".
 - Only web addresses and the browser's own pages can be bookmarked (`bookmarkableUrl`: no `javascript:`, `data:`, `file:`, `about:blank`).
 - `toggle({ url, title })` is the star: it removes the bookmark of that address, or adds one to the bookmarks bar. Cmd+D (Bookmarks > Bookmark This Page) only adds; both open the bookmark bubble ([browser-app-bubbles.md](browser-app-bubbles.md)).
-- Limits: 50,000 records, 512-character titles, 8,192-character addresses.
+- Limits: 200,000 records (a safety bound), 512-character titles, 8,192-character addresses.
 
 ## Import from Chrome
 
@@ -45,11 +45,11 @@ Item E.2 (`import-chrome.js`, `ui/ImportChrome.jsx`): the page `tagent-browser:/
 
 ## Bookmark sync
 
-The app syncs with the engine of its own computer, and settings sync carries the set to the other engines.
+The app syncs with the engine of its own computer, and linked engines sync with each other (t-agent's `docs/design/browser-app-data.md`). Every bookmark travels, up to the bound of 200,000 records.
 
-- **App and engine** (`bookmark-sync.js`, started by `bridge-host.js`; off when the bridge is off): `POST /api/browser-ext/bookmarks` with the pairing token of item 2.2 (`Authorization: Bearer`, kind `app`, this machine only, no web Origin; mounted before the session gates like pairing). A plain request and not a socket message, because a socket request is limited to 64 KB. The app sends every record, deletions included; the engine merges and answers `{ records, skipped }`, which the app merges. It runs 3 seconds after a change, when the bridge connects, and every 2 minutes (that is how a change from another engine arrives). An app that is not paired, or an older engine, is left alone.
-- **Engine** (`services/browser-bookmarks.js`): the `system_state` row `browser_bookmarks_v1`; settings sync group `browser-bookmarks` (shared, not core, merged per record, `aheadOfSync` sends the union back). The merge rule is the app's own (`cleanRecord`, `newerRecord` of `bookmarks.js`).
-- **Size limit.** The app can grow the engine's set to 2 MB (about 7,000 bookmarks), so that it fits a settings sync envelope. New records over that stay on that computer only (`skipped`, a line in the app's log; the page does not show it). Changes and deletions of records already held always go through.
+- **App and engine** (`bookmark-sync.js`, started by `bridge-host.js`; off when the bridge is off): routes under `/api/browser-ext/bookmarks` with the pairing token of item 2.2 (`Authorization: Bearer`, kind `app`, this machine only, no web Origin; mounted before the session gates like pairing). Plain requests and not socket messages, because a socket request is limited to 64 KB. The records are split into 256 buckets by a hash of the id (`bucketOf`); `GET` gives the engine's digest per bucket, and only the differing buckets are sent (`POST /chunks`): the folders first, parents before what they hold, then at most 4 MB and 16 buckets a request. All answers are merged in one step, so `merge()` sees a folder together with what it holds. It runs 3 seconds after a change, when the bridge connects, and every 2 minutes (that is how a change from another engine arrives). An app that is not paired, or an engine without the route, is left alone.
+- **An older engine** (405 to `GET`): every record is posted to `POST /api/browser-ext/bookmarks` in requests of at most 4 MB. That engine keeps what fits its 2 MB; the rest stays on this computer and the bookmark page says how many.
+- **The bound.** 200,000 records, deletion marks included. At the bound nothing new is added (here or by a merge); the bookmark page and the log say so.
 
 ## History
 
@@ -172,4 +172,4 @@ Every handler checks its input and answers `false` / `null` / `[]` on bad input 
 
 ## Not done
 
-Drag and drop in the bookmark manager (order is changed by editing the folder, new records go last, the store supports `index`); resuming a download across a restart; a message in the app when bookmarks do not fit the sync; an import from a real Chrome profile has not been tried by a person; "Bookmark All Tabs"; drag and drop on the bookmarks bar; the look inside the real macOS window has not been checked by a person.
+Drag and drop in the bookmark manager (order is changed by editing the folder, new records go last, the store supports `index`); resuming a download across a restart; an import from a real Chrome profile has not been tried by a person; "Bookmark All Tabs"; drag and drop on the bookmarks bar; the look inside the real macOS window has not been checked by a person.
