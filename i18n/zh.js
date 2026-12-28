@@ -67,6 +67,8 @@ I18n.add({
   '{1} min ago': '{1} 分钟前',
   '{1} h ago': '{1} 小时前',
   '{1} d ago': '{1} 天前',
+  'last used {1}': '上次使用：{1}',
+  'done': '已完成',
   'Check for Updates\u2026': '检查更新\u2026',
   'Checking for Updates\u2026': '正在检查更新\u2026',
   'Restart and Update': '重新启动并更新',

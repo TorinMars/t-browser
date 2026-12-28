@@ -13,7 +13,7 @@ export function SessionBanner({ view, height, act, onPanel }) {
     <Paper id="sessionBanner" square elevation={2} role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, height, boxSizing: 'border-box', px: 2 }}>
       <Box sx={{ display: 'flex', flex: 'none', color: view.approval || view.crossing ? 'warning.main' : 'primary.main' }}><Icon name="shield" size={20} /></Box>
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography variant="body2" noWrap id="bannerText">{bannerText(view)}</Typography>
+        <Typography variant="body2" noWrap id="bannerText" title={bannerText(view, Infinity)}>{bannerText(view)}</Typography>
         {view.current && !view.takenOver && <Typography variant="caption" color="text.secondary" component="div" noWrap id="bannerStep">{view.current.text}</Typography>}
       </Box>
       {view.recording && (

@@ -9,11 +9,35 @@ import ListItemText from '@mui/material/ListItemText';
 import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
 import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
-import { whoIs, decisionLabel } from './gate-model.mjs';
+import { whoIs, sessionRows, sessionRowTitle, decisionLabel } from './gate-model.mjs';
 
 export const PANEL_WIDTH = 360;
 
 const Title = ({ children }) => <Typography variant="overline" color="text.secondary" component="h2" sx={{ px: 2, mt: 1, display: 'block' }}>{children}</Typography>;
+
+// The mark before a session's state; the other states have none.
+const STATE_COLOR = { running: 'success.main', waiting: 'warning.main' };
+const CUT = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+
+// Two lines: the session's name, then its task, agent and state. The task gives way first, so the state is always readable.
+function SessionLines({ row }) {
+  const color = STATE_COLOR[row.state];
+  return (
+    <Box sx={{ flex: 1, minWidth: 0, py: 0.25 }}>
+      <Box sx={{ display: 'flex', typography: 'body2' }}>
+        <Box component="span" className="sessionName" translate={row.named ? 'no' : undefined} sx={CUT}>{row.name}</Box>
+        {row.number > 0 && <Box component="span" className="sessionNumber" sx={{ flex: 'none', pl: 0.5 }}>{`(${row.number})`}</Box>}
+      </Box>
+      <Box className="sessionMeta" sx={{ display: 'flex', alignItems: 'center', typography: 'caption', color: 'text.secondary', whiteSpace: 'nowrap' }}>
+        {row.task && <><Box component="span" className="sessionTask" translate="no" sx={CUT}>{row.task}</Box><Box component="span" sx={{ flex: 'none', px: 0.5 }}>·</Box></>}
+        {row.agent && <><Box component="span" sx={{ flex: 'none' }}>{row.agent}</Box><Box component="span" sx={{ flex: 'none', px: 0.5 }}>·</Box></>}
+        {color && <Box component="span" className="sessionMark" aria-hidden sx={{ flex: 'none', width: 8, height: 8, borderRadius: '50%', bgcolor: color, mr: 0.5 }} />}
+        <Box component="span" className="sessionState" sx={{ flex: 'none', color: color || 'inherit' }}>{row.state}</Box>
+        {row.used && <><Box component="span" sx={{ flex: 'none', px: 0.5 }}>·</Box><Box component="span" className="sessionUsed" sx={{ flex: 'none' }}>{row.used}</Box></>}
+      </Box>
+    </Box>
+  );
+}
 
 // The person's own tab: hand it to one of the live sessions (the extension's side panel, state A1).
 function HandOver({ view, act, ask }) {
@@ -40,9 +64,9 @@ function HandOver({ view, act, ask }) {
       {sessions === null && <Typography variant="body2" color="text.secondary" sx={{ px: 2 }}>Loading sessions…</Typography>}
       {sessions && !sessions.length && <Typography variant="body2" color="text.secondary" sx={{ px: 2 }}>{problem || 'No live session on this computer'}</Typography>}
       <List dense>
-        {(sessions || []).map(session => (
-          <ListItemButton key={session.key} className="handOver" data-key={session.key} onClick={() => act('handOver', { key: session.key, mode: free ? 'free' : 'ask' }).then(answer => { if (answer && !answer.ok) setProblem(answer.message); })}>
-            <ListItemText primary={whoIs(session)} secondary={session.state} />
+        {sessionRows(sessions || []).map(row => (
+          <ListItemButton key={row.key} className="handOver" data-key={row.key} title={sessionRowTitle(row)} onClick={() => act('handOver', { key: row.key, mode: free ? 'free' : 'ask' }).then(answer => { if (answer && !answer.ok) setProblem(answer.message); })}>
+            <SessionLines row={row} />
           </ListItemButton>
         ))}
       </List>
@@ -55,7 +79,7 @@ function Controlled({ view, act }) {
   return (
     <Box>
       <Box sx={{ px: 2, py: 1 }}>
-        <Typography variant="subtitle1" id="panelSession">{whoIs(view.session)}</Typography>
+        <Typography variant="subtitle1" id="panelSession" noWrap title={whoIs(view.session, Infinity)}>{whoIs(view.session)}</Typography>
         <Typography variant="body2" color="text.secondary">{view.takenOver ? 'You have control' : view.paused ? 'Paused' : view.state === 'working' ? 'Working' : view.state === 'waiting' ? 'Waiting for you' : 'Idle'}</Typography>
         {view.recording && <Typography variant="body2" color="text.secondary" id="panelRecording">This tab is being recorded: what you do on the page is sent to the session. Take back ends the recording.</Typography>}
         {view.handover && <Typography variant="body2" color="text.secondary">{`Sites: ${view.handover.sites.map(site => site.label).join(', ')}`}</Typography>}

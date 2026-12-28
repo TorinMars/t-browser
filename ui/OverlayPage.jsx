@@ -32,7 +32,7 @@ export function OverlayPage({ api }) {
       {view.covered && !asking && (
         <Paper elevation={flash ? 12 : 6} id="coverPill" data-flash={flash ? 'on' : 'off'}
           sx={{ position: 'absolute', right: 16, bottom: 16, display: 'flex', alignItems: 'center', gap: 2, py: 1, pl: 2, pr: 1, maxWidth: 'calc(100% - 32px)', border: 1, borderColor: flash ? 'primary.main' : 'transparent', bgcolor: 'background.paper', color: 'text.primary' }}>
-          <Typography variant="body2" noWrap>{bannerText(view)}</Typography>
+          <Typography variant="body2" noWrap title={bannerText(view, Infinity)} sx={{ minWidth: 0 }}>{bannerText(view)}</Typography>
           <Button variant="contained" id="coverTakeOver" sx={{ flex: 'none', minHeight: 40 }} onClick={() => act('takeOver')}>Take over</Button>
         </Paper>
       )}

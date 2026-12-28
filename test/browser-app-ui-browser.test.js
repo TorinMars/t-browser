@@ -494,6 +494,44 @@ test('the toolbar and tab strip of a private window: the tint, the chip, no exte
   await context.close();
 });
 
+for (const lang of ['en', 'zh']) test(`the list of sessions of the session panel tells sessions of one task apart (${lang})`, { skip: SKIP }, async () => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: SHOT ? 2 : 1 });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(fakeBrowser, { lang });
+  await page.addInitScript(() => {
+    const of = (key, name, state, minutes, task = 'SELF-ONCALL') => ({ key, name, task_title: task, agent: 'claude', state, last_browser_at: minutes === null ? null : Date.now() - minutes * 60000 });
+    const sessions = [of('a', 'Alert triage', 'running', 3), of('b', 'Claude', 'idle', null), of('c', 'Claude', 'idle', null),
+      of('d', 'Weekly report for the on-call rotation and its open items', 'waiting', 180), of('e', '', 'done', 2880, 'A task with a very long title that cannot fit into one line of the panel')];
+    window.tagentBrowser.gate = {
+      on: () => () => {},
+      state: () => Promise.resolve({ view: { tabId: 1, controlled: false, handable: true }, panelOpen: true, canAsk: true }),
+      action: () => Promise.resolve({ ok: true, sessions }),
+    };
+  });
+  await page.goto(PAGE);
+  await page.waitForSelector('.handOver');
+  const texts = selector => page.$$eval(selector, nodes => nodes.map(node => node.textContent));
+  assert.deepEqual(await texts('.handOver .sessionName'), ['Alert triage', 'Claude', 'Claude', 'Weekly report for the on-call rotation and its open items', 'Claude']);
+  assert.deepEqual(await texts('.handOver .sessionNumber'), ['(1)', '(2)']);
+  const words = lang === 'zh'
+    ? { states: ['\u8fd0\u884c\u4e2d', '\u7a7a\u95f2', '\u7a7a\u95f2', '\u7b49\u5f85', '\u5df2\u5b8c\u6210'], used: '\u4e0a\u6b21\u4f7f\u7528\uff1a3 \u5206\u949f\u524d' }
+    : { states: ['running', 'idle', 'idle', 'waiting', 'done'], used: 'last used 3 min ago' };
+  await page.waitForFunction(used => document.querySelector('.handOver .sessionUsed').textContent === used, words.used);
+  assert.deepEqual(await texts('.handOver .sessionState'), words.states);
+  const title = (await page.getAttribute('.handOver[data-key="a"]', 'title')).replace(/\u2063/g, '');
+  assert.equal(title, `Alert triage \u00b7 SELF-ONCALL \u00b7 Claude \u00b7 ${words.states[0]} \u00b7 ${words.used}`);
+  // One line each, and the state inside its row also beside a long task title.
+  const boxes = await page.$$eval('.handOver', nodes => nodes.map(node => ({
+    height: node.getBoundingClientRect().height, right: node.getBoundingClientRect().right, state: node.querySelector('.sessionState').getBoundingClientRect().right,
+  })));
+  for (const box of boxes) assert.ok(box.height <= 56 && box.state <= box.right, JSON.stringify(box));
+  if (SHOT) await page.screenshot({ path: SHOT.replace(/\.png$/, `-sessions-${lang}.png`) });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 // ---- The bubble over a page (ui/dist/bubble.html; main/bubbles.js) ----
 
 const BUBBLE = `file://${path.resolve(__dirname, '..', 'ui', 'dist', 'bubble.html')}`;

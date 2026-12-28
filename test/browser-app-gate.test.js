@@ -220,7 +220,7 @@ test('the fixtures of the extension\'s gate tests: the question and the download
   const { approvalModel, bannerText, countdown } = await import('../ui/gate-model.mjs');
   const model = approvalModel(approval, control.view(5).session);
   assert.equal(model.title, 'Allow this click?');
-  assert.equal(model.who, 'Claude · Fix login redirect wants to:');
+  assert.equal(model.who, 'claude-1 · Fix login redirect wants to:');
   assert.equal(model.what, 'Click “Send invoice”');
   assert.equal(model.where, 'On acme.example');
   assert.deepEqual(model.answers.map(item => item.label), ['Deny', 'Allow once', 'Always allow this on acme.example']);
@@ -265,4 +265,26 @@ test('the input guard: the browser\'s own shortcuts pass, typing does not; the a
   await marks.during(contents, async () => assert.equal(marks.busy(contents), true));
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(marks.busy(contents), false);
+});
+
+test('a session is named by its own name and its task, cut when long', async () => {
+  const { whoIs, bannerText } = await import('../ui/gate-model.mjs');
+  assert.equal(whoIs(A), 'claude-1 · Fix login redirect');
+  assert.equal(whoIs({ agent: 'claude', task_title: 'Job' }), 'Claude · Job');
+  assert.equal(whoIs(null), 'A session');
+  const long = { name: 'n'.repeat(60), task_title: 't'.repeat(80) };
+  assert.equal(whoIs(long), `${'n'.repeat(39)}… · ${'t'.repeat(39)}…`);
+  assert.equal(whoIs(long, Infinity), `${long.name} · ${long.task_title}`);
+  assert.equal(bannerText({ session: B }), 'build-1 · Write the report has this tab');
+});
+
+test('the rows of the list of sessions: own name first, the engine\'s order, a number where two would read the same', async () => {
+  const { sessionRows, sessionRowTitle } = await import('../ui/gate-model.mjs');
+  const now = 10_000_000;
+  const of = (key, over = {}) => ({ key, name: 'Claude', task_title: 'SELF-ONCALL', agent: 'claude', state: 'idle', last_browser_at: null, ...over });
+  const rows = sessionRows([of('e|1|c'), of('e|1|b', { name: 'fix', state: 'running', last_browser_at: now - 5 * 60_000 }), of('e|1|a', { state: 'running' }), of('e|1|d', { name: '', task_title: 'Other' })], now);
+  assert.deepEqual(rows.map(row => [row.key, row.name, row.number]), [['e|1|c', 'Claude', 2], ['e|1|b', 'fix', 0], ['e|1|a', 'Claude', 1], ['e|1|d', 'Claude', 0]]);
+  assert.equal(sessionRowTitle(rows[1]), 'fix · SELF-ONCALL · Claude · running · last used 5 min ago');
+  assert.equal(sessionRowTitle(rows[0]), 'Claude (2) · SELF-ONCALL · Claude · idle');
+  assert.equal(sessionRows([of('k', { last_browser_at: now - 1000 })], now)[0].used, 'last used just now');
 });

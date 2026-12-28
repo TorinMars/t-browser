@@ -1,14 +1,49 @@
 // Item 2.5: the sentences of the permission gate's screens (the banner, the panel, the dialogs), built from the shared gate's `approval`, `crossing` and
 // view objects (shared/gate.js). Pure; tested by test/browser-app-gate.test.js. Each sentence is one string, so the language layer can
 // translate it (public/js/i18n-zh-ui.js).
+import { agoText } from './model.mjs';
 
-export const whoIs = session => {
-  const agent = session?.agent === 'claude' ? 'Claude' : session?.name || 'A session';
-  return session?.task_title ? `${agent} · ${session.task_title}` : agent;
+// A session's own words are never translated: I18n.keep() marks them inside a sentence that is (vendor/t-agent/public/js/i18n.js).
+const own = value => globalThis.I18n?.keep?.(value) ?? value;
+const cut = (value, max) => (value.length > max ? `${value.slice(0, max - 1).trimEnd()}…` : value);
+const agentName = session => (session?.agent === 'claude' ? 'Claude' : '');
+
+// The session as "name · task title", so that two sessions of one task differ; each part cut to `max` characters.
+export const whoIs = (session, max = 40) => {
+  const name = session?.name ? own(cut(session.name, max)) : agentName(session) || 'A session';
+  return session?.task_title ? `${name} · ${own(cut(session.task_title, max))}` : name;
 };
 
-export function bannerText(view) {
-  const who = whoIs(view.session);
+// The rows of the list of sessions, in the engine's order: the first line is the session's own name (else the agent's), the second the task,
+// the agent and the state. Rows that would read the same get a number, given by the key so that it stays when the engine reorders them.
+export function sessionRows(sessions, now = Date.now()) {
+  const rows = sessions.map(session => ({
+    key: session.key,
+    named: Boolean(session.name),
+    name: session.name || agentName(session) || 'A session',
+    task: session.task_title || '',
+    agent: agentName(session),
+    state: session.state || 'idle',
+    used: session.last_browser_at ? `last used ${agoText(session.last_browser_at, now).replace(/^Just/, 'just')}` : '',
+    number: 0,
+  }));
+  const groups = new Map();
+  for (const row of rows) {
+    const same = JSON.stringify([row.name, row.task, row.agent]);
+    groups.set(same, [...(groups.get(same) || []), row]);
+  }
+  for (const group of groups.values()) {
+    if (group.length > 1) [...group].sort((a, b) => (a.key < b.key ? -1 : 1)).forEach((row, index) => { row.number = index + 1; });
+  }
+  return rows;
+}
+
+// The whole text of a row, for its tooltip.
+export const sessionRowTitle = row => [`${row.named ? own(row.name) : row.name}${row.number ? ` (${row.number})` : ''}`, row.task && own(row.task), row.agent, row.state, row.used]
+  .filter(Boolean).join(' · ');
+
+export function bannerText(view, max) {
+  const who = whoIs(view.session, max);
   if (view.takenOver) return `You have control. ${who} is paused.`;
   if (view.paused) return `${who} is paused in this tab`;
   if (view.approval || view.crossing) return `${who} is waiting for your answer`;

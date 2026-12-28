@@ -124,7 +124,8 @@ function createGateScreens({ electron, browser, marks, control, request }) {
   async function loadSessions() {
     const answer = await request('sessions.list', {});
     sessions = (Array.isArray(answer.sessions) ? answer.sessions : []).slice(0, 50).filter(item => item && typeof item.key === 'string');
-    return sessions.map(item => ({ key: item.key, name: String(item.name || ''), task_title: String(item.task_title || ''), agent: item.agent || null, state: String(item.state || 'idle') }));
+    return sessions.map(item => ({ key: item.key, name: String(item.name || ''), task_title: String(item.task_title || ''), agent: item.agent || null, state: String(item.state || 'idle'),
+      last_browser_at: Number.isFinite(item.last_browser_at) ? item.last_browser_at : null }));
   }
 
   async function action(shell, name, args = {}) {
