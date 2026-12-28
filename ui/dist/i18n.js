@@ -399,6 +399,7 @@
 // An entry here wins over the same key in t-agent's copy (vendor/t-agent/public/js/i18n-zh-ui.js). After a change, run `npm run build:browser-ui`.
 // Chinese characters belong only in dictionary files.
 I18n.add({
+  'The default browser was not changed. To change it, try again and confirm the question from macOS.': '\u9ed8\u8ba4\u6d4f\u89c8\u5668\u672a\u66f4\u6539\u3002\u5982\u9700\u66f4\u6539\uff0c\u8bf7\u91cd\u8bd5\uff0c\u5e76\u5728 macOS \u5f39\u51fa\u7684\u8be2\u95ee\u4e2d\u786e\u8ba4\u3002',
   'No bookmarks were found in this Chrome profile': '\u8fd9\u4e2a Chrome \u7528\u6237\u8d44\u6599\u4e2d\u6ca1\u6709\u627e\u5230\u4e66\u7b7e',
   'No history was found in this Chrome profile': '\u8fd9\u4e2a Chrome \u7528\u6237\u8d44\u6599\u4e2d\u6ca1\u6709\u627e\u5230\u5386\u53f2\u8bb0\u5f55',
   'Some of the bookmarks could not be read': '\u90e8\u5206\u4e66\u7b7e\u65e0\u6cd5\u8bfb\u53d6',
@@ -6761,6 +6762,7 @@ I18n.add({
 // An entry here wins over the same key in t-agent's copy (vendor/t-agent/public/js/i18n-zh-ui.js). After a change, run `npm run build:browser-ui`.
 // Chinese characters belong only in dictionary files.
 I18n.add({
+  'The default browser was not changed. To change it, try again and confirm the question from macOS.': '\u9ed8\u8ba4\u6d4f\u89c8\u5668\u672a\u66f4\u6539\u3002\u5982\u9700\u66f4\u6539\uff0c\u8bf7\u91cd\u8bd5\uff0c\u5e76\u5728 macOS \u5f39\u51fa\u7684\u8be2\u95ee\u4e2d\u786e\u8ba4\u3002',
   'No bookmarks were found in this Chrome profile': '\u8fd9\u4e2a Chrome \u7528\u6237\u8d44\u6599\u4e2d\u6ca1\u6709\u627e\u5230\u4e66\u7b7e',
   'No history was found in this Chrome profile': '\u8fd9\u4e2a Chrome \u7528\u6237\u8d44\u6599\u4e2d\u6ca1\u6709\u627e\u5230\u5386\u53f2\u8bb0\u5f55',
   'Some of the bookmarks could not be read': '\u90e8\u5206\u4e66\u7b7e\u65e0\u6cd5\u8bfb\u53d6',

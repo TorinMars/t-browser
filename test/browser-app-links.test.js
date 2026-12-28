@@ -3,6 +3,9 @@
 // Injected app, window and execFile objects only: no Electron, and the real default browser of the Mac is never touched.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const i18n = require('../main/i18n');
 const { validLink, linksFromArgv, createLinkInbox, openLinkInFront, MAX_LINK_LENGTH } = require('../main/links');
 const { helperPath, makeDefaultBrowser, HELPER_NAME } = require('../main/default-browser');
 const { buildTemplate, flattenTemplate, ACTIONS, createDispatcher } = require('../main/menu');
@@ -109,6 +112,13 @@ test('the menu item "Make T-Agent Browser the Default Browser..." is in the app 
   const dispatcher = createDispatcher({ current: () => null, zoom: { get: () => 1, set() {} }, openWindow: () => {}, handlers: { makeDefaultBrowser: () => { ran += 1; } } });
   dispatcher.dispatch('makeDefaultBrowser');
   assert.equal(ran, 1);
+});
+
+test("the helper's \"not changed\" message has a Chinese text", () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'mac', 'set-default-browser.swift'), 'utf8');
+  const message = source.match(/let notChangedMessage = "([^"]+)"/)[1];
+  i18n.setLanguage('zh');
+  try { assert.notEqual(i18n.t(message), message); } finally { i18n.setLanguage('en'); }
 });
 
 test('the helper is found in Resources, started with --set, and its failure is shown to the person', async () => {

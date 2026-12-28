@@ -139,7 +139,9 @@ app.whenReady().then(async () => {
   i18n.setLanguage(i18n.effectiveLanguage(settings.language, app.getLocale()));
   require('./language-host').installLanguage({ electron: require('electron'), i18n });
   require('./gestures').installGestures({ electron: require('electron'), session: profile, browser, headless, privateSession });
-  const makeDefault = () => require('./default-browser').makeDefaultBrowser({ execFile: require('node:child_process').execFile, showError: (title, message) => dialog.showErrorBox(i18n.t(title), i18n.t(message)) });
+  // An open Settings page reads the "Default browser" state again afterwards, also when the menu started the change.
+  const makeDefault = () => require('./default-browser').makeDefaultBrowser({ execFile: require('node:child_process').execFile, showError: (title, message) => dialog.showErrorBox(i18n.t(title), i18n.t(message)) })
+    .finally(() => data?.settingsChanged());
   let bridge = null; // made below; the data host asks it at the moment of a request
   let zoom = null;
   // The person's debug log (debug-log-host.js): off unless switched on, local files only, off again after 24 hours.
