@@ -48,3 +48,4 @@ are files of [t-agent](https://github.com/TorinMars/t-agent).
 - **3.7.1** (2026-12-28): Import from Chrome also reads the bookmarks of a signed-in Google account (AccountBookmarks), and says so when a profile has none
 - **3.7.2** (2026-12-28): A new tab, a new window and a new private window leave the cursor in the address bar
 - **3.7.3** (2026-12-28): Making T-Agent Browser the default no longer shows a false error when macOS has set both http and https at once
+- **3.7.4** (2026-12-28): Sessions can be told apart: the list shows each session's own name, task, state and last browser use, and the banner and questions say name and task
