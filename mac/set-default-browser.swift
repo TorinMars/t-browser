@@ -12,10 +12,19 @@ import Foundation
 
 let schemes = ["http", "https"]
 
+// Shown to the person (the app translates it, so i18n/zh.js has the same text).
+let notChangedMessage = "The default browser was not changed. To change it, try again and confirm the question from macOS."
+// After a reported error the current handler is read this many times, with a pause before each further read.
+let rereadAttempts = 6
+let rereadPause: TimeInterval = 0.5
+
 // The part of NSWorkspace this helper uses, so the self-test can replace it with a fake.
 protocol Workspace {
     func defaultApplication(forScheme scheme: String) -> URL?
     func setDefaultApplication(at appURL: URL, scheme: String, completion: @escaping (Error?) -> Void)
+    func bundleIdentifier(of appURL: URL) -> String?
+    // Runs `body` after a short pause.
+    func pause(then body: @escaping () -> Void)
 }
 
 struct SystemWorkspace: Workspace {
@@ -25,6 +34,12 @@ struct SystemWorkspace: Workspace {
     }
     func setDefaultApplication(at appURL: URL, scheme: String, completion: @escaping (Error?) -> Void) {
         NSWorkspace.shared.setDefaultApplication(at: appURL, toOpenURLsWithScheme: scheme, completion: completion)
+    }
+    func bundleIdentifier(of appURL: URL) -> String? {
+        return Bundle(url: appURL)?.bundleIdentifier
+    }
+    func pause(then body: @escaping () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + rereadPause, execute: body)
     }
 }
 
@@ -49,12 +64,32 @@ func statusLines(_ workspace: Workspace) -> [String] {
     return schemes.map { "\($0): \(describe(workspace.defaultApplication(forScheme: $0)))" }
 }
 
-// Sets the schemes one after the other (the second after the first was accepted); stops at the first error. Calls `done` with nil or the message.
+// Whether the current handler of the scheme is the app: the same bundle path, else the same bundle id.
+func isHandler(_ workspace: Workspace, app: URL, scheme: String) -> Bool {
+    guard let current = workspace.defaultApplication(forScheme: scheme) else { return false }
+    if current.resolvingSymlinksInPath().path == app.resolvingSymlinksInPath().path { return true }
+    guard let id = workspace.bundleIdentifier(of: app) else { return false }
+    return workspace.bundleIdentifier(of: current) == id
+}
+
+// Reads the handler until it is the app or the attempts are used up (macOS can take a moment to update it).
+func confirmHandler(_ workspace: Workspace, app: URL, scheme: String, attempts: Int = rereadAttempts, done: @escaping (Bool) -> Void) {
+    if isHandler(workspace, app: app, scheme: scheme) { done(true); return }
+    if attempts <= 1 { done(false); return }
+    workspace.pause { confirmHandler(workspace, app: app, scheme: scheme, attempts: attempts - 1, done: done) }
+}
+
+// Sets the schemes one after the other, skipping those the app already handles (confirming http can cover https, and macOS then reports an
+// error for a second call). A reported error counts only when the app really is not the handler; stops there. Calls `done` with nil or the message.
 func setDefaults(_ workspace: Workspace, app: URL, remaining: [String] = schemes, done: @escaping (String?) -> Void) {
     guard let scheme = remaining.first else { done(nil); return }
+    let next = { setDefaults(workspace, app: app, remaining: Array(remaining.dropFirst()), done: done) }
+    if isHandler(workspace, app: app, scheme: scheme) { next(); return }
     workspace.setDefaultApplication(at: app, scheme: scheme) { error in
-        if let error = error { done("Could not set the default for \(scheme): \(error.localizedDescription)"); return }
-        setDefaults(workspace, app: app, remaining: Array(remaining.dropFirst()), done: done)
+        if error == nil { next(); return }
+        confirmHandler(workspace, app: app, scheme: scheme) { isApp in
+            if isApp { next() } else { done(notChangedMessage) }
+        }
     }
 }
 
@@ -64,11 +99,27 @@ final class FakeWorkspace: Workspace {
     var calls: [String] = []
     var failScheme: String? = nil
     var current: [String: URL] = [:]
+    var identifiers: [String: String] = [:] // bundle path to bundle id
+    var coversAll = false // setting one scheme sets them all, as confirming http does on macOS
+    var errorAfterSet: String? = nil // this scheme is set, but the call reports an error
+    var lateReads = 0 // with errorAfterSet: the handler shows only after this many pauses
+    var pauses = 0
+    private var late: (scheme: String, url: URL)? = nil
     func defaultApplication(forScheme scheme: String) -> URL? { return current[scheme] }
+    func bundleIdentifier(of appURL: URL) -> String? { return identifiers[appURL.path] }
+    func pause(then body: @escaping () -> Void) {
+        pauses += 1
+        if let waiting = late, pauses >= lateReads { current[waiting.scheme] = waiting.url; late = nil }
+        body()
+    }
     func setDefaultApplication(at appURL: URL, scheme: String, completion: @escaping (Error?) -> Void) {
         calls.append("\(scheme)=\(appURL.path)")
         if failScheme == scheme { completion(NSError(domain: "fake", code: 1, userInfo: [NSLocalizedDescriptionKey: "refused"])); return }
-        current[scheme] = appURL
+        if errorAfterSet == scheme {
+            if lateReads > 0 { late = (scheme, appURL) } else { current[scheme] = appURL }
+            completion(NSError(domain: "fake", code: 2, userInfo: [NSLocalizedDescriptionKey: "not opened"])); return
+        }
+        for name in coversAll ? schemes : [scheme] { current[name] = appURL }
         completion(nil)
     }
 }
@@ -94,7 +145,44 @@ func selfTest() -> Int32 {
     var failure: String?? = .none
     setDefaults(failing, app: app) { failure = .some($0) }
     check(failing.calls.count == 1, "stops at the first refused scheme")
-    check(failure != nil && failure!?.contains("http") == true && failure!?.contains("refused") == true, "reports the scheme and the reason")
+    check(failure != nil && failure! == notChangedMessage, "a declined change says the default was not changed")
+    check(failing.pauses == rereadAttempts - 1, "reads the handler again a few times before it reports")
+
+    // One run over a prepared fake: the message (nil for success). The fake's pauses are immediate, so the run ends before this returns.
+    func run(_ workspace: FakeWorkspace) -> String? {
+        var message: String?? = .none
+        setDefaults(workspace, app: app) { message = .some($0) }
+        check(message != nil, "a run ends")
+        return message ?? "no answer"
+    }
+
+    let covering = FakeWorkspace()
+    covering.coversAll = true
+    covering.failScheme = "https"
+    check(run(covering) == nil && covering.calls.count == 1, "https is skipped when setting http covered it")
+
+    let already = FakeWorkspace()
+    already.current = ["http": app, "https": app]
+    check(run(already) == nil && already.calls.isEmpty, "nothing is set when the app is the handler already")
+
+    let reported = FakeWorkspace()
+    reported.errorAfterSet = "https"
+    check(run(reported) == nil && reported.pauses == 0, "an error counts as success when the app is the handler")
+
+    let slow = FakeWorkspace()
+    slow.errorAfterSet = "http"
+    slow.lateReads = 3
+    check(run(slow) == nil && slow.pauses == 3 && slow.calls.count == 2, "a handler that updates a moment later counts as success")
+
+    let other = URL(fileURLWithPath: "/Applications/Other.app", isDirectory: true)
+    let copy = URL(fileURLWithPath: "/Users/me/Applications/T-Agent Browser.app", isDirectory: true)
+    let byId = FakeWorkspace()
+    byId.identifiers = [app.path: "test.browser", copy.path: "test.browser", other.path: "test.other"]
+    byId.current = ["http": copy, "https": copy]
+    check(run(byId) == nil && byId.calls.isEmpty, "the same bundle id at another path is the app")
+    byId.current = ["http": other, "https": other]
+    byId.failScheme = "http"
+    check(run(byId) == notChangedMessage, "another app is not the app")
 
     if failures.isEmpty { print("set-default-browser self-test: ok"); return 0 }
     for failure in failures { FileHandle.standardError.write(Data("self-test failed: \(failure)\n".utf8)) }

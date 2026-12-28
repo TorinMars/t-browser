@@ -2,6 +2,7 @@
 // An entry here wins over the same key in t-agent's copy (vendor/t-agent/public/js/i18n-zh-ui.js). After a change, run `npm run build:browser-ui`.
 // Chinese characters belong only in dictionary files.
 I18n.add({
+  'The default browser was not changed. To change it, try again and confirm the question from macOS.': '默认浏览器未更改。如需更改，请重试，并在 macOS 弹出的询问中确认。',
   'No bookmarks were found in this Chrome profile': '这个 Chrome 用户资料中没有找到书签',
   'No history was found in this Chrome profile': '这个 Chrome 用户资料中没有找到历史记录',
   'Some of the bookmarks could not be read': '部分书签无法读取',
