@@ -399,6 +399,9 @@
 // An entry here wins over the same key in t-agent's copy (vendor/t-agent/public/js/i18n-zh-ui.js). After a change, run `npm run build:browser-ui`.
 // Chinese characters belong only in dictionary files.
 I18n.add({
+  'No bookmarks were found in this Chrome profile': '\u8fd9\u4e2a Chrome \u7528\u6237\u8d44\u6599\u4e2d\u6ca1\u6709\u627e\u5230\u4e66\u7b7e',
+  'No history was found in this Chrome profile': '\u8fd9\u4e2a Chrome \u7528\u6237\u8d44\u6599\u4e2d\u6ca1\u6709\u627e\u5230\u5386\u53f2\u8bb0\u5f55',
+  'Some of the bookmarks could not be read': '\u90e8\u5206\u4e66\u7b7e\u65e0\u6cd5\u8bfb\u53d6',
   'New Private Window': '\u65b0\u5efa\u65e0\u75d5\u7a97\u53e3',
   "Open Link in Private Window": '\u5728\u65e0\u75d5\u7a97\u53e3\u4e2d\u6253\u5f00\u94fe\u63a5',
   'Private': '\u65e0\u75d5',
@@ -6758,6 +6761,9 @@ I18n.add({
 // An entry here wins over the same key in t-agent's copy (vendor/t-agent/public/js/i18n-zh-ui.js). After a change, run `npm run build:browser-ui`.
 // Chinese characters belong only in dictionary files.
 I18n.add({
+  'No bookmarks were found in this Chrome profile': '\u8fd9\u4e2a Chrome \u7528\u6237\u8d44\u6599\u4e2d\u6ca1\u6709\u627e\u5230\u4e66\u7b7e',
+  'No history was found in this Chrome profile': '\u8fd9\u4e2a Chrome \u7528\u6237\u8d44\u6599\u4e2d\u6ca1\u6709\u627e\u5230\u5386\u53f2\u8bb0\u5f55',
+  'Some of the bookmarks could not be read': '\u90e8\u5206\u4e66\u7b7e\u65e0\u6cd5\u8bfb\u53d6',
   'New Private Window': '\u65b0\u5efa\u65e0\u75d5\u7a97\u53e3',
   "Open Link in Private Window": '\u5728\u65e0\u75d5\u7a97\u53e3\u4e2d\u6253\u5f00\u94fe\u63a5',
   'Private': '\u65e0\u75d5',
