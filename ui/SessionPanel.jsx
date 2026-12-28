@@ -9,7 +9,7 @@ import ListItemText from '@mui/material/ListItemText';
 import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
 import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
-import { whoIs, sessionRows, sessionRowTitle, decisionLabel } from './gate-model.mjs';
+import { whoIs, sessionRows, sessionRowTitle, decisionLabel, backgroundRows } from './gate-model.mjs';
 
 export const PANEL_WIDTH = 360;
 
@@ -35,6 +35,34 @@ function SessionLines({ row }) {
         <Box component="span" className="sessionState" sx={{ flex: 'none', color: color || 'inherit' }}>{row.state}</Box>
         {row.used && <><Box component="span" sx={{ flex: 'none', px: 0.5 }}>·</Box><Box component="span" className="sessionUsed" sx={{ flex: 'none' }}>{row.used}</Box></>}
       </Box>
+    </Box>
+  );
+}
+
+// The tabs that sessions have in the background, the ones that wait for the person first. "Show" brings one into this window.
+function Background({ tabs, act }) {
+  const rows = backgroundRows(tabs);
+  if (!rows.length) return null;
+  return (
+    <Box id="panelBackground">
+      <Title>{`Background tabs · ${rows.length}`}</Title>
+      {rows.map(row => {
+        const color = STATE_COLOR[row.state];
+        return (
+          <Box key={row.tabId} className="background" data-tab={row.tabId} data-state={row.state} sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 2, pr: 1, py: 1, borderTop: 1, borderColor: 'divider' }}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Box translate={row.named ? 'no' : undefined} sx={{ typography: 'body2', ...CUT }}>{row.name}</Box>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, typography: 'caption', color: 'text.secondary', whiteSpace: 'nowrap' }}>
+                {row.task && <><Box component="span" translate="no" sx={CUT}>{row.task}</Box><span>·</span></>}
+                {color && <Box component="span" aria-hidden sx={{ flex: 'none', width: 8, height: 8, borderRadius: '50%', bgcolor: color }} />}
+                <Box component="span" className="sessionState" sx={{ flex: 'none', color: color || 'inherit' }}>{row.state === 'waiting' ? 'Waiting for you' : row.state}</Box>
+              </Box>
+              <Box translate="no" sx={{ typography: 'caption', color: 'text.secondary', ...CUT }}>{row.page}</Box>
+            </Box>
+            <Button size="small" className="showTab" variant={row.state === 'waiting' ? 'outlined' : 'text'} sx={{ flex: 'none' }} onClick={() => act('show', { tabId: row.tabId })}>Show</Button>
+          </Box>
+        );
+      })}
     </Box>
   );
 }
@@ -127,7 +155,7 @@ function Controlled({ view, act }) {
 }
 
 // The slide-over panel beside the page (a persistent drawer; main/overlay.js takes the same width from the page).
-export function SessionPanel({ open, view, top, act, ask, onClose }) {
+export function SessionPanel({ open, view, top, act, ask, onClose, background }) {
   return (
     <Drawer id="sessionPanel" variant="persistent" anchor="right" open={open} transitionDuration={0} slotProps={{ paper: { sx: { width: PANEL_WIDTH, top, height: `calc(100% - ${top}px)`, boxSizing: 'border-box' } } }}>
       {open && (
@@ -136,6 +164,7 @@ export function SessionPanel({ open, view, top, act, ask, onClose }) {
             <Typography variant="h6" component="h1" sx={{ flex: 1 }}>T-Agent</Typography>
             <IconButton size="small" id="panelClose" aria-label="Close panel" title="Close panel" onClick={onClose}><Icon name="close" size={18} /></IconButton>
           </Box>
+          <Background tabs={background} act={act} />
           {view?.controlled ? <Controlled view={view} act={act} /> : <HandOver view={view} act={act} ask={ask} />}
         </>
       )}

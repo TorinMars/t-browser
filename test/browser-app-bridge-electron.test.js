@@ -227,7 +227,8 @@ test('T-Agent Browser pairs with a T-Agent bridge server and is driven over the 
       await run('tabs.close');
 
       const own = await command('tabs.open', { url: `${pageBase}/`, window: 'back' });
-      assert.notEqual(own.tab.window_id, opened.tab.window_id);
+      assert.equal(own.tab.window_id, opened.tab.window_id, 'every session tab is in the one background window');
+      assert.equal(own.tab.active, false);
       assert.equal(own.tab.title, 'Bridge page');
       await command('tabs.close', { tab_id: own.tab.tab_id });
     });
@@ -344,6 +345,7 @@ test('T-Agent Browser pairs with a T-Agent bridge server and is driven over the 
 
     await t.test('the strip marks the tab an agent session works in, and unmarks it after a while', async () => {
       const opened = await command('tabs.open', { url: `${pageBase}/` });
+      await app.evaluate((_electron, id) => globalThis.__taTest.attention.open(id, { row: true }), opened.tab.tab_id);
       const marked = async () => (await ui.evaluate(() => window.tagentBrowser.tabs.list())).tabs.find(tab => tab.id === opened.tab.tab_id);
       assert.equal((await marked()).agent, true);
       const end = Date.now() + 15000;
@@ -351,6 +353,84 @@ test('T-Agent Browser pairs with a T-Agent bridge server and is driven over the 
       while (Date.now() < end) { tab = await marked(); if (!tab.agent) break; await new Promise(resolve => setTimeout(resolve, 300)); }
       assert.ok(!tab.agent, 'the mark goes away after the linger time');
       await command('tabs.close', { tab_id: opened.tab.tab_id });
+    });
+
+    await t.test('quiet: a session opens, types, clicks and takes pictures without changing the window or tab of the person', async () => {
+      const personTabs = async () => (await ui.evaluate(() => window.tagentBrowser.tabs.list()));
+      const windows = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(win => ({ visible: win.isVisible(), focused: win.isFocused() })));
+      const inPage = (url, code) => app.evaluate(({ webContents }, [wanted, source]) => { const found = webContents.getAllWebContents().find(c => c.getURL() === wanted); if (!found) throw new Error(`no page ${wanted} in ${webContents.getAllWebContents().map(c => c.getURL())}`); return found.executeJavaScript(source, true); }, [url, code]);
+      const before = await personTabs();
+      const shownBefore = (await windows()).filter(win => win.visible || win.focused).length;
+      const unchanged = async what => {
+        const now = await personTabs();
+        assert.deepEqual([now.activeId, now.tabs.map(tab => tab.id)], [before.activeId, before.tabs.map(tab => tab.id)], what);
+        assert.equal((await windows()).filter(win => win.visible || win.focused).length, shownBefore, what);
+      };
+      const url = `${pageBase}/`;
+      const opened = await command('tabs.open', { url });
+      const tabId = opened.tab.tab_id;
+      assert.equal(opened.tab.active, false);
+      assert.notEqual(opened.tab.window_id, before.windowId);
+      await unchanged('after open');
+      const snap = await command('page.snapshot', { tab_id: tabId });
+      const ref = name => ({ ref: snap.elements.find(element => element.name === name).ref });
+      await command('input.type', { tab_id: tabId, target: ref('Your name'), text: 'Grace' });
+      await command('input.click', { tab_id: tabId, target: ref('Do it') });
+      assert.equal((await command('page.query', { tab_id: tabId, selector: '#echo' })).elements[0].text, 'Grace');
+      assert.match((await command('page.query', { tab_id: tabId, selector: '#out' })).elements[0].text, /clicked 1/);
+      await command('input.press', { tab_id: tabId, key: 'Tab' });
+      assert.deepEqual(await inPage(url, '[document.visibilityState, document.hasFocus()]'), ['visible', true]);
+      // The picture follows the page: red fills it, so the middle of the picture is red.
+      await inPage(url, "document.body.style.background = 'rgb(255, 0, 0)'");
+      await new Promise(resolve => setTimeout(resolve, 200));
+      const shot = await command('page.screenshot', { tab_id: tabId });
+      const middle = await app.evaluate(({ nativeImage }, data) => {
+        const image = nativeImage.createFromBuffer(Buffer.from(data, 'base64'));
+        const { width, height } = image.getSize();
+        const scale = Math.round(Math.sqrt(image.toBitmap().length / 4 / (width * height)));
+        const bitmap = image.toBitmap();
+        const at = (Math.floor(height * scale / 2) * width * scale + Math.floor(width * scale) - 8) * 4;
+        return [bitmap[at], bitmap[at + 1], bitmap[at + 2]];
+      }, shot.data_base64);
+      assert.ok(middle[2] > 200 && middle[0] < 60 && middle[1] < 60, `the picture shows the change (bgr ${middle})`);
+      await unchanged('after input and pictures');
+
+      // What a page of the session opens stays in the background and belongs to the session: a tab, and a real popup that keeps its opener.
+      await inPage(url, `window.open(${JSON.stringify(`${pageBase}/opened`)}); true`);
+      await inPage(url, `window.open(${JSON.stringify(`${pageBase}/popup`)}, 'pop', 'width=300,height=200'); true`);
+      await until(async () => (await command('tabs.list')).tabs.filter(tab => /\/(opened|popup)$/.test(tab.url)).length === 2, 'both belong to the session');
+      await until(async () => inPage(`${pageBase}/popup`, 'document.readyState').then(state => state === 'complete', () => false), 'the popup loaded');
+      assert.equal(await inPage(`${pageBase}/popup`, 'Boolean(window.opener)'), true);
+      await unchanged('after the page opened others');
+      for (const tab of (await command('tabs.list')).tabs.filter(each => /\/(opened|popup)$/.test(each.url))) await command('tabs.close', { tab_id: tab.tab_id });
+
+      // A session that asks for the person only tells them: the tab comes when they click the notification.
+      const noticesBefore = await app.evaluate(() => globalThis.__taTest.notices.length);
+      await command('tabs.activate', { tab_id: tabId });
+      await until(async () => (await app.evaluate(() => globalThis.__taTest.notices.length)) > noticesBefore, 'the person is told');
+      await unchanged('asking does not move anything');
+      await app.evaluate(() => { globalThis.__taTest.notices.at(-1).click(); });
+      await until(async () => (await personTabs()).activeId === tabId, 'the tab joins the window of the person after the click');
+      await ui.waitForSelector('#sendBack');
+      await ui.click('#sendBack');
+      await until(async () => !(await personTabs()).tabs.some(tab => tab.id === tabId), 'and goes back');
+      await unchanged('sent back');
+
+      // A tab of the session that is in the window but behind (as a handed one): work on it does not switch to it.
+      await app.evaluate((_electron, id) => globalThis.__taTest.attention.open(id, { row: true }), tabId);
+      await ui.evaluate(id => window.tagentBrowser.tabs.activate(id), before.activeId);
+      await inPage(url, "document.getElementById('out').textContent = 'idle'");
+      await command('input.click', { tab_id: tabId, target: ref('Do it') });
+      assert.match((await command('page.query', { tab_id: tabId, selector: '#out' })).elements[0].text, /clicked/);
+      assert.ok((await command('page.screenshot', { tab_id: tabId })).width > 100);
+      assert.equal((await personTabs()).activeId, before.activeId, 'the person stays on their own tab');
+      await command('tabs.close', { tab_id: tabId });
+      await unchanged('closed');
+
+      // A recording that is to stay behind shows no window.
+      const recorded = await command('tabs.open', { url, record: {}, window: 'back' });
+      await unchanged('record in the background');
+      await command('tabs.close', { tab_id: recorded.tab.tab_id });
     });
 
     await t.test('the pairing window: the menu item opens it, Forget unpairs, a typed code pairs again', async () => {

@@ -112,7 +112,7 @@ function createDebugLog({ electron, clipboard = electron.clipboard, shell = elec
   ipcMain.on(PASSKEY_CHANNEL, (event, seen) => {
     try {
       if (!running || event.sender.session !== session || !event.senderFrame || event.senderFrame !== event.sender.mainFrame) return;
-      if (![...browser.allShells()].some(each => each.tabs.ownsContents(event.sender))) return;
+      if (![...(browser.tabShells || browser.allShells)()].some(each => each.tabs.ownsContents(event.sender))) return;
       const url = event.senderFrame.url;
       if (!/^https?:/i.test(url)) return;
       stamps = stamps.filter(time => now() - time < 60_000);

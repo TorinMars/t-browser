@@ -41,12 +41,11 @@ function createInputMarks({ linger = LINGER_MS } = {}) {
 // createGateScreens({ electron, browser, marks, control, request, headless })
 //   control()                  the gate control (gate-control.js), or null while the bridge is not ready
 //   request(method, params)    a `req` to the engine (sessions.list, session.interrupt)
-function createGateScreens({ electron, browser, marks, control, request }) {
+function createGateScreens({ electron, browser, marks, control, request, attention = null }) {
   const { WebContentsView, ipcMain } = electron;
   const overlays = new Map(); // shell id -> { view, ready, state }
   const guarded = new WeakSet(); // tab contents with the input guard
   const panels = new Set(); // shell ids whose session panel is open
-  const brought = new Set(); // question ids whose tab was brought to the front
   let sessions = [];
   let timer = null;
 
@@ -78,22 +77,25 @@ function createGateScreens({ electron, browser, marks, control, request }) {
   const stateFor = shell => {
     const gate = control();
     const { activeId } = shell.tabs.list();
-    return { view: gate && activeId !== null ? gate.view(activeId) : null, panelOpen: panels.has(shell.id), canAsk: Boolean(gate && gate.canAsk()) };
+    return {
+      view: gate && activeId !== null ? gate.view(activeId) : null, panelOpen: panels.has(shell.id), canAsk: Boolean(gate && gate.canAsk()),
+      // The quiet browser: the background tabs and who waits, and whether the tab in front is one that came from there.
+      attention: attention ? attention.summary() : { tabs: [], waiting: 0, sessions: 0 },
+      visiting: Boolean(attention && activeId !== null && attention.isVisiting(activeId)), requested: Boolean(attention && activeId !== null && attention.requested(activeId)),
+    };
   };
 
   function sync() {
     timer = null;
+    attention?.update(); // tells the person who waits and sends back what was answered
     const gate = control();
-    for (const shell of browser.allShells()) {
+    // The background window has no screens: only the guard on its tabs' own input.
+    for (const shell of (browser.tabShells || browser.allShells)()) {
       if (shell.win.isDestroyed()) continue;
-      // A question for a tab behind the others brings that tab to the front (its click would do so too); the window is not raised.
-      for (const tab of shell.tabs.list().tabs) {
-        const asked = gate && gate.owners.has(tab.id) ? gate.view(tab.id)?.approval?.id : null;
-        if (asked && !brought.has(asked)) { brought.add(asked); shell.tabs.activate(tab.id); }
-      }
+      for (const tab of shell.tabs.list().tabs) if (gate && gate.owners.has(tab.id)) { const contents = shell.tabs.contentsFor(tab.id); if (contents) guard(contents, tab.id); }
+      if (shell.background) continue;
       const state = stateFor(shell);
       const view = state.view;
-      for (const tab of shell.tabs.list().tabs) if (gate && gate.owners.has(tab.id)) { const contents = shell.tabs.contentsFor(tab.id); if (contents) guard(contents, tab.id); }
       shell.tabs.setBannerHeight(view && view.controlled ? BANNER_HEIGHT : 0);
       shell.tabs.setRightInset(state.panelOpen ? PANEL_WIDTH : 0);
       const needed = Boolean(view && view.controlled && (view.covered || view.approval || view.crossing));
@@ -130,12 +132,19 @@ function createGateScreens({ electron, browser, marks, control, request }) {
 
   async function action(shell, name, args = {}) {
     const gate = control();
-    if (name === 'panel') { if (args.open) panels.add(shell.id); else panels.delete(shell.id); refresh(); return { ok: true }; }
+    if (name === 'panel') {
+      if (args.open) panels.add(shell.id); else panels.delete(shell.id);
+      // The T button: the tab that waits for the person joins their window.
+      if (args.open) void attention?.openNext(shell);
+      refresh();
+      return { ok: true };
+    }
     if (!gate) return { ok: false, message: 'Not connected to T-Agent' };
     if (name === 'sessions') return { ok: true, sessions: await loadSessions() };
     const id = Number.isInteger(args.tabId) && shell.tabs.has(args.tabId) ? args.tabId : null;
     if (name === 'answer') { gate.answer(String(args.id || ''), String(args.answer || ''), 'panel'); return { ok: true }; }
-    if (name === 'show') { if (Number.isInteger(args.tabId)) { const found = browser.allShells().find(each => each.tabs.has(args.tabId)); if (found && gate.owners.has(args.tabId)) { found.tabs.activate(args.tabId); found.win.show(); } } return { ok: true }; }
+    if (name === 'show') { if (Number.isInteger(args.tabId)) await attention?.open(args.tabId, { into: shell, row: true }); return { ok: true }; }
+    if (name === 'sendBack') { if (Number.isInteger(args.tabId)) attention?.sendBack(args.tabId); refresh(); return { ok: true }; }
     if (id === null) return { ok: false, message: 'There is no such tab' };
     if (name === 'pause') gate.pause(id);
     else if (name === 'takeOver') gate.takeOver(id);

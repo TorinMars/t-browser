@@ -40,7 +40,7 @@ function keepSiteIcons(icons, bookmarks, history) {
 // asked on its own as well, so that nothing of a private tab is ever fetched or written, whatever lists the windows.
 function iconPage(browser, contents) {
   if (browser.isPrivateTab?.(contents) || contents.taErrorPage || contents.taLocal) return '';
-  if (![...browser.allShells()].some(each => each.tabs.ownsContents(contents))) return '';
+  if (![...(browser.tabShells || browser.allShells)()].some(each => each.tabs.ownsContents(contents))) return '';
   const url = contents.getURL();
   return recordable(url) ? url : '';
 }
@@ -296,7 +296,7 @@ function createDataHost({ electron, session, browser, userData, settings, saveSe
   const lastVisit = new Map(); // webContents id -> { url, time }
   app.on('web-contents-created', (_event, contents) => {
     if (contents.session !== session) return;
-    const owned = () => [...browser.allShells()].some(each => each.tabs.ownsContents(contents));
+    const owned = () => [...(browser.tabShells || browser.allShells)()].some(each => each.tabs.ownsContents(contents));
     const visit = url => {
       if (!owned()) return;
       const last = lastVisit.get(contents.id);

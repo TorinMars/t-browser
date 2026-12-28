@@ -48,7 +48,10 @@ const POPUP_SIZE = Object.freeze({ width: 520, height: 640 });
 //   held         optional (tabId, contents) => an agent session has this tab: a local file the person asks for then opens in a new tab
 //   iconData     optional (url) => Promise of a data: address: a private window's page gets its tab icons only this way
 //   elsewhere    optional (url) => opens one of the browser's own pages in a normal window: a private window shows only the New Tab page
-function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowId = null, onTabClosed = null, observer = null, searchUrl = null, pageMenu = null, onNewWindow = null, held = null, iconData = null, elsewhere = null }) {
+//   background   this is the window of the agent sessions' tabs, which is never shown: nothing here takes the focus
+//   route        optional (openerId, contents, details, decision) => the answer of setWindowOpenHandler for a tab a session works in, or null
+//   onKey        optional () => the person pressed a key in a page of this window
+function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowId = null, onTabClosed = null, observer = null, searchUrl = null, pageMenu = null, onNewWindow = null, held = null, iconData = null, elsewhere = null, background = false, route = null, onKey = null }) {
   // What typed text means: an address, or a search with the engine chosen now.
   const typedTarget = input => normalizeInput(input, searchUrl ? { searchUrl: searchUrl() } : undefined);
   // The same, where the person's own words may also name a local file (`local`, "Local files" in docs/design/browser-app-shell.md).
@@ -62,6 +65,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
   const unwires = new Map(); // tab id -> a function that removes the listeners wire() put on the tab's contents
   const pending = new Set(); // ids of restored tabs whose page is not loaded yet (it loads when the tab is first shown)
   const sourceTabs = new Set(); // ids of "view source" tabs (the only tabs that may load a view-source: address)
+  const visitors = new Set(); // ids of session tabs that are in this window for a while: not saved, not put on the closed-tab stack
   const agentTabs = new Set(); // item 2.2: ids of tabs an agent session is working in now (the strip marks them; the flag is not saved)
   const iconRequests = new Map(); // tab id -> the number of its latest icon, so that a slow earlier one is dropped
   const covers = new Map(); // tab id -> a view drawn over that tab's page (a crashed tab, site-host.js)
@@ -71,6 +75,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
   let rightInset = 0; // item 2.5: the width of the session panel beside the page
   let overlay = null; // item 2.5: the gate's view above the page in front (overlay.js)
   let bubble = null; // the bubble above everything else of the window (bubbles.js), which also sizes it
+  let toast = null;
   let bubbleHolds = false; // that bubble keeps the keyboard while tabs change under it (tab search)
 
   // True when the patch changed something of the tab (an event is sent only then).
@@ -114,6 +119,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     if (overlay) { overlay.setVisible(Boolean(active)); win.contentView.addChildView(overlay); }
     // The bubble lies above the page, a crash cover and the gate's overlay. bubbles.js shows and hides it.
     if (bubble) win.contentView.addChildView(bubble);
+    if (toast) win.contentView.addChildView(toast);
   }
 
   function pushNavigationState(id) {
@@ -235,7 +241,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     contents.setWindowOpenHandler(details => handleWindowOpen(id, details));
     on('audio-state-changed', event => flags(id, { audible: Boolean(event && event.audible) }));
     if (pageMenu) on('context-menu', (_event, params) => pageMenu(id, contents, params));
-    on('before-input-event', (_event, input) => historyKey(id, contents, input));
+    on('before-input-event', (_event, input) => { if (onKey && input.type === 'keyDown') onKey(); historyKey(id, contents, input); });
     return () => {
       if (contents.isDestroyed()) return;
       for (const [event, listener] of handlers) contents.removeListener(event, listener);
@@ -255,6 +261,8 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
       contentsOf(openerId)?.emit('ta-refused-open', details.url); // site-host.js: a link for another application
       return { action: 'deny' };
     }
+    const routed = route && opener ? route(openerId, opener, details, decision === 'tab' || decision === 'window' ? 'tab' : 'popup') : null;
+    if (routed) return routed;
     if (decision === 'window' && onNewWindow) {
       setImmediate(() => onNewWindow(details.url));
       return { action: 'deny' };
@@ -273,6 +281,20 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
         webPreferences: { ...TAB_WEB_PREFERENCES },
       },
     };
+  }
+
+  // A popup of a session's page, kept as a background tab: the view shows the page Chromium made for it, so `window.opener` works.
+  function createFromOpen(options, url) {
+    const tab = model.add({ url, title: '' }, { activate: false });
+    const view = new WebContentsView(options);
+    guardNavigation(view.webContents);
+    views.set(tab.id, view);
+    unwires.set(tab.id, wire(tab.id, view.webContents));
+    win.contentView.addChildView(view);
+    layout();
+    emit(EVENTS.created, { tab, index: model.indexOf(tab.id) });
+    stack();
+    return { id: tab.id, contents: view.webContents };
   }
 
   // Popup windows follow the same rules as a tab: a link inside one opens as a tab of the window that made the popup.
@@ -308,7 +330,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     // A newly opened empty tab: the keyboard belongs to the address field. Electron would give it to the page as the New Tab page loads
     // (focusOnNavigation, on by default, in the window in front).
     const empty = !input && !history && !restored;
-    const view = new WebContentsView({ webPreferences: { ...TAB_WEB_PREFERENCES, session, ...(empty && { focusOnNavigation: false }) } });
+    const view = new WebContentsView({ webPreferences: { ...TAB_WEB_PREFERENCES, session, ...((empty || background) && { focusOnNavigation: false }) } });
     if (empty) view.webContents.taAwaitsPage = true;
     guardNavigation(view.webContents, viewSource);
     if (local && (isFileUrl(url) || history?.entries.some(entry => isFileUrl(entry.url)))) view.webContents.taLocal = true;
@@ -351,6 +373,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     loadPending(id);
     const contents = contentsOf(id);
     if (observer && contents) observer.activated(contents);
+    if (background) { if (changed || announce) emit(EVENTS.activated, { id }); return true; }
     // A blank tab leaves the focus to the UI (the address field); a page takes it. A bubble that holds the keyboard keeps it.
     if (bubbleHolds) { /* nothing moves */ } else if (contents && model.get(id).url !== ABOUT_BLANK) contents.focus();
     else if ((changed || announce) && !win.isDestroyed()) win.webContents.focus(); // Cmd+T while a page has the keyboard
@@ -382,6 +405,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     views.delete(id);
     pending.delete(id);
     agentTabs.delete(id);
+    visitors.delete(id);
     sourceTabs.delete(id);
     unwires.delete(id);
     iconRequests.delete(id);
@@ -413,7 +437,7 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     const tab = model.get(id);
     const result = model.close(id);
     if (!result) return false;
-    if (onTabClosed) onTabClosed({ url: tab.url, title: tab.title, windowId, index: result.index, pinned: tab.pinned });
+    if (onTabClosed && !visitors.has(id)) onTabClosed({ url: tab.url, title: tab.title, windowId, index: result.index, pinned: tab.pinned });
     destroyView(id);
     afterRemoval(id, result, {});
     return true;
@@ -443,19 +467,21 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
     views.delete(id);
     unwires.delete(id);
     pending.delete(id);
-    agentTabs.delete(id);
+    const wasAgent = agentTabs.delete(id);
+    visitors.delete(id);
     const wasSource = sourceTabs.delete(id);
     if (!win.isDestroyed()) win.contentView.removeChildView(view);
     afterRemoval(id, result, { moved: true });
-    return { tab: result.closed, view, pending: wasPending, source: wasSource, cover };
+    return { tab: result.closed, view, pending: wasPending, source: wasSource, cover, agent: wasAgent };
   }
 
   // The other half of release(): a tab (with its view) from another window joins this one at a place of the list.
-  function adopt({ tab, view, pending: wasPending = false, source = false, cover = null }, { index = null, activate = true } = {}) {
+  function adopt({ tab, view, pending: wasPending = false, source = false, cover = null, agent = false }, { index = null, activate = true } = {}) {
     if (destroyed || view.webContents.isDestroyed()) return false;
     const place = model.insert(tab, index, { activate });
     if (place < 0) return false;
     if (source) sourceTabs.add(tab.id);
+    if (agent) agentTabs.add(tab.id);
     views.set(tab.id, view);
     unwires.set(tab.id, wire(tab.id, view.webContents));
     if (wasPending) pending.add(tab.id);
@@ -499,14 +525,16 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
 
   // What the session file keeps of this window: the tabs in order (address and title) and the place of the active one.
   function sessionState() {
-    const { tabs, activeId } = model.snapshot();
+    const snapshot = model.snapshot();
+    const tabs = snapshot.tabs.filter(tab => !visitors.has(tab.id));
+    const { activeId } = snapshot;
     return { tabs: tabs.map(tab => ({ url: tab.url, title: tab.title, ...(tab.pinned ? { pinned: true } : {}) })), activeIndex: Math.max(0, tabs.findIndex(tab => tab.id === activeId)) };
   }
 
   // The tabs for the closed-tab stack when the whole window is closed, from the last tab to the first, so that reopening them one after
   // the other brings the first one back first.
   function closedEntries() {
-    return model.snapshot().tabs.map((tab, index) => ({ url: tab.url, title: tab.title, windowId, index, pinned: tab.pinned })).reverse();
+    return model.snapshot().tabs.filter(tab => !visitors.has(tab.id)).map((tab, index) => ({ url: tab.url, title: tab.title, windowId, index, pinned: tab.pinned })).reverse();
   }
 
   function destroy() {
@@ -536,6 +564,15 @@ function createTabs({ win, session, topInset, emit, onEmpty, allocateId, windowI
       return entries.length && entries.every(entry => tabMayLoad(entry.url) || (contents.taLocal && isFileUrl(entry.url))) ? { entries, index: nav.getActiveIndex() } : null;
     },
     release,
+    createFromOpen,
+    // A session's tab that is in this window until it goes back to the background.
+    setVisiting(id, on) { if (on && model.has(id)) visitors.add(id); else visitors.delete(id); },
+    // A short line over the page (attention.js): a view of its own above everything, which the caller removes.
+    setToastView(view) {
+      if (toast && !win.isDestroyed()) win.contentView.removeChildView(toast);
+      toast = view;
+      if (toast) win.contentView.addChildView(toast);
+    },
     setCover,
     // The loaded web pages of this window (site-host.js asks them before the window closes).
     unloadCandidates: () => [...views.keys()].filter(id => !pending.has(id)).map(id => ({ id, contents: contentsOf(id) }))

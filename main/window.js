@@ -6,6 +6,9 @@
 // Private windows ('Private windows' in docs/design/browser-app-private.md) fail closed here: allShells(), frontWindow(), shellOf(), the tab
 // events, the extension host and the session file see the normal windows only. A caller sees a private one only through everyShell(),
 // frontAny() or everyShellOf(), which it has to ask for.
+// The quiet browser ('The background place' in docs/design/browser-app-shell.md): the tabs of agent sessions live in one window that is never
+// shown (the background shell). allShells(), frontWindow(), everyShell(), the session file, the closed-tab stack and the extension host leave
+// it out; what must work with every tab an agent can have asks tabShells() or anyShells().
 // Item 1.4: the UI is the React page built by scripts/build-browser-ui.js (ui/dist/); this file only adds the bookmarks bar's height.
 // "Phase 1 in detail" (windows and tabs) in docs/design/browser-app.md and "Process model" in docs/design/browser-app-shell.md.
 const fs = require('node:fs');
@@ -31,6 +34,10 @@ const PRIVATE_WINDOW_IDS = 1_000_000;
 const PRIVATE_TAB_IDS = 1_000_000_000;
 const BACKGROUND = '#121212';
 const PRIVATE_BACKGROUND = '#1c1229';
+// The background window: its tabs have the room a default window gives a page.
+const BACKGROUND_SIZE = Object.freeze({ width: 1200, height: 800 });
+// A window counts as being typed in for this long after a key press: a tab that joins it then is not switched to.
+const TYPING_MS = 2500;
 
 const isId = value => Number.isInteger(value);
 const isPoint = value => Boolean(value) && Number.isInteger(value.x) && Number.isInteger(value.y);
@@ -60,6 +67,10 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
   let tabObserver = null;
   let pageMenu = null; // context-menu.js: (tabId, contents, params) of a right click in a tab's page
   let held = () => false; // bridge-host.js: (tabId, contents) of a tab an agent session has
+  let background = null; // the shell of the agent sessions' tabs
+  // bridge-host.js: covered(tabId, contents) says that a session works in this tab now (the person did not take it over); opened(from, to)
+  // says that a page of such a tab opened another one, which belongs to the same session.
+  let sessionPages = { covered: () => false, opened: () => {} };
   let closedListener = () => {}; // menu.js rebuilds the History menu when the closed-tab stack changes
   const tabListeners = new Set(); // item 2.5: the gate hears about tabs that close, move or come to the front
   const shellTabListeners = new Set(); // bubbles.js: the tab events of every window, also a private one
@@ -68,6 +79,7 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
   const store = new SessionStore({ fs, file: path.join(userDataDir, SESSION_FILE) });
   const everyShell = () => [...shells.values()].filter(shell => !shell.win.isDestroyed()).sort((a, b) => a.id - b.id);
   const orderedShells = () => everyShell().filter(shell => !shell.private);
+  const backgroundShells = () => (background && !background.win.isDestroyed() ? [background] : []);
   const focusedShell = () => {
     const focused = BrowserWindow.getFocusedWindow();
     return everyShell().find(shell => shell.win === focused) || null;
@@ -96,7 +108,7 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
       const focused = focusedShell();
       const front = focused?.private ? normalFront() : focused;
       return buildSnapshot({
-        windows: list.map(shell => ({ bounds: shell.win.getNormalBounds(), ...shell.tabs.sessionState() })),
+        windows: list.map(shell => ({ bounds: shell.win.getNormalBounds(), ...shell.tabs.sessionState() })).filter(entry => entry.tabs.length),
         focusedIndex: front ? list.indexOf(front) : list.length - 1,
       });
     },
@@ -172,6 +184,8 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
       searchUrl,
       held: isPrivate ? null : (id, contents) => held(id, contents),
       onNewWindow: url => { openWindow({ startUrl: url, private: isPrivate }); },
+      route: isPrivate ? null : (openerId, contents, details, decision) => routeOpen(shell, openerId, contents, details, decision),
+      onKey: () => { shell.lastKeyAt = Date.now(); },
       onEmpty: () => { if (!win.isDestroyed()) win.close(); },
       // A private window: its icons are fetched with its own session, and the browser's own pages open in a normal window.
       iconData: isPrivate ? iconData || (() => Promise.resolve(null)) : null,
@@ -187,6 +201,7 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
     // The UI page is our own file and never leaves it, and it never opens windows.
     win.webContents.on('will-navigate', event => event.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('before-input-event', (_event, input) => { if (input.type === 'keyDown') shell.lastKeyAt = Date.now(); });
     win.on('resize', () => { tabs.layout(); if (!isPrivate) saver.schedule(); });
     win.on('move', () => { if (!isPrivate) saver.schedule(); });
     // Full screen hides the traffic lights: the strip is told to give up, or take back, their room.
@@ -226,6 +241,62 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
     win.loadFile(UI_PAGE);
     if (!isPrivate) saver.schedule();
     return shell;
+  }
+
+  // The one window of the agent sessions' tabs: made when first needed, never shown, never focused, with no page of its own. Its tabs tell the
+  // gate and the bridge what every tab tells, and nothing is saved of them.
+  function backgroundShell() {
+    if (background && !background.win.isDestroyed()) return background;
+    const windowId = nextWindowId++;
+    const win = new BrowserWindow({
+      ...BACKGROUND_SIZE, show: false, focusable: false, fullscreenable: false, skipTaskbar: true, hiddenInMissionControl: true,
+      title: 'T-Agent Browser', backgroundColor: BACKGROUND,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false },
+    });
+    const shell = { id: windowId, win, private: false, background: true, lastKeyAt: 0, ready: Promise.resolve() };
+    const tabs = createTabs({
+      win,
+      session,
+      topInset: TOP_INSET,
+      emit: (name, payload) => { for (const listener of tabListeners) listener(name, payload); },
+      allocateId,
+      windowId,
+      searchUrl,
+      background: true,
+      held: (id, contents) => held(id, contents),
+      route: (openerId, contents, details, decision) => routeOpen(shell, openerId, contents, details, decision),
+      onEmpty: () => {},
+    });
+    shell.tabs = tabs;
+    background = shell;
+    win.on('closed', () => { tabs.destroy(); if (background === shell) background = null; });
+    return shell;
+  }
+
+  // A page of a session's tab opens a tab or a window: it stays in the background, for the same session. Returns the answer of
+  // setWindowOpenHandler, or null to do what the browser always does.
+  function routeOpen(from, openerId, contents, details, decision) {
+    if (!from.background && !sessionPages.covered(openerId, contents)) return null;
+    const target = backgroundShell();
+    const adopted = id => { if (id !== null) sessionPages.opened(openerId, id); };
+    if (decision === 'popup') {
+      // A real popup keeps its link to the page that opened it: the view takes the page Chromium made.
+      return { action: 'allow', createWindow: options => { const made = target.tabs.createFromOpen(options, details.url); adopted(made.id); return made.contents; } };
+    }
+    const tab = target.tabs.create(details.url, { activate: false });
+    adopted(tab ? tab.id : null);
+    return { action: 'deny' };
+  }
+
+  // Moves a tab between two of these shells (also into and out of the background), keeping the page, its history and its state.
+  function moveTab(id, to, { activate = false } = {}) {
+    const from = [...orderedShells(), ...backgroundShells()].find(shell => shell.tabs.has(id));
+    if (!from || !to || to.win.isDestroyed()) return false;
+    if (from === to) { if (activate) to.tabs.activate(id); return true; }
+    const released = from.tabs.release(id);
+    if (!released) return false;
+    if (to.background && tabObserver?.removed) tabObserver.removed(released.view.webContents); // extensions do not see the background
+    return to.tabs.adopt(released, { activate });
   }
 
   // Cmd+Shift+B: shows or hides the bookmarks bar in every window; each UI is told, and the tab areas move at once.
@@ -404,6 +475,13 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
     frontWindow: normalFront,
     shellOf,
     allShells: orderedShells,
+    // With the background shell (the tabs of agent sessions): every tab a session can have (tabShells) and every tab at all (anyShells).
+    tabShells: () => [...orderedShells(), ...backgroundShells()],
+    anyShells: () => [...everyShell(), ...backgroundShells()],
+    backgroundShell,
+    moveTab,
+    isTyping: shell => Date.now() - (shell.lastKeyAt || 0) < TYPING_MS,
+    setSessionPages: hooks => { sessionPages = { ...sessionPages, ...hooks }; },
     // With the private windows, for what works there too: the window in front of either kind, the window of an IPC event, every window.
     frontAny: anyFront,
     everyShellOf,

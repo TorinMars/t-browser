@@ -344,7 +344,8 @@ function createRecording({ host, shared, net, send = () => {}, onChange = () => 
         recording_id: r.id,
         options: r.options,
         recorder: r.ready ? { ready: true, ready_state: r.ready.ready_state } : { ready: false, reason: `not confirmed within ${RECORDER_WAIT_MS} ms` },
-        ...(params.window ? { window: { window_id: done.windowId, focused: params.window === 'front', own: true } } : {}),
+        // The window is never put in front: the person is asked for a 'front' one (attention.js).
+        ...(params.window ? { window: { window_id: done.windowId, focused: false, own: true } } : {}),
       };
     } catch (error) {
       await stop(tab.id, null);

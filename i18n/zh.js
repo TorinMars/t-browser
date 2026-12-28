@@ -99,4 +99,13 @@ I18n.add({
   'Check the certificate in Keychain Access, then try again.': '请在“钥匙串访问”中检查该证书，然后重试。',
   'Updating works only in the installed app': '只有已安装的应用可以更新',
   'This copy runs from a checkout of the repository. Update the checkout with git pull.': '当前运行的是代码仓库中的副本。请用 git pull 更新代码。',
+  // The quiet browser: sessions' tabs in the background.
+  'Background tabs · {1}': '后台标签页 · {1}',
+  'Show': '显示',
+  'Back to background': '放回后台',
+  '{1} asks for you': '{1} 请你来处理',
+  'Take over to sign in or to pass a check, then hand back': '接管后登录或完成验证，然后交还',
+  'Handed back “{1}”, back in the background': '已交还“{1}”，回到后台',
+  '{1} waiting for you': '{1} 个在等你',
+  '{1} sessions in the background': '{1} 个会话在后台',
 });

@@ -75,6 +75,7 @@ function createExtensionHost({ session, browser, store, settings, saveSettings, 
   };
 
   // ---- the library, wired to the tab model -------------------------------------------------------------------------------------------
+  let adding = 0; // the library is being told about a tab: what it asks for then is not the person's wish
   function createLibrary() {
     const { ElectronChromeExtensions } = loadLibrary();
     // Preloads run in the order of their registration, and the library registers its own in the constructor.
@@ -87,8 +88,8 @@ function createExtensionHost({ session, browser, store, settings, saveSettings, 
         if (!result) throw new Error('The tab could not be opened');
         return [result.contents, result.win];
       },
-      selectTab(contents) { api.activateTab(contents); },
-      removeTab(contents) { const popup = popups.ofContents(contents); if (popup) popup.close(); else api.closeTab(contents); },
+      selectTab(contents) { if (!adding) api.activateTab(contents); },
+      removeTab(contents) { if (adding) return; const popup = popups.ofContents(contents); if (popup) popup.close(); else api.closeTab(contents); },
       // chrome.windows.create: a window whose first tab is the first address (more addresses are not opened).
       async createWindow(details) {
         const first = Array.isArray(details && details.url) ? details.url[0] : details && details.url;
@@ -234,11 +235,21 @@ function createExtensionHost({ session, browser, store, settings, saveSettings, 
         }
         return;
       }
-      extensions.addTab(contents, win);
+      // The library "activates" every tab it is told about and asks the browser to switch to it (selectTab): that is ignored here, and
+      // afterwards the library hears which tab of the window really is in front.
+      const before = win.isDestroyed() ? null : known.windowToActiveTab.get(win) || null;
+      adding += 1;
+      try { extensions.addTab(contents, win); if (before && !before.isDestroyed()) extensions.selectTab(before); } finally { adding -= 1; }
       // The library names its "last focused window" from focus events; a window that never had focus (or one that closed) must not leave it empty.
       if (!known.getWindowById(known.lastFocusedWindowId)) known.lastFocusedWindowId = win.id;
     },
     activated(contents) { if (!contents.isDestroyed()) extensions.selectTab(contents); },
+    // A tab that went to the background (window.js moveTab): extensions do not see it any more.
+    removed(contents) {
+      if (contents.isDestroyed() || !extensions.ctx.store.tabs.has(contents)) return;
+      adding += 1;
+      try { extensions.removeTab(contents); } finally { adding -= 1; }
+    },
   };
 
   // ---- chrome.offscreen --------------------------------------------------------------------------------------------------------------

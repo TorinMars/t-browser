@@ -10,6 +10,7 @@ import Paper from '@mui/material/Paper';
 import { Icon } from '../vendor/t-agent/scripts/h5-shell/Icons.jsx';
 import './browser-icons.jsx';
 import { addressText, isLocalFile, lockState, LOCK_LABELS, zoomLabel, canBookmark, moveHighlight, inlineCompletion, windowParts } from './model.mjs';
+import { attentionBadge } from './gate-model.mjs';
 import { PRIVATE } from './private-theme.jsx';
 import { useBubble } from './use-bubble.js';
 
@@ -196,7 +197,20 @@ function PrivateChip() {
   );
 }
 
-export function Toolbar({ api, state, tab, zoom, zoomShown, height, panelOpen = false, onPanel = null, privateWindow = false }) {
+// The T button: opens the panel. Its count is the tabs that wait for the person, else the sessions that work in the background.
+function SessionsButton({ attention, open, onClick }) {
+  const badge = attentionBadge(attention);
+  return (
+    <IconButton id="sessionPanelToggle" aria-label={badge.title} title={badge.title} aria-pressed={open} onClick={onClick}
+      sx={{ ...NAV, position: 'relative', color: open ? 'primary.main' : 'text.primary', fontSize: 15, fontWeight: 600 }}>
+      T
+      {badge.text && <Box component="span" id="sessionsBadge" data-waiting={badge.waiting ? 'on' : 'off'}
+        sx={{ position: 'absolute', right: 0, bottom: 0, minWidth: 16, height: 16, px: '4px', boxSizing: 'border-box', borderRadius: '8px', fontSize: 11, lineHeight: '16px', bgcolor: badge.waiting ? 'warning.main' : 'grey.700', color: badge.waiting ? '#000' : '#fff' }}>{badge.text}</Box>}
+    </IconButton>
+  );
+}
+
+export function Toolbar({ api, state, tab, zoom, zoomShown, height, panelOpen = false, onPanel = null, privateWindow = false, attention = null }) {
   const parts = windowParts(privateWindow);
   const id = state.activeId;
   const [editing, setEditing] = useState(false);
@@ -329,7 +343,7 @@ export function Toolbar({ api, state, tab, zoom, zoomShown, height, panelOpen = 
       {parts.extensions && <StoreButton api={api} tab={tab} />}
       <DownloadButton api={api} />
       {parts.extensions && <ExtensionButtons api={api} />}
-      {onPanel && <IconButton id="sessionPanelToggle" aria-label="Session panel" title="Session panel" aria-pressed={panelOpen} onClick={onPanel} sx={{ ...NAV, color: panelOpen ? 'primary.main' : 'text.primary' }}><Icon name="shield" size={20} /></IconButton>}
+      {onPanel && <SessionsButton attention={attention} open={panelOpen} onClick={onPanel} />}
       {parts.chip && <PrivateChip />}
       {tab && tab.loading && <LinearProgress sx={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2 }} />}
     </Paper>
