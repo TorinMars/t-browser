@@ -211,7 +211,7 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
         tabs.adopt(adopt, { activate: true });
       } else if (restore && restore.tabs.length) {
         // The active tab first (so no other tab takes over by being first), then the others at their places; only the active page loads.
-        const open = (tab, index, active) => tabs.create(tab.url, { title: tab.title, index, lazy: !active, activate: active, pinned: tab.pinned === true, local: isFileUrl(tab.url) });
+        const open = (tab, index, active) => tabs.create(tab.url, { title: tab.title, index, lazy: !active, activate: active, restored: true, pinned: tab.pinned === true, local: isFileUrl(tab.url) });
         open(restore.tabs[restore.activeIndex], restore.activeIndex, true);
         restore.tabs.forEach((tab, index) => { if (index !== restore.activeIndex) open(tab, index, false); });
         if (startUrl) tabs.create(startUrl);

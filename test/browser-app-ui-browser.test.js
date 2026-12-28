@@ -231,6 +231,14 @@ test('tabs, address field, star, suggestions, find bar, extension buttons and la
   await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'address');
   assert.equal(await page.inputValue('#address'), '');
   assert.equal(await page.$('.lock'), null);
+  // Another empty tab while the field still has the keyboard (Cmd+T while typing): what was typed is not carried into it.
+  await page.keyboard.type('half typed');
+  await emit(page, 'tabs', 'created', { tab: { id: 90, url: 'about:blank', title: '' }, index: 4 });
+  await emit(page, 'tabs', 'activated', { id: 90 });
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'address' && document.activeElement.value === '');
+  await page.keyboard.type('next');
+  assert.equal(await page.inputValue('#address'), 'next');
+  await emit(page, 'tabs', 'closed', { id: 90 });
   await emit(page, 'tabs', 'activated', { id: 2 });
 
   // Cmd+Left outside a text field is Back; in the field it is not.
