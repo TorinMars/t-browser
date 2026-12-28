@@ -44,3 +44,4 @@ are files of [t-agent](https://github.com/TorinMars/t-agent).
 - **3.5.0** (2026-12-25): Search Tabs (Shift+Cmd+A) lists and filters the open and recently closed tabs, and the address suggestions now lie over the page instead of hiding it
 - **3.6.0** (2026-12-25): The browser keeps each site's icon and shows it on the New Tab page, in the history, the bookmarks, tab search, the address suggestions and the History menu
 - **3.6.1** (2026-12-25): A stored site icon is kept only while the site is in the history or the bookmarks, and a tab that loads a site again stores its icon again
+- **3.7.0** (2026-12-28): Check for Updates in the application menu: the installed app downloads the newest version, builds it while you browse and swaps itself in after a restart
