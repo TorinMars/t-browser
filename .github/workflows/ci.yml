@@ -46,3 +46,19 @@ jobs:
       # The electron package has no install script: without this step the tests that start the app are skipped.
       - run: node node_modules/electron/install.js
       - run: npm run test:electron
+
+  # The Android app (android/, docs/design/android-app.md). The APK is built to see that it builds; it is signed with a key of this run only.
+  # The instrumented tests need an emulator and run on a developer's machine (android/README.md).
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease assembleDebugAndroidTest
+        working-directory: android
+        timeout-minutes: 20

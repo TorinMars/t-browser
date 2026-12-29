@@ -14,7 +14,7 @@
 | [browser-app-updates.md](docs/design/browser-app-updates.md) | How a Mac installs and updates the app, also from its menu. |
 | [chrome-parity.md](docs/design/chrome-parity.md) | What Chrome has that the app lacks: what is planned, in which order, and what will not be done. |
 | [repository-and-releases.md](docs/design/repository-and-releases.md) | The two repositories, the copies and how a release is made. |
-| [android-app.md](docs/design/android-app.md) | A proposal for an Android app: what carries over, the engine choice, safety, the T-Agent changes and the phases. Not built. |
+| [android-app.md](docs/design/android-app.md) | The Android app: what carries over, the engine choice and the phase 0 results, safety, the T-Agent changes and the phases. Phase 1 is built in `android/`, not released. |
 
 ## Paths
 
