@@ -1,6 +1,6 @@
 'use strict';
-// Makes the icon of T-Agent Browser: scales the master picture icon.png (1024px, beside this file: a T with a globe on a dark rounded square,
-// 824px wide inside a transparent margin, the macOS icon grid) down to the ten PNG files of an .iconset (no tool beyond Node: PNG is read and
+// Makes the icon of T-Agent Browser: scales the master picture icon.png (1024px, beside this file: a T with a globe grid and a paper plane on a dark
+// rounded square, 824px wide inside a transparent margin, the macOS icon grid) down to the ten PNG files of an .iconset (no tool beyond Node: PNG is read and
 // written here with zlib), for scripts/build-browser-app.js, which turns the folder into AppIcon.icns with `iconutil -c icns`. Same file names
 // as the Mac app's icon (ICON_FILES of scripts/build-mac-app.js).
 //   node scripts/browser-app/make-icon.js <folder.iconset>
