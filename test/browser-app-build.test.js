@@ -380,6 +380,10 @@ test('the icon: ten PNG files of the right sizes with transparent corners, and t
   const pixels = render(64);
   assert.equal(pixels[3], 0, 'the corner is transparent');
   assert.equal(pixels[(32 * 64 + 32) * 4 + 3], 255, 'the middle is opaque');
+  const full = render(1024);
+  const alpha = (x, y) => full[(y * 1024 + x) * 4 + 3];
+  assert.deepEqual([alpha(99, 512), alpha(512, 99), alpha(924, 512), alpha(512, 924)], [0, 0, 0, 0], 'the margin of the macOS icon grid is empty');
+  assert.deepEqual([alpha(101, 512), alpha(512, 101), alpha(922, 512), alpha(512, 922)], [255, 255, 255, 255], 'the shape is 824px wide');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ta-browser-icon-'));
   try {
     childProcess.execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'browser-app', 'make-icon.js'), path.join(dir, 'X.iconset')]);

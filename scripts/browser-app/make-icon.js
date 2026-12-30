@@ -1,7 +1,8 @@
 'use strict';
-// Draws the icon of T-Agent Browser as ten PNG files of an .iconset (no tool beyond Node: the PNG is encoded here with zlib), for
-// scripts/build-browser-app.js, which turns the folder into AppIcon.icns with `iconutil -c icns`. The picture: a dark rounded square with a
-// blue globe (a ring, one meridian and one parallel). Same file names as the Mac app's icon (ICON_FILES of scripts/build-mac-app.js).
+// Makes the icon of T-Agent Browser: scales the master picture icon.png (1024px, beside this file: a T with a globe on a dark rounded square,
+// 824px wide inside a transparent margin, the macOS icon grid) down to the ten PNG files of an .iconset (no tool beyond Node: PNG is read and
+// written here with zlib), for scripts/build-browser-app.js, which turns the folder into AppIcon.icns with `iconutil -c icns`. Same file names
+// as the Mac app's icon (ICON_FILES of scripts/build-mac-app.js).
 //   node scripts/browser-app/make-icon.js <folder.iconset>
 const fs = require('node:fs');
 const path = require('node:path');
@@ -39,39 +40,61 @@ function encodePng(size, rgba) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-// The colour of the picture at (x, y) in 0..1 coordinates as [r, g, b, a] (a in 0..1), before anti-aliasing.
-function sample(x, y) {
-  // The rounded square (the macOS icon grid leaves a margin of about 10 %).
-  const left = 0.1, right = 0.9, radius = 0.18;
-  const dx = Math.max(left + radius - x, 0, x - (right - radius));
-  const dy = Math.max(left + radius - y, 0, y - (right - radius));
-  if (x < left || x > right || y < left || y > right || Math.hypot(dx, dy) > radius) return [0, 0, 0, 0];
-  const shade = 1 - (y - left) / (right - left) * 0.35;
-  let colour = [30 * shade, 42 * shade, 58 * shade];
-  const cx = 0.5, cy = 0.5, r = 0.27, line = 0.028;
-  const d = Math.hypot(x - cx, y - cy);
-  const onRing = Math.abs(d - r) < line;
-  const inside = d < r;
-  const meridian = inside && (Math.abs(x - cx) < line * 0.7 || Math.abs(((x - cx) / (r * 0.5)) ** 2 + ((y - cy) / r) ** 2 - 1) < 0.09);
-  const parallel = inside && Math.abs(y - cy) < line * 0.7;
-  if (onRing || meridian || parallel) colour = [96, 165, 250];
-  return [colour[0], colour[1], colour[2], 1];
+// The pixels of an 8-bit RGBA PNG without interlacing (what icon.png is).
+function decodePng(png) {
+  let size = 0;
+  const data = [];
+  for (let at = 8; at < png.length;) {
+    const length = png.readUInt32BE(at), type = png.toString('latin1', at + 4, at + 8), body = png.subarray(at + 8, at + 8 + length);
+    if (type === 'IHDR') {
+      size = body.readUInt32BE(0);
+      if (body.readUInt32BE(4) !== size || body[8] !== 8 || body[9] !== 6 || body[12] !== 0) throw new Error('icon.png must be a square 8-bit RGBA PNG without interlacing');
+    } else if (type === 'IDAT') data.push(body);
+    at += length + 12;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(data)), stride = size * 4;
+  const rgba = Buffer.alloc(stride * size);
+  for (let y = 0; y < size; y += 1) {
+    const filter = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x += 1) {
+      const at = y * stride + x;
+      const a = x >= 4 ? rgba[at - 4] : 0, b = y ? rgba[at - stride] : 0, c = x >= 4 && y ? rgba[at - stride - 4] : 0;
+      let guess = 0;
+      if (filter === 1) guess = a;
+      else if (filter === 2) guess = b;
+      else if (filter === 3) guess = (a + b) >> 1;
+      else if (filter === 4) {
+        const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+        guess = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      }
+      rgba[at] = (raw[y * (stride + 1) + 1 + x] + guess) & 255;
+    }
+  }
+  return { size, rgba };
 }
 
+let master;
+
+// The picture at size x size pixels as RGBA: each pixel is the average of the master's area under it, weighted by coverage and alpha.
 function render(size) {
+  if (!master) master = decodePng(fs.readFileSync(path.join(__dirname, 'icon.png')));
+  const scale = master.size / size;
   const out = Buffer.alloc(size * size * 4);
-  const grid = size <= 64 ? 4 : 2; // samples per axis per pixel
   for (let py = 0; py < size; py += 1) {
     for (let px = 0; px < size; px += 1) {
       let r = 0, g = 0, b = 0, a = 0;
-      for (let sy = 0; sy < grid; sy += 1) {
-        for (let sx = 0; sx < grid; sx += 1) {
-          const [cr, cg, cb, ca] = sample((px + (sx + 0.5) / grid) / size, (py + (sy + 0.5) / grid) / size);
-          r += cr * ca; g += cg * ca; b += cb * ca; a += ca;
+      for (let y = Math.floor(py * scale); y < (py + 1) * scale; y += 1) {
+        const high = Math.min(y + 1, (py + 1) * scale) - Math.max(y, py * scale);
+        for (let x = Math.floor(px * scale); x < (px + 1) * scale; x += 1) {
+          const wide = Math.min(x + 1, (px + 1) * scale) - Math.max(x, px * scale);
+          const from = (y * master.size + x) * 4;
+          const weight = high * wide * master.rgba[from + 3];
+          r += master.rgba[from] * weight; g += master.rgba[from + 1] * weight; b += master.rgba[from + 2] * weight; a += weight;
         }
       }
-      const n = grid * grid, at = (py * size + px) * 4;
-      out[at] = a ? Math.round(r / a) : 0; out[at + 1] = a ? Math.round(g / a) : 0; out[at + 2] = a ? Math.round(b / a) : 0; out[at + 3] = Math.round(255 * a / n);
+      const at = (py * size + px) * 4;
+      if (a) { out[at] = Math.round(r / a); out[at + 1] = Math.round(g / a); out[at + 2] = Math.round(b / a); }
+      out[at + 3] = Math.round(a / (scale * scale));
     }
   }
   return out;
