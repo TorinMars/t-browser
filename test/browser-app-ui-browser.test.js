@@ -442,6 +442,8 @@ test('the bookmarks of the bar', { skip: SKIP }, async () => {
   // The stored icon instead of the star; the others keep their glyph.
   await second.page.waitForSelector('#bookmarks .bookmark[data-id="b1"] img[src^="data:image/"]');
   assert.equal(await second.page.$$eval('#bookmarks .bookmark img', nodes => nodes.length), 1);
+  // A site's icon has the light outline that keeps a dark one visible.
+  assert.match(await second.page.$eval('#bookmarks .bookmark img', node => getComputedStyle(node).filter), /^drop-shadow\(/);
   await second.page.click('#bookmarks .bookmark >> nth=2');
   assert.deepEqual((await called(second.page, 'navigate'))[0], ['navigate', 1, 'https://mail.test/']);
   await second.page.click('#bookmarks .bookmark.folder');
