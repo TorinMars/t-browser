@@ -73,13 +73,13 @@ function fakeBrowser({ lang, noDiagnostics, privateWindow, icons }) {
     clearData: rec('clearData', () => { window.__visits = []; return { ok: true, history: 130, downloads: 0 }; }),
     settings: (() => {
       const all = { search: { engine: 'google', customUrl: '' }, language: 'system', startup: 'continue', searchSuggestions: true, downloads: { folder: '', askEachTime: false },
-        diagnostics: { enabled: true }, defaultZoom: 100, bookmarksBar: false, downloadFolder: '/Users/me/Downloads', defaultBrowser: false, pages: ['history', 'settings', 'extensions'], zoomLevels: [90, 100, 125] };
+        diagnostics: { enabled: true }, updates: { automatic: true }, defaultZoom: 100, bookmarksBar: false, downloadFolder: '/Users/me/Downloads', defaultBrowser: false, pages: ['history', 'settings', 'extensions'], zoomLevels: [90, 100, 125] };
       if (noDiagnostics) delete all.diagnostics; // a main process older than the switch
       const state = () => JSON.parse(JSON.stringify(all));
       return {
         state: () => Promise.resolve(state()),
         setSearch: rec('setSearch', choice => { all.search = { engine: choice.engine, customUrl: choice.customUrl ?? all.search.customUrl }; return { ok: true, ...state() }; }),
-        set: rec('set', (key, value) => { if (key === 'downloads.askEachTime') all.downloads.askEachTime = value; else if (key === 'diagnostics.enabled') all.diagnostics.enabled = value; else all[key] = value; return { ok: true, ...state() }; }),
+        set: rec('set', (key, value) => { if (key === 'downloads.askEachTime') all.downloads.askEachTime = value; else if (key === 'diagnostics.enabled') all.diagnostics.enabled = value; else if (key === 'updates.automatic') all.updates.automatic = value; else all[key] = value; return { ok: true, ...state() }; }),
         chooseFolder: rec('chooseFolder', () => { all.downloads.folder = '/Users/me/Books'; all.downloadFolder = '/Users/me/Books'; return { ok: true, ...state() }; }),
         resetFolder: rec('resetFolder', () => { all.downloads.folder = ''; all.downloadFolder = '/Users/me/Downloads'; return { ok: true, ...state() }; }),
         makeDefault: rec('makeDefault', () => ({ ok: true, ...state() })), openPairing: rec('openPairing', () => ({ ok: true, ...state() })),
@@ -411,6 +411,9 @@ for (const lang of ['', 'zh']) {
     await page.click('#diagnosticsRow');
     await page.waitForFunction(() => !document.querySelector('#diagnosticsRow input').checked);
     assert.match(await diagnostics.textContent(), lang ? /\u4e0d/ : /not recorded and not sent/);
+    assert.equal(await page.locator('#updatesRow input').isChecked(), true);
+    await page.click('#updatesRow');
+    await page.waitForFunction(() => !document.querySelector('#updatesRow input').checked);
     await page.click('#suggestionsRow');
     await page.click('#askRow');
     await page.click('#chooseFolder');
@@ -422,7 +425,7 @@ for (const lang of ['', 'zh']) {
     await page.waitForFunction(() => window.__calls.some(call => call[0] === 'set' && call[1] === 'language'));
     await page.click('#makeDefault');
     await page.click('#pairingRow');
-    assert.deepEqual((await called(page, 'set')).map(call => call.slice(1)), [['diagnostics.enabled', false], ['searchSuggestions', false], ['downloads.askEachTime', true], ['language', 'zh']]);
+    assert.deepEqual((await called(page, 'set')).map(call => call.slice(1)), [['diagnostics.enabled', false], ['updates.automatic', false], ['searchSuggestions', false], ['downloads.askEachTime', true], ['language', 'zh']]);
     assert.equal(await page.locator('#siteSettingsRow').count(), 0, 'a row only for a page that exists');
     assert.equal(await page.locator('#clearDataRow').count(), 1);
     assert.equal(await page.inputValue('#customUrl'), 'https://find.example/?q=%s');

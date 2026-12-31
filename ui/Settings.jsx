@@ -127,6 +127,11 @@ export function Settings({ api }) {
               secondary={state.defaultBrowser === true ? 'T-Browser is the default browser' : state.defaultBrowser === false ? 'T-Browser is not the default browser' : undefined}>
               {state.defaultBrowser !== true && <Button id="makeDefault" variant="outlined" onClick={() => run(api.settings.makeDefault())}>Make default</Button>}
             </Row>
+            {/* Without the value (an older main process) there is no such switch. */}
+            {state.updates && (
+              <SwitchRow id="updatesRow" primary="Update automatically" secondary="New versions of T-Browser are built on this computer. They take effect when you quit, or press Restart to Update."
+                checked={state.updates.automatic} onChange={value => set('updates.automatic', value)} />
+            )}
           </Section>
 
           <Section id="searchTitle" title="Search engine">

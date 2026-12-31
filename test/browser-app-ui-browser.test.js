@@ -53,6 +53,7 @@ function fakeBrowser({ bookmarks, lang, windowButtons = false, privateWindow = f
       // The search engine's suggestions, the native menus and the download button.
       suggestEngine: rec('suggestEngine', []), addressMenu: rec('addressMenu', true), historyMenu: rec('historyMenu', 0),
       downloads: () => Promise.resolve({ visible: false, active: 0, percent: null, unseen: false }), downloadsMenu: rec('downloadsMenu', true), siteSettings: rec('siteSettings', false),
+      update: () => Promise.resolve({ version: '' }), restartToUpdate: rec('restartToUpdate', true),
       // Item 1.5: the address suggestions; the fake answers only for text that contains "sugg".
       suggest: rec('suggest', text => (/sugg/i.test(text) ? [{ kind: 'bookmark', url: 'https://bm.test/one', title: 'Bookmarked one' }, { kind: 'history', url: 'https://hist.test/two', title: '' }] : [])),
     },
@@ -469,6 +470,18 @@ test('the bookmarks of the bar', { skip: SKIP }, async () => {
 });
 
 // The Chinese UI: the texts of the controls come from the project's dictionary.
+test('Restart to Update: a button of the toolbar only while a version waits', { skip: SKIP }, async () => {
+  const { page, context, errors } = await open(browser);
+  assert.equal(await page.locator('#restartToUpdate').count(), 0);
+  await emit(page, 'page', 'update', { version: '9.9.9' });
+  await page.click('#restartToUpdate');
+  assert.equal((await called(page, 'restartToUpdate')).length, 1);
+  await emit(page, 'page', 'update', { version: '' });
+  await page.waitForFunction(() => !document.querySelector('#restartToUpdate'));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('the Chinese texts of the chrome UI', { skip: SKIP }, async () => {
   const zh = await open(browser, { lang: 'zh' });
   await zh.page.waitForFunction(() => document.getElementById('forward') && document.getElementById('forward').getAttribute('aria-label') === '\u524d\u8fdb');

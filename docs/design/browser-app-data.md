@@ -130,6 +130,7 @@ A new tab loads `tagent-browser://newtab` (`ui/NewTab.jsx`): a search field with
 | General | On startup: continue, or the New Tab page | `startup` | `continue` |
 | General | Show the bookmarks bar (kept in step with Cmd+Shift+B) | `bookmarksBar` | off |
 | General | Default browser: state and "Make default" | (macOS) | |
+| General | Update automatically ([browser-app-updates.md](browser-app-updates.md)) | `updates.automatic` | on |
 | Search engine | the engine, custom address | `search` | Google |
 | Search engine | Show search suggestions | `searchSuggestions` | on |
 | Downloads | Download folder (native dialog), "Use Downloads" | `downloads.folder` | empty |

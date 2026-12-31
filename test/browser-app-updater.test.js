@@ -24,7 +24,7 @@ const textOf = at => fs.readFileSync(path.join(at, 'Contents', 'Info.plist'), 'u
 const AUTHORITY = `Authority=${updater.IDENTITY_NAME}\n`;
 
 // A computer with an installed app of version 1.0.0 and an origin/main of `remote`.
-function setup(t, { remote = '1.1.0', answers = [], node = true, git = true, buildFails = false, installedSigned = false, identity = true, builtSigned = installedSigned, packaged = true } = {}) {
+function setup(t, { remote = '1.1.0', answers = [], node = true, git = true, buildFails = false, installedSigned = false, identity = true, builtSigned = installedSigned, packaged = true, gate = null, commandLineTools = true } = {}) {
   const root = temporary(t);
   const app = path.join(root, 'Applications', 'T-Browser.app');
   bundle(app, 'old');
@@ -40,36 +40,50 @@ function setup(t, { remote = '1.1.0', answers = [], node = true, git = true, bui
   const states = [];
   const shown = [];
   let quits = 0;
+  // What the tests of the automatic update change while they run.
+  const world = { auto: true, clock: 1_000_000_000, buildFails, remote };
+  const quitHelpers = [];
+  const timers = [];
   const ok = (stdout = '', stderr = '') => ({ error: null, stdout, stderr });
   const fail = stderr => ({ error: new Error('ended with code 1'), stdout: '', stderr });
   const run = async (file, args, options = {}) => {
     const name = path.basename(file);
-    calls.push({ name, args, env: options.env, cwd: options.cwd });
+    calls.push({ name, args, env: options.env, cwd: options.cwd, low: options.low });
+    if (name === 'xcode-select') return commandLineTools ? ok('/tools\n') : fail('no tools');
     if (args[0] === '-ilc') return ok(`noise\0${updater.ENV_MARKER}\0PATH=/nowhere\0https_proxy=http://proxy.test:1\0SECRET=no\0`);
     if (name === 'git') {
       if (args[0] === '--version') return git ? ok('git version 2') : fail('no git');
       if (args[0] === 'clone') { fs.mkdirSync(path.join(args.at(-1), '.git'), { recursive: true }); return ok(); }
       if (args[0] === 'rev-parse') return ok('abc123\n');
-      if (args[0] === 'show') return ok(JSON.stringify({ version: remote }));
+      if (args[0] === 'show') return ok(JSON.stringify({ version: world.remote }));
       return ok();
     }
     if (name === 'node' && args[0] === '--version') return ok('v24.1.0\n');
-    if (name === 'node') { if (buildFails) return fail('codesign failed: no space left'); bundle(built, 'new'); return ok('Built'); }
+    if (name === 'node') { if (gate) await gate; if (world.buildFails) return fail('codesign failed: no space left'); bundle(built, 'new'); return ok('Built'); }
     if (name === 'codesign') return ok('', (args.at(-1) === app ? installedSigned : builtSigned) ? AUTHORITY : 'Signature=adhoc\n');
     if (name === 'security') return ok(identity ? `  1) ${'A'.repeat(40)} "${updater.IDENTITY_NAME}"\n` : '     0 valid identities found\n');
     if (name === 'ditto') { fs.cpSync(args[0], args[1], { recursive: true }); return ok(); }
     return ok();
   };
-  const instance = updater.createUpdater({
+  const make = (extra = {}) => updater.createUpdater({
     dir, home, run, env: { PATH: '/usr/bin:/bin', SHELL: '/bin/zsh' },
     info: { version: '1.0.0', execPath: path.join(app, 'Contents', 'MacOS', 'T-Browser'), isPackaged: packaged, arch: 'arm64', pid: 4242 },
     dialogs: { ask: async question => { asked.push(question); return answers.shift() ?? 0; }, showLog: file => shown.push(file) },
     quit: () => { quits += 1; },
-    changed: () => states.push(instance.state()),
+    changed: () => { if (instance) states.push(instance.state()); },
     startHelper: args => helpers.push(args),
+    startQuitHelper: args => quitHelpers.push(args),
+    automatic: () => world.auto,
+    background: true,
+    now: () => world.clock,
+    timers: { set: (run, delay) => { timers.push({ run, delay }); return timers.length; }, clear: id => { timers[id - 1].cleared = true; } },
+    ...extra,
   });
+  let instance = null;
+  instance = make();
+  const readyApp = path.join(dir, 'ready', 'T-Browser.app');
   const ran = name => calls.filter(call => call.name === name);
-  return { instance, root, app, dir, built, calls, ran, asked, helpers, states, shown, quits: () => quits };
+  return { instance, make, world, readyApp, quitHelpers, timers, root, app, dir, built, calls, ran, asked, helpers, states, shown, quits: () => quits };
 }
 
 test('up to date: says so with the installed version, builds nothing', async t => {
@@ -196,6 +210,270 @@ test('the menu item follows the state', () => {
 
 test('the certificate name is the one of the certificate script', () => {
   assert.equal(updater.IDENTITY_NAME, require('../scripts/browser-app-cert').IDENTITY_NAME);
+});
+
+// ---- the automatic update ----
+
+const builds = s => s.ran('npm').length;
+
+test('the schedule: a few minutes after the start, then every few hours; only in an installed app outside tests', async t => {
+  const s = setup(t);
+  s.instance.start();
+  assert.deepEqual(s.timers.map(timer => timer.delay), [updater.START_DELAY]);
+  await s.timers[0].run();
+  assert.equal(builds(s), 1);
+  assert.deepEqual(s.timers.map(timer => timer.delay), [updater.START_DELAY, updater.INTERVAL]);
+  s.instance.stop();
+  assert.equal(s.timers[1].cleared, true);
+
+  for (const options of [{ setup: { packaged: false } }, { extra: { background: false } }]) {
+    const other = setup(t, options.setup);
+    const instance = options.extra ? other.make(options.extra) : other.instance;
+    instance.start();
+    await instance.auto();
+    assert.equal(other.timers.length, 0);
+    assert.equal(other.calls.length, 0);
+    assert.equal(instance.applyOnQuit(), false);
+  }
+});
+
+test('automatic: builds without a word, at low priority, and leaves the running app alone', async t => {
+  const s = setup(t);
+  await s.instance.auto();
+  assert.deepEqual(s.asked, []);
+  assert.deepEqual(s.states, ['checking', 'updating', 'idle']);
+  assert.equal(s.instance.waiting(), '1.1.0');
+  assert.equal(textOf(s.readyApp), 'new');
+  assert.equal(textOf(s.app), 'old');
+  assert.equal(s.helpers.length + s.quitHelpers.length + s.quits(), 0);
+  assert.deepEqual(s.calls.filter(call => call.low).map(call => call.name), ['git', 'npm', 'node']);
+  // The same version is not built again.
+  await s.instance.auto();
+  assert.equal(builds(s), 1);
+});
+
+test('automatic off: nothing is checked, offered or applied', async t => {
+  const s = setup(t);
+  s.world.auto = false;
+  await s.instance.auto();
+  assert.equal(s.calls.length, 0);
+  s.world.auto = true;
+  await s.instance.auto();
+  s.world.auto = false;
+  assert.equal(s.instance.waiting(), '');
+  assert.equal(s.instance.applyOnQuit(), false);
+  assert.equal(s.quitHelpers.length, 0);
+});
+
+test('Restart to Update: stages the waiting version, starts the helper that reopens, and quits', async t => {
+  const s = setup(t);
+  await s.instance.auto();
+  await s.instance.restartNow();
+  const [pid, dest, staged] = s.helpers[0];
+  assert.deepEqual([pid, dest, textOf(staged), s.quits()], ['4242', s.app, 'new', 1]);
+  assert.deepEqual(s.asked, []);
+  // The quit that follows starts no second helper.
+  assert.equal(s.instance.applyOnQuit(), false);
+  // A page held the quit back and the helper gave up: the version still waits and goes in at a later quit.
+  s.world.clock += 10 * 60 * 1000;
+  assert.equal(s.instance.waiting(), '1.1.0');
+  assert.equal(s.instance.applyOnQuit(), true);
+});
+
+test('quitting with a waiting version starts the helper that does not reopen', async t => {
+  const s = setup(t);
+  assert.equal(s.instance.applyOnQuit(), false);
+  await s.instance.auto();
+  assert.equal(s.instance.applyOnQuit(), true);
+  const [pid, dest, ready, staged, old, , , identity] = s.quitHelpers[0];
+  assert.deepEqual([pid, dest, ready, identity], ['4242', s.app, s.readyApp, updater.IDENTITY_NAME]);
+  assert.equal(path.dirname(staged), path.dirname(s.app));
+  assert.equal(path.dirname(old), path.dirname(s.app));
+  assert.equal(s.helpers.length, 0);
+});
+
+test('a waiting version is found again after a start, and goes once the app has it', async t => {
+  const s = setup(t);
+  await s.instance.auto();
+  assert.equal(s.make().waiting(), '1.1.0');
+  const updated = s.make({ info: { version: '1.1.0', execPath: path.join(s.app, 'Contents', 'MacOS', 'T-Browser'), isPackaged: true, arch: 'arm64', pid: 1 } });
+  assert.equal(updated.waiting(), '');
+  assert.equal(fs.existsSync(s.readyApp), false);
+});
+
+test('automatic: a failing build is quiet, tried again after a day, and only so often', async t => {
+  const s = setup(t, { buildFails: true });
+  await s.instance.auto();
+  await s.instance.auto();
+  assert.equal(builds(s), 1);
+  for (let round = 0; round < 5; round += 1) { s.world.clock += updater.RETRY_AFTER; await s.instance.auto(); }
+  assert.equal(builds(s), updater.BUILD_LIMIT);
+  assert.deepEqual(s.asked, []);
+  assert.equal(s.instance.waiting(), '');
+  assert.equal(textOf(s.app), 'old');
+  assert.match(fs.readFileSync(path.join(s.dir, 'update.log'), 'utf8'), /Failed: /);
+  // A newer version has its own count.
+  s.world.remote = '1.2.0';
+  s.world.buildFails = false;
+  await s.instance.auto();
+  assert.equal(s.instance.waiting(), '1.2.0');
+});
+
+test('automatic: a build that the quit ends is not counted as failed', async t => {
+  let release;
+  const s = setup(t, { gate: new Promise(resolve => { release = resolve; }), buildFails: true });
+  const running = s.instance.auto();
+  while (!s.ran('node').some(call => call.args.includes('--for-updater'))) await new Promise(setImmediate);
+  s.instance.cancel();
+  release();
+  await running;
+  assert.equal(fs.existsSync(path.join(s.dir, 'attempts.json')), false);
+});
+
+test('automatic: without Git or Node nothing happens, and macOS is not asked to install anything', async t => {
+  const noTools = setup(t, { commandLineTools: false });
+  // Only the Git of the system on the PATH, the one that would ask.
+  const real = fs.existsSync;
+  t.mock.method(fs, 'existsSync', file => (/\/git$/.test(file) && file !== '/usr/bin/git' ? false : real(file)));
+  await noTools.instance.auto();
+  assert.equal(noTools.ran('git').length, 0);
+  assert.deepEqual(noTools.asked, []);
+  t.mock.restoreAll();
+
+  const noNode = setup(t, { node: false });
+  t.mock.method(fs, 'existsSync', file => (/\/(node|npm)$/.test(file) && !file.startsWith(noNode.root) ? false : real(file)));
+  await noNode.instance.auto();
+  assert.equal(builds(noNode), 0);
+  assert.deepEqual(noNode.asked, []);
+});
+
+test('automatic: a version that fails the signature check is never offered or applied', async t => {
+  const s = setup(t, { installedSigned: true, builtSigned: false });
+  await s.instance.auto();
+  assert.equal(s.instance.waiting(), '');
+  assert.equal(s.instance.applyOnQuit(), false);
+  s.world.clock += updater.RETRY_AFTER;
+  await s.instance.auto();
+  assert.equal(builds(s), 1);
+  assert.deepEqual(s.asked, []);
+
+  const noIdentity = setup(t, { installedSigned: true, identity: false });
+  await noIdentity.instance.auto();
+  assert.equal(builds(noIdentity), 0);
+});
+
+test('Restart to Update checks the signature again', async t => {
+  const s = setup(t, { installedSigned: false });
+  await s.instance.auto();
+  // The installed app is now signed with the certificate and the waiting one is not.
+  const other = s.make({ run: async (file, args) => ({ error: null, stdout: '', stderr: args.at(-1) === s.app ? AUTHORITY : 'Signature=adhoc\n' }) });
+  await other.restartNow();
+  assert.equal(s.asked.at(-1).message, 'This update cannot be installed');
+  assert.equal(s.helpers.length + s.quits(), 0);
+  assert.equal(other.waiting(), '');
+  assert.equal(fs.existsSync(s.readyApp), false);
+});
+
+test('Check for Updates while an automatic build runs or waits', async t => {
+  let release;
+  const s = setup(t, { gate: new Promise(resolve => { release = resolve; }) });
+  const running = s.instance.auto();
+  while (s.instance.state() !== 'updating') await new Promise(setImmediate);
+  await s.instance.check();
+  await s.instance.auto();
+  assert.deepEqual(s.asked, []);
+  release();
+  await running;
+  assert.equal(builds(s), 1);
+  await s.instance.check();
+  assert.equal(s.asked.at(-1).message, 'Version 1.1.0 is ready');
+  assert.equal(builds(s), 1);
+});
+
+test('the menu offers Restart to Update only while a version waits', () => {
+  const item = updateReady => flattenTemplate(buildTemplate({ updateReady })).find(entry => entry.id === 'restartToUpdate');
+  assert.equal(item(false), undefined);
+  assert.equal(item(true).label, 'Restart to Update');
+});
+
+test('the switch is on unless it was turned off', () => {
+  const { normalizeSettings } = require('../main/browser-settings');
+  assert.equal(normalizeSettings({}).updates.automatic, true);
+  assert.equal(normalizeSettings({ updates: { automatic: false } }).updates.automatic, false);
+});
+
+test('the UI windows ask for the waiting version and are told of it', () => {
+  const { installUpdateHost } = require('../main/update-host');
+  const handlers = {};
+  const sent = [];
+  let restarts = 0;
+  const shell = { win: { webContents: { isDestroyed: () => false, send: (channel, message) => sent.push([channel, message]) } } };
+  const tell = installUpdateHost({
+    ipcMain: { handle: (channel, run) => { handlers[channel] = run; } },
+    browser: { everyShellOf: event => (event.ui ? shell : null), everyShell: () => [shell] },
+    updater: { waiting: () => '1.1.0', restartNow: async () => { restarts += 1; } },
+  });
+  assert.deepEqual(handlers['chrome:update']({ ui: true }), { version: '1.1.0' });
+  assert.throws(() => handlers['chrome:update-restart']({}), /Not allowed/);
+  handlers['chrome:update-restart']({ ui: true });
+  assert.equal(restarts, 1);
+  tell();
+  assert.deepEqual(sent, [['page:command', { name: 'update', payload: { version: '1.1.0' } }]]);
+});
+
+// ---- the helper of a plain quit, run for real on folders of the test, with stand-ins for ps and codesign ----
+
+function quitSwap(t, { open = false, installed = AUTHORITY, built = AUTHORITY, brokenMove = false } = {}) {
+  const root = temporary(t);
+  const dest = path.join(root, 'T-Browser.app');
+  const ready = path.join(root, 'ready', 'T-Browser.app');
+  const staged = path.join(root, '.T-Browser.app.update-quit');
+  const old = path.join(root, '.T-Browser.app.old-quit-1');
+  bundle(dest, 'old');
+  bundle(ready, 'new');
+  const log = path.join(root, 'update.log');
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin);
+  const tool = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  tool('ps', open ? `echo "${dest}/Contents/MacOS/T-Browser"` : 'echo /sbin/launchd');
+  tool('codesign', `case "$2" in "${dest}") printf '%s' '${installed}' >&2;; *) printf '%s' '${built}' >&2;; esac`);
+  if (brokenMove) tool('mv', 'case "$1" in *.update-quit) echo "mv: refused" >&2; exit 1;; esac\nexec /bin/mv "$@"');
+  const gone = childProcess.spawnSync('/usr/bin/true').pid;
+  const result = childProcess.spawnSync('/bin/sh', ['-c', updater.QUIT_SCRIPT, 'helper', String(gone), dest, ready, staged, old, log, '4', updater.IDENTITY_NAME],
+    { env: { PATH: `${bin}:/usr/bin:/bin` }, timeout: 30000 });
+  return { status: result.status, dest, ready, staged, old, log: fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '' };
+}
+
+test('the quit helper puts the new version in place', t => {
+  const s = quitSwap(t);
+  assert.equal(s.status, 0, s.log);
+  assert.equal(textOf(s.dest), 'new');
+  assert.equal(fs.existsSync(s.staged), false);
+  assert.equal(fs.existsSync(s.old), false);
+});
+
+test('the quit helper leaves an app that is open again, and keeps the version', t => {
+  const s = quitSwap(t, { open: true });
+  assert.equal(s.status, 0);
+  assert.equal(textOf(s.dest), 'old');
+  assert.equal(textOf(s.ready), 'new');
+  assert.equal(fs.existsSync(s.staged), false);
+});
+
+test('the quit helper refuses a version without the certificate of the installed app', t => {
+  const s = quitSwap(t, { built: 'Signature=adhoc' });
+  assert.equal(s.status, 1);
+  assert.equal(textOf(s.dest), 'old');
+  assert.equal(fs.existsSync(s.ready), false);
+  assert.equal(quitSwap(t, { installed: 'Signature=adhoc', built: 'Signature=adhoc' }).status, 0);
+});
+
+test('a failure of the quit helper leaves the installed app as it was', t => {
+  const s = quitSwap(t, { brokenMove: true });
+  assert.equal(s.status, 1);
+  assert.equal(textOf(s.dest), 'old');
+  assert.equal(fs.existsSync(s.old), false);
+  assert.match(s.log, /restoring the old one/);
 });
 
 // ---- the swap helper, run for real on folders of the test ----

@@ -26,7 +26,8 @@ agent sessions of that engine can drive it with the same tabs. The design is ind
   the focused window, and the thin Electron part that installs it. `main/zoom-store.js` — the per-site
   zoom file (pure, injected file system). `main/page-actions.js` — the Electron wiring for find, zoom
   on navigation and the page IPC. Tested by `test/browser-app-menu.test.js`.
-- `main/updater.js` — "Check for Updates…": the app builds the newest version in a checkout of its own and replaces itself (see "Update").
+- `main/updater.js` — updating, by itself and with "Check for Updates…": the app builds the newest version in a checkout of its own and replaces
+  itself (see "Update"); `main/update-host.js` — the toolbar's "Restart to Update".
 - `main/preload.js` — the strict preload of the UI window: exposes only `window.tagentBrowser.tabs`.
 - `ui/` — the React + MUI 9 pages of the browser (`*-entry.jsx` are the entry points); `ui/dist/` is their committed build.
 - `shared/` — modules the app shares with the T-Agent Chrome extension, and the page recorder (`recorder-page.js`).
@@ -56,8 +57,12 @@ first line of the build says which of the two it does.
 
 ## Update
 
-In the installed app choose **T-Browser > Check for Updates…**. When `main` of this repository has a newer version, "Update" builds it on the
-Mac while you go on browsing, and "Restart and Update" puts it in the place of the running app and opens it again. It needs git and Node.js 24 or
+**The installed app updates itself: it builds new code from `main` of this repository on your Mac without being asked.** It looks a few minutes after
+the start and then every few hours, builds a newer version in the background, and then shows **Restart to Update** in the toolbar and the menu. If
+you just quit, the new version is put in place and the next open runs it. To stop this, turn off **Update automatically** in Settings.
+
+You can also choose **T-Browser > Check for Updates…**. When there is a newer version, "Update" builds it on the Mac while you go on browsing, and
+"Restart and Update" puts it in the place of the running app and opens it again. It needs git and Node.js 24 or
 newer (found on the PATH of your login shell, in nvm, Homebrew or `/usr/local`), and uses the proxy variables of your login shell. The app keeps its
 own checkout and the log in `~/Library/Application Support/T-Agent Browser Updater/`; your checkout is not touched. Details:
 [docs/design/browser-app-updates.md](docs/design/browser-app-updates.md).
@@ -69,7 +74,7 @@ and a running app must not have its files replaced), then, in the checkout:
 git pull && npm ci && npm run build:browser-app -- --install
 ```
 
-Nothing checks for a new version by itself. After an update the tabs come back according to "On startup" in Settings.
+After an update the tabs come back according to "On startup" in Settings.
 
 ## Run from the checkout
 
