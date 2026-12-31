@@ -68,12 +68,12 @@ function fakeBrowser({ bookmarks, lang, windowButtons = false, privateWindow = f
   // The native menus and the sound icon: recorded only.
   api.menus = {
     setMuted: rec('setMuted', true), tab: rec('tabMenu', true),
-    bookmarkFolder: rec('bookmarkFolder', true), bookmarkOverflow: rec('bookmarkOverflow', true), bookmarkItem: rec('bookmarkItem', true),
+    bookmarkItem: rec('bookmarkItem', true),
   };
   // Item 1.5: the bookmarks group. `bookmarks` fills the bar; the star keeps a set of bookmarked addresses.
   const marked = new Set();
   const bar = bookmarks ? [{ id: 'b1', kind: 'bookmark', title: 'Docs', url: 'https://docs.test/' }, { id: 'f1', kind: 'folder', title: 'Work' }, { id: 'b2', kind: 'bookmark', title: 'Mail', url: 'https://mail.test/' }] : [];
-  api.bubble = { open: rec('bubbleOpen', { open: true }), close: rec('bubbleClose', true), rows: rec('rows', true) };
+  api.bubble = { open: rec('bubbleOpen', { open: true }), close: rec('bubbleClose', true), rows: rec('rows', true), treeEnter: rec('treeEnter', true), treeLeave: rec('treeLeave', true) };
   // The stored site icons: one for the first bookmark of the bar.
   api.icons = { get: () => Promise.resolve({ 'docs.test': 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==' }) };
   // The fake's bookmarks are changed by the test (window.__mark), as the bubble and the main process do.
@@ -447,13 +447,27 @@ test('the bookmarks of the bar', { skip: SKIP }, async () => {
   assert.match(await second.page.$eval('#bookmarks .bookmark img', node => getComputedStyle(node).filter), /^drop-shadow\(/);
   await second.page.click('#bookmarks .bookmark >> nth=2');
   assert.deepEqual((await called(second.page, 'navigate'))[0], ['navigate', 1, 'https://mail.test/']);
+  // A folder's button says when the pointer is on it, leaves it or presses it; a bookmark says that the pointer is on a plain button.
+  await second.page.hover('#bookmarks .bookmark.folder');
+  let [, source, anchor, how] = (await called(second.page, 'treeEnter')).pop();
+  assert.deepEqual([source, how], [{ folder: 'f1' }, 'hover']);
+  assert.ok(anchor.width > 0 && anchor.height > 0, 'the button\'s rectangle');
   await second.page.click('#bookmarks .bookmark.folder');
-  let menu = (await called(second.page, 'bookmarkFolder')).pop();
-  assert.equal(menu[1], 'f1');
-  assert.ok(Number.isInteger(menu[2].x) && Number.isInteger(menu[2].y), 'the point under the button');
+  assert.equal((await called(second.page, 'treeEnter')).pop()[3], 'click');
+  await second.page.hover('#otherBookmarks');
+  assert.deepEqual((await called(second.page, 'treeLeave')).pop(), ['treeLeave', false]);
+  assert.deepEqual((await called(second.page, 'treeEnter')).pop()[1], { folder: 'other' });
+  await second.page.hover('#bookmarks .bookmark >> nth=0');
+  assert.deepEqual((await called(second.page, 'treeLeave')).pop(), ['treeLeave', true]);
+  // While a tree is open its button looks pressed, and a press elsewhere in this page closes it; a press on a button with a tree does not.
+  await emit(second.page, 'page', 'bubble', { kind: 'bookmarkTree', source: 'f1' });
+  await second.page.waitForSelector('#bookmarks .bookmark.folder[aria-expanded="true"]');
+  await clear(second.page);
   await second.page.click('#otherBookmarks');
-  menu = (await called(second.page, 'bookmarkFolder')).pop();
-  assert.equal(menu[1], 'other');
+  assert.deepEqual(await called(second.page, 'bubbleClose'), []);
+  await second.page.click('#toolbar', { position: { x: 4, y: 4 } });
+  assert.deepEqual(await called(second.page, 'bubbleClose'), [['bubbleClose', 'outside']]);
+  await emit(second.page, 'page', 'bubble', { kind: null });
   // A right click asks for the item's menu (or the bar's), a right click on a tab for the tab's.
   await second.page.click('#bookmarks .bookmark >> nth=0', { button: 'right' });
   assert.equal((await called(second.page, 'bookmarkItem')).pop()[1], 'b1');
@@ -565,6 +579,8 @@ function fakeBubble({ lang }) {
     site: { set: rec('set'), remove: rec('removeSite'), settings: rec('settings') },
     tabs: { go: rec('tabGo'), close: rec('tabClose'), reopen: rec('tabReopen') },
     suggestions: { pick: rec('pick'), hover: rec('hover') },
+    tree: { pointer: rec('pointer'), open: rec('treeOpen'), openAll: rec('treeOpenAll') },
+    menus: { bookmarkItem: rec('itemMenu') },
   };
 }
 
@@ -778,5 +794,81 @@ test('the Chinese texts of the bubbles', { skip: SKIP }, async () => {
   await show(BOOKMARK);
   await page.waitForFunction(() => document.querySelector('#bubbleTitle').textContent === '\u5df2\u6dfb\u52a0\u4e66\u7b7e');
   for (const part of ['\u540d\u79f0', '\u6587\u4ef6\u5939', '\u4e66\u7b7e\u680f', '\u5176\u4ed6\u4e66\u7b7e', '\u79fb\u9664', '\u5b8c\u6210', 'Work']) assert.ok((await body()).includes(part), part);
+  await context.close();
+});
+
+const TREE = {
+  kind: 'bookmarkTree',
+  data: {
+    key: 'w', left: 40, keys: false, private: false, icons: ['data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=='],
+    folder: { id: 'w', count: 2 },
+    rows: [
+      { id: 'a', kind: 'bookmark', title: 'Acme invoices with a very long name that does not fit in one column of the tree at all', url: 'https://acme.test/invoices', icon: 0 },
+      { id: 's', kind: 'folder', title: 'Sub', count: 1, children: [{ id: 'b', kind: 'bookmark', title: 'Inner', url: 'https://inner.test/' }] },
+      { id: 'e', kind: 'folder', title: 'Nothing', count: 0, children: [] },
+    ],
+  },
+};
+
+test('the folder tree: columns for the folders the pointer rests on, what a row asks for, and where the pointer is', { skip: SKIP }, async () => {
+  const context = await browser.newContext({ viewport: { width: 900, height: 500 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(fakeBubble, {});
+  await page.goto(BUBBLE);
+  await page.waitForFunction(() => typeof window.__show === 'function');
+  await page.evaluate(value => window.__show(value), { opening: 1, shown: true, ...TREE });
+  await page.waitForSelector('#bookmarkTree .treeColumn');
+  assert.deepEqual((await called(page, 'size'))[0], ['size', 1, 1]);
+  assert.deepEqual(await page.$$eval('.treeColumn [role="menuitem"]', nodes => nodes.map(node => node.textContent)), ['Open All (2)', TREE.data.rows[0].title, 'Sub', 'Nothing']);
+  const column = await page.locator('.treeColumn').first().boundingBox();
+  assert.deepEqual([column.x, column.y, column.width], [40, 0, 260]);
+  assert.equal((await page.locator('.treeRow').first().boundingBox()).height, 26);
+  // A long title is cut and has a tooltip.
+  assert.equal(await page.$eval('.treeRow .treeTitle', node => node.scrollWidth > node.clientWidth), true);
+  assert.match(await page.getAttribute('.treeRow[data-id="a"]', 'title'), /does not fit[^\n]*\nhttps:\/\/acme\.test\/invoices$/);
+
+  await page.hover('.treeRow[data-id="s"]');
+  await page.waitForSelector('.treeColumn[data-level="1"] .treeRow[data-id="b"]');
+  const child = await page.locator('.treeColumn[data-level="1"]').boundingBox();
+  assert.equal(child.x, 300, 'beside its column');
+  assert.ok((await called(page, 'pointer')).some(call => call[1] === 'column'));
+  // Another row closes the deeper column, but only after a moment: the way to it may cross rows.
+  await page.hover('.treeRow[data-id="a"]');
+  await page.waitForTimeout(60);
+  assert.equal(await page.locator('.treeColumn').count(), 2);
+  await page.hover('.treeRow[data-id="b"]');
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('.treeColumn').count(), 2, 'the column that was reached stays');
+  await page.hover('.treeRow[data-id="e"]');
+  await page.waitForSelector('.treeColumn[data-level="1"] .treeEmpty');
+  assert.equal(await page.textContent('.treeEmpty'), '(empty)');
+  assert.equal(await page.locator('.treeColumn[data-level="1"] .treeAll').isDisabled(), true);
+
+  await clear(page);
+  await page.click('.treeRow[data-id="a"]');
+  await page.click('.treeRow[data-id="a"]', { modifiers: ['Meta'] });
+  await page.click('.treeRow[data-id="a"]', { button: 'middle' });
+  assert.deepEqual(await called(page, 'treeOpen'), [['treeOpen', 'a', false], ['treeOpen', 'a', true], ['treeOpen', 'a', true]]);
+  await page.click('.treeColumn[data-level="0"] .treeAll');
+  assert.deepEqual(await called(page, 'treeOpenAll'), [['treeOpenAll', 'w']]);
+  await page.click('.treeRow[data-id="a"]', { button: 'right' });
+  assert.equal((await called(page, 'itemMenu')).pop()[1], 'a');
+  await page.mouse.move(800, 400);
+  await page.waitForFunction(() => window.__calls.some(call => call[0] === 'pointer' && call[1] === 'outside'));
+  await page.mouse.click(800, 400);
+  assert.deepEqual((await called(page, 'close')).pop(), ['close', 'outside']);
+  await page.keyboard.press('Escape');
+  assert.deepEqual((await called(page, 'close')).pop(), ['close', 'escape']);
+
+  // No room on the right: the child column goes to the left.
+  await page.evaluate(value => window.__show(value), { opening: 2, shown: true, ...TREE, data: { ...TREE.data, left: 880 } });
+  await page.waitForSelector('#bookmarkTree .treeColumn[data-level="0"]');
+  await page.hover('.treeRow[data-id="s"]');
+  await page.waitForSelector('.treeColumn[data-level="1"]');
+  const flipped = await page.evaluate(() => [...document.querySelectorAll('.treeColumn')].map(node => node.getBoundingClientRect().x));
+  assert.deepEqual(flipped, [900 - 260 - 4, 900 - 520 - 4]);
+  assert.deepEqual(errors, []);
   await context.close();
 });

@@ -248,7 +248,7 @@ test('T-Browser menus: the page, the tabs, pinned tabs, sound, many tabs and the
       await closeExcept(state.tabs.find(tab => tab.id === first).id);
     });
 
-    await t.test('the bookmarks bar: a folder menu, the overflow menu, the right click menu and Undo', async () => {
+    await t.test('the bookmarks bar: the right click menu and Undo (the folder tree is in browser-app-bookmark-tree-electron.test.js)', async () => {
       await ui.evaluate(async url => {
         const folder = await window.tagentBrowser.bookmarks.addFolder({ title: 'Work', parentId: 'bar' });
         await window.tagentBrowser.bookmarks.add({ title: 'Inside', url: `${url}/other.html`, parentId: folder.id });
@@ -258,16 +258,6 @@ test('T-Browser menus: the page, the tabs, pinned tabs, sound, many tabs and the
       await ui.waitForSelector('.bookmark.folder');
       await ui.waitForSelector('#moreBookmarks');
       await shot('bookmarks-bar.png');
-      await forget();
-      await ui.click('.bookmark.folder');
-      assert.deepEqual((await lastMenu('bookmarkFolder')).labels, ['Open All (1)', '-', 'Inside']);
-      await choose('Inside');
-      await until(list, state => state.tabs.find(tab => tab.id === state.activeId).url === `${base}/other.html`, 'the bookmark in the tab in front');
-      await choose('Open All (1)');
-      await until(list, state => state.tabs.length === 2, 'Open All');
-      await forget();
-      await ui.click('#moreBookmarks');
-      assert.ok((await lastMenu('bookmarkOverflow')).labels.includes('Bookmark number 14'));
       await forget();
       await ui.click('.bookmark:has-text("Bookmark number 1")', { button: 'right' });
       assert.deepEqual((await lastMenu('bookmarkItem')).labels, ['Open in New Tab', 'Open in New Window', '-', 'Edit\u2026', 'Delete', '-', 'Add Page\u2026', 'Add Folder\u2026', '-', 'Show Bookmarks Bar']);

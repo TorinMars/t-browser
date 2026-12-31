@@ -1,7 +1,7 @@
-# T-Browser: the bubble layer, page info, the bookmark bubble, tab search and the address suggestions
+# T-Browser: the bubble layer, page info, the bookmark bubble, tab search, the address suggestions and the folder tree
 
 Items 5 to 8 of [chrome-parity.md](chrome-parity.md): boxes that lie over the page, as in Chrome. The layer, page info and the bookmark
-bubble were built in v3.4.0, tab search and the suggestions in v3.5.0. The permission gate's
+bubble were built in v3.4.0, tab search and the suggestions in v3.5.0, the folder tree of the bookmarks bar in v3.12.0. The permission gate's
 overlay, the precedent, is in [browser-app-engine-connection.md](browser-app-engine-connection.md).
 
 ## Why a layer
@@ -14,11 +14,12 @@ drawn by a `WebContentsView` of its own above the page.
 - **Module** `main/bubbles.js`, one view per window, made when the first bubble opens there: the app's own page `ui/dist/bubble.html`
   (`ui/bubble-entry.jsx`, `ui/BubblePage.jsx`) with `main/bubble-preload.js`; sandboxed, context isolated, no Node, transparent, it never
   navigates and opens no window.
-- **One at a time.** Opening a bubble closes the other one. A kind (`pageInfo`, `bookmark`, `tabSearch`, `suggestions`) has its width and side in `KINDS`, its
+- **One at a time.** Opening a bubble closes the other one. A kind (`pageInfo`, `bookmark`, `tabSearch`, `suggestions`, `bookmarkTree`) has its width and side in `KINDS`, its
   data in `gather()` and its screen in `SCREENS` of `BubblePage.jsx`. What differs between the kinds in opening and closing is a property of
   the kind in `KINDS`: `ofTab` (it is about the tab in front, so a change of that tab closes it), `holdsKeyboard` (tabs that change under it
   leave the keyboard in it), `takesFocus` (it gets the keyboard when shown), `closeOnBlur`, `closeWithWindow`, `fromPage` (the window's page
-  hands over what it shows and closes it) and `flush` (it hangs from its anchor with no gap).
+  hands over what it shows and closes it), `flush` (it hangs from its anchor with no gap) and `coversBelow` (the view covers the window below
+  the anchor and the page places the box).
 - **Opening.** The window's page asks with the kind and the rectangle of its button. The view is added invisible with all the room below the
   button, the page draws the box and reports its natural height, and only then is the view shown and given the keyboard.
 - **Place** (`computeBounds`): 4 px under the button; page info with its left edge on the button's, the bookmark bubble with its right edge on
@@ -98,8 +99,35 @@ visible around and under it. Before v3.5.0 the page in front was hidden while th
 - **The pointer** over a row highlights it (`bubble:hover`, `suggestionHover` command), so the arrow keys go on from there.
 - A private window's list works the same; the search engine's suggestions stay off there.
 
+## The folder tree
+
+A folder of the bookmarks bar, "Other bookmarks" and the "»" button (its hidden items) open a tree over the page as soon as the pointer is on
+them. A native macOS menu could not do that: it is modal, so the pointer could not switch between folders.
+
+- **Parts.** `main/bookmark-tree.js` (the data, pure), the `treeEnter`, `treeLeave`, `treePointer`, `treeOpen` and `treeOpenAll` of
+  `main/bubbles.js`, `ui/BookmarkTree.jsx` (the columns). The window's page (`BookmarksBar.jsx`) only says which button the pointer is on.
+- **View.** It starts at the lower edge of the button (no gap) and covers the rest of the window, transparent, so a press beside the columns is a
+  click outside and is not passed to the page. While it is open the page under it gets no pointer.
+- **Opening.** 150 ms after the pointer came to rest on the button, only in the focused window and not over a bubble that has the keyboard. While
+  a tree is open another of these buttons switches at once, and a bookmark of the bar closes it. A press opens at once; a press on the button
+  of the open tree leaves it open (not "press again closes", as the other bubbles do).
+- **Keyboard.** Opening by the pointer does not take it. Opened from the keyboard (Return or Space on the button) the tree has it: Up, Down,
+  Right, Left, Return. Escape closes, also while the page or the address field has the keyboard (the main process takes that key).
+- **Closing.** The pointer on neither the button nor a column for 300 ms. The two are different pages, so the main process holds both flags and
+  the timer. Also: Escape; a press beside the columns or elsewhere in the window; another tab in front, the tab closing or going to another
+  address; the window losing the focus, being resized, moved or made full screen; the bookmarks bar being hidden.
+- **Columns** are 260 px wide with 26 px rows. A folder's column starts with "Open All (N)" (at most 100 background tabs) and a divider, or
+  shows "(empty)"; folders deeper than 10 levels show nothing. A folder row opens its column after the pointer rested 150 ms; another row closes
+  or replaces an open column only after 300 ms, so that a slant way to it is forgiven. A column goes to the left when there is no room on the
+  right, is no higher than the window and scrolls. Long titles are cut and have a tooltip.
+- **Rows.** A press opens the bookmark in the tab in front; with Cmd or Ctrl, or with the middle button, in a background tab; each closes the
+  tree. A right press shows the native menu of the item ([browser-app-data.md](browser-app-data.md), "Bookmarks bar"), and the tree stays while that menu
+  is open. A change of the bookmarks refreshes the tree, which closes when its folder is gone.
+- Private windows have the same tree.
+
 ## Tests
 
+`test/browser-app-bookmark-tree.test.js` and `browser-app-bookmark-tree-electron.test.js` (the folder tree),
 `test/browser-app-bubbles.test.js` (the bounds, opening and closing, the sender checks, the data of each kind, the requests of other modules),
 `test/browser-app-tab-search.test.js` and `browser-app-private.test.js` (the rows, their order, the filter, what a private window changes),
 `test/browser-app-ui-browser.test.js` (the built pages: the lock, the star, both bubbles, Chinese) and
@@ -107,6 +135,7 @@ visible around and under it. Before v3.5.0 the page in front was hidden while th
 
 ## Not done
 
+- The folder tree has no drag and drop, and no type-ahead.
 - A press in the transparent room beside or under the suggestions does not reach what lies behind it.
 - The address field's lower corners stay rounded while the list is open.
 - Tab search has no preview of a tab and no icons for closed tabs; tabs of agent sessions are closed from it as from the strip.
@@ -114,4 +143,5 @@ visible around and under it. Before v3.5.0 the page in front was hidden while th
 - A reload of the same address leaves a bubble open.
 - To be checked by a person: the shadow and the corners, the native choice lists over the view, where the keyboard goes when a bubble closes,
   and a click in the page, in the window's own page and in another program; typing fast in the address field, the input method for Chinese
-  and a click on a suggestion.
+  and a click on a suggestion; the folder tree under a real pointer: the delays, the way into a sub-folder, the right click menu, the
+  keyboard after it closes.

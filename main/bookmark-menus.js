@@ -1,7 +1,6 @@
 'use strict';
-// The native menus of the bookmarks bar ("Bookmarks bar" in docs/design/browser-app-data.md): a folder, the items that do not fit ("»") and the right
-// click menu of an item or of the bar. The templates are pure (test/browser-app-context-menu.test.js).
-const { shorten } = require('./popup-menu');
+// The native right click menu of the bookmarks bar and of the folder tree ("Bookmarks bar" in docs/design/browser-app-data.md). The folders
+// themselves open as a tree over the page (main/bubbles.js, main/bookmark-tree.js). The template is pure (test/browser-app-context-menu.test.js).
 const { MENU_CHANNELS, COMMAND_CHANNEL, COMMANDS } = require('./ipc-surface');
 const { internalPageUrl } = require('./tab-model');
 const { BAR } = require('./bookmarks');
@@ -10,7 +9,6 @@ const MAX_DEPTH = 10;
 const MAX_OPEN_ALL = 100;
 const sep = () => ({ type: 'separator' });
 const item = (action, label, extra = {}) => ({ action, label, ...extra });
-const title = node => shorten(node.title || node.url || 'New folder');
 
 // Every bookmark under a node of the store's tree, in order.
 function bookmarksUnder(node) {
@@ -25,25 +23,6 @@ function findNode(nodes, id) {
   }
   return null;
 }
-
-function nodeItem(node, depth) {
-  if (node.kind !== 'folder') return item('open', title(node), { user: true, args: [node.url] });
-  return { label: title(node), user: true, submenu: folderTemplate(node, depth + 1) };
-}
-
-// The menu of a folder: "Open All (N)", then its bookmarks and folders.
-function folderTemplate(folder, depth = 0) {
-  const inside = bookmarksUnder(folder).length;
-  const children = depth < MAX_DEPTH ? folder.children || [] : [];
-  return [
-    item('openAll', 'Open All ({1})', { vars: [inside], enabled: inside > 0, args: [folder.id] }),
-    sep(),
-    ...(children.length ? children.map(child => nodeItem(child, depth)) : [{ label: '(empty)', enabled: false }]),
-  ];
-}
-
-// The items of the bar that do not fit, as one menu.
-function overflowTemplate(nodes) { return nodes.map(node => nodeItem(node, 0)); }
 
 // The right click menu: `node` is the item under the pointer (null: the bar itself).
 function itemTemplate(node) {
@@ -65,23 +44,18 @@ function managerUrl(query) {
   return `${internalPageUrl('bookmarks')}?${new URLSearchParams(query).toString()}`;
 }
 
-// createBookmarkMenus({ electron, browser, popup, store })
-function createBookmarkMenus({ electron, browser, popup, store }) {
-  const handle = (channel, run) => electron.ipcMain.handle(channel, (event, ...args) => {
-    const shell = (browser.everyShellOf || browser.shellOf)(event); // the bar of a private window too
-    if (!shell) throw new Error('Not allowed');
-    return run(shell, ...args);
-  });
+// createBookmarkMenus({ electron, browser, popup, store, treeMenu })
+//   treeMenu  (event, id) => { shell, x, y, release() } when the sender is the folder tree and shows that record, else null (bubbles.js). The
+//             tree stays open while the menu is.
+function createBookmarkMenus({ electron, browser, popup, store, treeMenu = () => null }) {
   const point = value => (value && Number.isInteger(value.x) && Number.isInteger(value.y) ? value : null);
   const node = id => (typeof id === 'string' ? findNode(store.tree(), id) : null);
 
-  function run(shell, action, [value], event) {
+  function run(shell, action, [value]) {
     const activeId = shell.tabs.list().activeId;
     const openTab = (url, activate) => shell.tabs.create(url, { activate, internal: true });
     const manager = query => openTab(managerUrl(query), true);
     const actions = {
-      // A click opens in the tab in front; with Cmd (or Ctrl) held, in a background tab.
-      open: () => (event.metaKey || event.ctrlKey ? openTab(value, false) : shell.tabs.navigate(activeId, value)),
       openTab: () => openTab(value, false),
       openWindow: () => browser.openWindow({ startUrl: value, ...(shell.private ? { private: true } : {}) }),
       openAll: () => { const folder = node(value); if (folder) for (const each of bookmarksUnder(folder).slice(0, MAX_OPEN_ALL)) openTab(each.url, false); },
@@ -101,23 +75,21 @@ function createBookmarkMenus({ electron, browser, popup, store }) {
     };
     actions[action]();
   }
-  const show = (shell, kind, template, at) => popup({ win: shell.win, kind, template, point: point(at), run: (action, args, event) => run(shell, action, args, event) });
+  const show = (shell, template, at, onClose) => popup({ win: shell.win, kind: 'bookmarkItem', template, point: point(at), onClose, run: (action, args) => run(shell, action, args) });
 
-  handle(MENU_CHANNELS.bookmarkFolder, (shell, id, at) => {
-    const folder = node(id);
-    if (!folder || folder.kind !== 'folder') return false;
-    void show(shell, 'bookmarkFolder', folderTemplate(folder), at);
-    return true;
-  });
-  handle(MENU_CHANNELS.bookmarkOverflow, (shell, ids, at) => {
-    const nodes = (Array.isArray(ids) ? ids.slice(0, 500) : []).map(node).filter(Boolean);
-    void show(shell, 'bookmarkOverflow', overflowTemplate(nodes), at);
-    return nodes.length > 0;
-  });
-  handle(MENU_CHANNELS.bookmarkItem, (shell, id, at) => {
-    void show(shell, 'bookmarkItem', itemTemplate(id == null ? null : node(id)), at);
+  electron.ipcMain.handle(MENU_CHANNELS.bookmarkItem, (event, id, at) => {
+    const template = () => itemTemplate(id == null ? null : node(id));
+    const tree = treeMenu(event, id); // the point is in the tree's view, the menu is placed in the window
+    if (tree) {
+      const spot = point(at);
+      void show(tree.shell, template(), spot && { x: spot.x + tree.x, y: spot.y + tree.y }, tree.release);
+      return true;
+    }
+    const shell = (browser.everyShellOf || browser.shellOf)(event); // the bar of a private window too
+    if (!shell) throw new Error('Not allowed');
+    void show(shell, template(), at);
     return true;
   });
 }
 
-module.exports = { folderTemplate, overflowTemplate, itemTemplate, bookmarksUnder, managerUrl, createBookmarkMenus };
+module.exports = { itemTemplate, bookmarksUnder, findNode, managerUrl, createBookmarkMenus, MAX_DEPTH, MAX_OPEN_ALL };

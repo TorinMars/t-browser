@@ -136,7 +136,7 @@ Built: the browser's own page is now React + MUI 9 in the project's shared dark 
 
 ## Menus, pinned tabs, sound and many tabs (2026-12-23)
 
-All menus are native (`Menu.popup`), because an HTML menu cannot be drawn over a web view. Each kind has a pure function that returns the template from the event's parameters (`pageMenuTemplate` in `main/context-menu.js`, `tabMenuTemplate` in `main/tab-menus.js`, the bookmark templates in `main/bookmark-menus.js`); `main/popup-menu.js` translates the labels through the window's own UI page (`I18n`, so the language is the UI's), builds and shows the menu. A tab's or a bookmark's title is the person's text and is never translated. In a test run (`TAGENT_BROWSER_HEADLESS=1`) no menu pops up: the built menu is kept in `globalThis.__taMenus` for the test.
+All menus are native (`Menu.popup`). (The folders of the bookmarks bar are no menu: they open as a tree in the bubble layer, "The folder tree" in [browser-app-bubbles.md](browser-app-bubbles.md).) Each kind has a pure function that returns the template from the event's parameters (`pageMenuTemplate` in `main/context-menu.js`, `tabMenuTemplate` in `main/tab-menus.js`, the bookmark item's in `main/bookmark-menus.js`); `main/popup-menu.js` translates the labels through the window's own UI page (`I18n`, so the language is the UI's), builds and shows the menu. A tab's or a bookmark's title is the person's text and is never translated. In a test run (`TAGENT_BROWSER_HEADLESS=1`) no menu pops up: the built menu is kept in `globalThis.__taMenus` for the test.
 
 | Menu | Shown on | Items |
 | --- | --- | --- |

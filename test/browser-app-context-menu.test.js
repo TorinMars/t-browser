@@ -8,7 +8,7 @@ const path = require('node:path');
 const main = name => require(`../main/${name}`);
 const { pageMenuTemplate, engineName, nameFromUrl } = main('context-menu');
 const { tabMenuTemplate, closeOthersIds, closeRightIds } = main('tab-menus');
-const { folderTemplate, overflowTemplate, itemTemplate, managerUrl } = main('bookmark-menus');
+const { itemTemplate, managerUrl } = main('bookmark-menus');
 const { shorten, fill, labelsOf, toElectron } = main('popup-menu');
 const { TabList, viewSourceUrl, isViewSourceUrl, tabMayLoad, normalizeInput, internalPageName } = main('tab-model');
 const { buildSnapshot, parseSnapshot, ClosedTabStack } = main('session-restore');
@@ -130,18 +130,6 @@ const folder = {
   ],
 };
 
-test('a folder menu: Open All (N), its bookmarks and sub-menus', () => {
-  const template = folderTemplate(folder);
-  assert.equal(fill(template[0].label, template[0].vars), 'Open All (2)');
-  assert.equal(template[2].label, 'A');
-  assert.equal(template[3].submenu[0].vars[0], 1);
-  assert.equal(template[3].submenu[2].label, 'B');
-  const empty = folderTemplate({ id: 'e', kind: 'folder', title: 'E', children: [] });
-  assert.equal(empty[0].enabled, false);
-  assert.equal(empty[2].label, '(empty)');
-  assert.deepEqual(overflowTemplate(folder.children).map(item => item.label), ['A', 'Sub']);
-});
-
 test('the right click menu of a bookmark, a folder and the bar', () => {
   assert.deepEqual(ids(itemTemplate(folder.children[0])), ['openTab', 'openWindow', '-', 'edit', 'delete', '-', 'addPage', 'addFolder', '-', 'toggleBar']);
   assert.deepEqual(itemTemplate(folder.children[0]).find(item => item.action === 'addPage').args, ['f']);
@@ -171,7 +159,7 @@ test('the Chinese of every menu label is in the dictionary', () => {
     ...pageMenuTemplate(params({ linkURL: 'https://b.test/' }), ctx), ...pageMenuTemplate(params({ mediaType: 'image', srcURL: 'https://a.test/i.png' }), ctx),
     ...pageMenuTemplate(params({ mediaType: 'video', srcURL: 'https://a.test/v', mediaFlags: { canToggleControls: true } }), ctx), ...pageMenuTemplate(params({ mediaType: 'audio', srcURL: 'https://a.test/a' }), ctx),
     ...pageMenuTemplate(params(), ctx), ...pageMenuTemplate(params({ isEditable: true, misspelledWord: 'x', selectionText: 'y' }), ctx), ...pageMenuTemplate(params({ selectionText: 'y' }), { ...ctx, engine: null }),
-    ...tabMenuTemplate([tab(1), tab(2)], 1), ...tabMenuTemplate([tab(1, { pinned: true, muted: true })], 1), ...folderTemplate(folder), ...folderTemplate({ children: [] }),
+    ...tabMenuTemplate([tab(1), tab(2)], 1), ...tabMenuTemplate([tab(1, { pinned: true, muted: true })], 1),
     ...itemTemplate(folder), ...itemTemplate(folder.children[0]),
   ];
   const missing = labelsOf(all).filter(label => !dictionary.includes(`${JSON.stringify(label)}:`));

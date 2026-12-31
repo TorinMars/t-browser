@@ -1,7 +1,7 @@
 'use strict';
 // The bubble layer: small boxes that lie over the page. A window's own page lies under the tabs' views, so what has to be drawn over a page is a
 // transparent WebContentsView of its own (as the gate's overlay is, overlay.js), one per window, showing one bubble at a time. A bubble has a kind
-// (pageInfo, bookmark, tabSearch, suggestions) with its own data and actions; a new kind is an entry of KINDS, a branch of gather() and a screen in
+// (pageInfo, bookmark, tabSearch, suggestions, bookmarkTree) with its own data and actions; a new kind is an entry of KINDS, a branch of gather() and a screen in
 // ui/BubblePage.jsx. Where the kinds differ, the difference is a property of the kind (KINDS), not a test for its name.
 // The view is the app's own page: it is no tab, so agent sessions, the recorder and the extension host never see it.
 // docs/design/browser-app-bubbles.md.
@@ -10,6 +10,8 @@ const { BUBBLE_CHANNELS, BUBBLE_EVENT_CHANNEL, COMMAND_CHANNEL, COMMANDS, EVENTS
 const { originOf } = require('./site-permissions');
 const { BAR } = require('./bookmarks');
 const { searchData } = require('./tab-search');
+const { cleanSource, sameSource, treeData, findRow } = require('./bookmark-tree');
+const { bookmarksUnder, findNode, MAX_OPEN_ALL } = require('./bookmark-menus');
 
 const BUBBLE_PAGE = path.join(__dirname, '..', 'ui', 'dist', 'bubble.html');
 const MARGIN = 12; // transparent room around the box, for its shadow
@@ -18,6 +20,9 @@ const MIN_HEIGHT = 120; // the box keeps this much even under an anchor at the b
 const REOPEN_MS = 400; // pressing the anchor again first takes the focus from the bubble: the press must not open it again
 const PICK_MS = 500; // a press on a suggestion takes the focus from the address field, which closes the list: the pick still counts for this long
 const MAX_ROWS = 20;
+const TREE = 'bookmarkTree';
+// The folder tree: how long the pointer rests on a folder before it opens, stays away before it closes, and may take after a native menu closed.
+const TREE_DELAYS = Object.freeze({ open: 150, close: 300, menu: 600 });
 const ROW_KINDS = new Set(['bookmark', 'history', 'search']);
 //   width, align     the box's width (null: the anchor's), and which of its edges is on the anchor's
 //   flush            the box hangs from the anchor with no gap and no room above it
@@ -26,13 +31,16 @@ const ROW_KINDS = new Set(['bookmark', 'history', 'search']);
 //   takesFocus       it gets the keyboard when it is shown
 //   closeOnBlur      losing the keyboard closes it
 //   closeWithWindow  the window losing the focus, being resized, moved or made full screen closes it
-//   fromPage         the window's page hands over what it shows and closes it (rows()): it is not opened by open()
-const kind = props => Object.freeze({ flush: false, ofTab: true, holdsKeyboard: false, takesFocus: true, closeOnBlur: true, closeWithWindow: true, fromPage: false, ...props });
+//   fromPage         the window's page hands over what it shows and closes it (rows(), treeEnter()): it is not opened by open()
+//   coversBelow      the view covers the window below the anchor, so that a press beside the box is a click outside; the page places the box
+const kind = props => Object.freeze({ flush: false, ofTab: true, holdsKeyboard: false, takesFocus: true, closeOnBlur: true, closeWithWindow: true, fromPage: false, coversBelow: false, ...props });
 const KINDS = Object.freeze({
   pageInfo: kind({ width: 350, align: 'left' }),
   bookmark: kind({ width: 350, align: 'right' }),
   tabSearch: kind({ width: 380, align: 'right', ofTab: false, holdsKeyboard: true }),
   suggestions: kind({ width: null, align: 'left', flush: true, ofTab: false, takesFocus: false, closeOnBlur: false, closeWithWindow: false, fromPage: true }),
+  // Opened by the pointer too, so it does not take the keyboard; a press in it does, and losing it then closes it.
+  [TREE]: kind({ width: null, align: 'left', flush: true, takesFocus: false, fromPage: true, coversBelow: true }),
 });
 // The tab events that change what the list of tabs shows ('gone' is a window that closed, window.js).
 const LISTED = new Set([EVENTS.created, EVENTS.closed, EVENTS.activated, EVENTS.title, EVENTS.url, EVENTS.favicon, EVENTS.flags, EVENTS.agent, EVENTS.moved, 'gone']);
@@ -49,7 +57,11 @@ const num = value => (Number.isFinite(value) ? value : 0);
 // anchor's, and the view is MARGIN larger on every side; both stay inside the window. Without a content height (before the first size report)
 // the box gets all the room below the anchor.
 function computeBounds({ kind, anchor, window: size, contentHeight = null }) {
-  const { width: ownWidth, align, flush } = KINDS[kind];
+  const { width: ownWidth, align, flush, coversBelow } = KINDS[kind];
+  if (coversBelow) {
+    const y = Math.max(0, Math.min(Math.round(num(anchor.y) + num(anchor.height)), size.height - 1));
+    return { x: 0, y, width: size.width, height: size.height - y };
+  }
   const boxWidth = ownWidth ?? Math.round(num(anchor.width));
   const above = flush ? 0 : MARGIN; // the transparent room above the box
   const width = Math.min(boxWidth + 2 * MARGIN, size.width);
@@ -88,7 +100,8 @@ function folderList(tree) {
 // createBubbles({ electron, browser, privateSession, bookmarks, sites, now, log })
 //   sites   { saved(origin, inPrivate) -> [{ kind, value }] }: the saved permission answers (site-host.js)
 //   icons   the stored site icons (site-icons.js): read only, also for a private window
-function createBubbles({ electron, browser, privateSession = null, bookmarks, sites, icons = null, now = Date.now }) {
+//   delays  the folder tree's (TREE_DELAYS)
+function createBubbles({ electron, browser, privateSession = null, bookmarks, sites, icons = null, now = Date.now, delays = TREE_DELAYS }) {
   const iconOf = url => icons?.forUrl(url) || null;
   const withIcon = row => {
     const icon = row.kind === 'search' ? null : iconOf(row.url);
@@ -118,16 +131,17 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
     if (shell.private) privateSession?.mark(contents); // nothing of it is recorded
     contents.on('will-navigate', event => event.preventDefault());
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    entry = { shell, view, current: null, lastBlur: null, ticket: 0, blurTimer: null, refresh: null, kept: null };
+    entry = { shell, view, current: null, lastBlur: null, ticket: 0, blurTimer: null, refresh: null, kept: null, openTimer: null, closeTimer: null, unwatch: null, treeRefresh: null };
     contents.on('did-finish-load', () => { if (entry.current) send(entry); });
     // A click anywhere else in the window takes the focus from the bubble.
     contents.on('blur', () => blurred(entry));
     contents.loadFile(BUBBLE_PAGE);
     entries.set(shell.id, entry);
     for (const event of ['resize', 'move', 'enter-full-screen', 'leave-full-screen', 'blur']) {
-      shell.win.on(event, () => { if (entry.current && KINDS[entry.current.kind].closeWithWindow) close(shell, 'window'); });
+      shell.win.on(event, () => { stopHover(entry); if (entry.current && KINDS[entry.current.kind].closeWithWindow) close(shell, 'window'); });
     }
     shell.win.once('closed', () => {
+      stopHover(entry);
       close(shell, 'window');
       entries.delete(shell.id);
       if (alive(contents)) contents.close();
@@ -140,7 +154,7 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
   function blurred(entry) {
     const { current } = entry;
     const contents = entry.view.webContents;
-    if (!current?.shown || !KINDS[current.kind].closeOnBlur || contents.isFocused?.()) return;
+    if (!current?.shown || current.held || !KINDS[current.kind].closeOnBlur || contents.isFocused?.()) return; // held: its native menu is open
     if (!KINDS[current.kind].holdsKeyboard) { close(entry.shell, 'blur'); return; }
     clearTimeout(entry.blurTimer);
     entry.blurTimer = setTimeout(() => {
@@ -206,15 +220,176 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
 
   const boxOf = anchor => ({ x: num(anchor.x), y: num(anchor.y), width: num(anchor.width), height: num(anchor.height) });
 
-  // A new opening: the view goes above the page, invisible until the page of the view has said how high the box is.
-  function show(entry, { kind, data, tabId, url, anchor }) {
+  // A new opening: the view goes above the page, invisible until the page of the view has said how high the box is. `keep`: the view is
+  // showing this kind already and stays visible.
+  function show(entry, { kind, data, tabId, url, anchor, keep = false, told = {} }) {
     const { shell } = entry;
-    entry.current = { opening: ++openings, kind, data, tabId, url, anchor: boxOf(anchor), draft: null, shown: false };
-    entry.view.setVisible(false);
+    entry.current = { opening: ++openings, kind, data, tabId, url, anchor: boxOf(anchor), draft: null, shown: keep };
+    if (!keep) entry.view.setVisible(false);
     entry.view.setBounds(computeBounds({ kind, anchor: entry.current.anchor, window: shell.win.contentView.getBounds() }));
     shell.tabs.setBubbleView(entry.view, { keepsKeyboard: KINDS[kind].holdsKeyboard });
     send(entry);
-    tell(shell, { kind });
+    tell(shell, { kind, ...told });
+  }
+
+  // ---- The tree of a folder of the bookmarks bar ----
+  // The window's page says which button the pointer is on, the view says where the pointer is in it. The two are separate pages, so the decision
+  // to close is taken here: it closes when the pointer is on neither for delays.close.
+  const treeOf = entry => (entry?.current?.kind === TREE ? entry.current : null);
+  function stopHover(entry) {
+    clearTimeout(entry.openTimer);
+    entry.openTimer = null;
+  }
+  // A bubble with the keyboard is not covered by a tree the pointer opens.
+  const holding = entry => {
+    const open = entry.current?.kind || entry.pending;
+    return Boolean(open) && open !== TREE && KINDS[open].takesFocus;
+  };
+  function settle(entry, delay = delays.close) {
+    const current = treeOf(entry);
+    if (!current || current.overAnchor || current.overTree || current.held) {
+      clearTimeout(entry.closeTimer);
+      entry.closeTimer = null;
+      return;
+    }
+    if (entry.closeTimer) return; // a running wait is not restarted by further reports
+    entry.closeTimer = setTimeout(() => { entry.closeTimer = null; close(entry.shell, 'away'); }, delay);
+  }
+
+  // Escape goes to the page or the field that has the keyboard: it closes the tree and they do not get it.
+  function watchEscape(shell) {
+    const watched = [shell.win.webContents, shell.tabs.activeContents()].filter(alive);
+    const onKey = (event, input) => {
+      if (input.type !== 'keyDown' || input.key !== 'Escape') return;
+      event.preventDefault();
+      close(shell, 'escape');
+    };
+    for (const contents of watched) contents.on('before-input-event', onKey);
+    return () => { for (const contents of watched) contents.removeListener('before-input-event', onKey); };
+  }
+
+  const treeState = (shell, source) => {
+    const data = treeData(bookmarks.tree(), source, iconOf);
+    return data && { ...data, private: shell.private };
+  };
+
+  function treeShow(entry, source, anchor, how) {
+    const { shell } = entry;
+    const tab = activeTabOf(shell);
+    if (!tab || shell.win.isDestroyed()) return false;
+    const data = treeState(shell, source);
+    if (!data) { if (treeOf(entry)) close(shell, 'gone'); return false; }
+    if (entry.current && !treeOf(entry)) close(shell, 'replaced');
+    entry.ticket += 1; // a bubble whose data is being read does not come on top of the tree
+    entry.pending = null;
+    const previous = treeOf(entry);
+    clearTimeout(entry.closeTimer);
+    entry.closeTimer = null;
+    show(entry, { kind: TREE, data: { ...data, left: num(anchor.x), keys: how === 'keys' }, tabId: tab.id, url: tab.url, anchor, keep: previous?.shown, told: { source: data.key } });
+    Object.assign(entry.current, { source, overAnchor: true, overTree: false, held: false });
+    if (!previous) entry.unwatch = watchEscape(shell);
+    if (previous?.shown && how === 'keys') entry.view.webContents.focus();
+    return true;
+  }
+
+  // The pointer is on a button of the bar that has a tree (how 'hover'), or the button was pressed ('click', or 'keys' from the keyboard).
+  function treeEnter(shell, value, anchor, how) {
+    const source = cleanSource(value);
+    if (!source || !anchor || typeof anchor !== 'object') return false;
+    const entry = entryOf(shell);
+    stopHover(entry);
+    const current = treeOf(entry);
+    if (current && sameSource(current.source, source)) { // a press on the button of the open tree leaves it open
+      Object.assign(current, { overAnchor: true, overTree: false });
+      settle(entry);
+      if (how === 'keys') entry.view.webContents.focus();
+      return true;
+    }
+    if (current || how !== 'hover') return treeShow(entry, source, anchor, how);
+    if (holding(entry)) return false;
+    entry.openTimer = setTimeout(() => {
+      entry.openTimer = null;
+      if (!shell.win.isDestroyed() && shell.win.isFocused() && !holding(entry)) treeShow(entry, source, anchor, how);
+    }, delays.open);
+    return true;
+  }
+
+  function treeLeave(shell, plain) {
+    const entry = entries.get(shell.id);
+    if (!entry) return false;
+    stopHover(entry);
+    const current = treeOf(entry);
+    if (!current) return false;
+    if (plain) return close(shell, 'button');
+    current.overAnchor = false;
+    settle(entry);
+    return true;
+  }
+
+  // Any report from the view means the pointer is not on the button, but for 'gone': it may have gone up to it.
+  function treePointer(entry, where) {
+    const current = treeOf(entry);
+    if (!current || !['column', 'outside', 'gone'].includes(where)) return false;
+    current.overTree = where === 'column';
+    if (where !== 'gone') current.overAnchor = false;
+    settle(entry);
+    return true;
+  }
+
+  function treeOpen(entry, id, background) {
+    const current = treeOf(entry);
+    const row = current && findRow(current.data, id);
+    if (!row || row.kind !== 'bookmark') return false;
+    const { shell } = entry;
+    const activeId = shell.tabs.list().activeId;
+    close(shell, 'picked');
+    if (background) { shell.tabs.create(row.url, { activate: false, internal: true }); return true; }
+    shell.tabs.navigate(activeId, row.url);
+    const page = shell.tabs.contentsFor(activeId);
+    if (alive(page)) page.focus();
+    return true;
+  }
+
+  function treeOpenAll(entry, id) {
+    const current = treeOf(entry);
+    if (!current || findRow(current.data, id)?.kind !== 'folder') return false;
+    const folder = findNode(bookmarks.tree(), id);
+    if (!folder) return false;
+    close(entry.shell, 'picked');
+    for (const each of bookmarksUnder(folder).slice(0, MAX_OPEN_ALL)) entry.shell.tabs.create(each.url, { activate: false, internal: true });
+    return true;
+  }
+
+  // A bookmark or folder changed: an open tree shows the new state, or closes when its folder is gone. Once a turn (an import changes many).
+  function bookmarksChanged() {
+    for (const entry of entries.values()) {
+      if (!treeOf(entry) || entry.treeRefresh) continue;
+      entry.treeRefresh = setImmediate(() => {
+        entry.treeRefresh = null;
+        const current = treeOf(entry);
+        if (!current || entry.shell.win.isDestroyed()) return;
+        const data = treeState(entry.shell, current.source);
+        if (!data) { close(entry.shell, 'gone'); return; }
+        current.data = { ...data, left: current.data.left, keys: current.data.keys };
+        send(entry);
+      });
+    }
+  }
+
+  // The right click menu of a row (bookmark-menus.js): the tree stays while the menu is open.
+  function treeMenuOfSender(event, id) {
+    const entry = entryOfSender(event);
+    const current = treeOf(entry);
+    if (!current || !findRow(current.data, id)) return null;
+    current.held = true;
+    settle(entry);
+    const { x, y } = computeBounds({ kind: TREE, anchor: current.anchor, window: entry.shell.win.contentView.getBounds() });
+    const release = () => {
+      if (entry.current !== current) return;
+      current.held = false;
+      settle(entry, delays.menu);
+    };
+    return { shell: entry.shell, x, y, release };
   }
 
   // ---- The suggestions of the address field ----
@@ -281,6 +456,15 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
     const current = entry?.current;
     if (!current) return false;
     entry.current = null; // first: removing the view may report a blur
+    // The tree has the keyboard only after a press in it: only then does the keyboard go back to the page.
+    let returns = RETURNS_FOCUS.has(reason);
+    if (current.kind === TREE) {
+      returns = ['escape', 'outside', 'away', 'button', 'gone'].includes(reason) && alive(entry.view.webContents) && entry.view.webContents.isFocused?.() === true;
+      clearTimeout(entry.closeTimer);
+      entry.closeTimer = null;
+      entry.unwatch?.();
+      entry.unwatch = null;
+    }
     clearTimeout(entry.blurTimer);
     entry.blurTimer = null;
     entry.lastBlur = reason === 'blur' ? { kind: current.kind, at: now() } : null;
@@ -291,7 +475,7 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
       shell.tabs.setBubbleView(null);
       send(entry);
       tell(shell, { kind: null });
-      if (RETURNS_FOCUS.has(reason)) {
+      if (returns) {
         const page = shell.tabs.activeContents();
         const blank = !activeTabOf(shell)?.url || activeTabOf(shell).url === 'about:blank';
         if (alive(page) && !blank) page.focus(); else if (alive(shell.win.webContents)) shell.win.webContents.focus();
@@ -310,7 +494,7 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
     if (!current.shown) {
       current.shown = true;
       entry.view.setVisible(true);
-      if (KINDS[current.kind].takesFocus) entry.view.webContents.focus();
+      if (KINDS[current.kind].takesFocus || (current.kind === TREE && current.data.keys)) entry.view.webContents.focus();
       send(entry);
     }
     return true;
@@ -348,6 +532,7 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
     // button, and the next press opens.
     if (name === EVENTS.activated || name === EVENTS.closed || name === EVENTS.url) entry.lastBlur = null;
     if (name === EVENTS.activated && entry.pending) { entry.pending = null; entry.ticket += 1; }
+    if (name === EVENTS.activated || name === EVENTS.closed || name === EVENTS.url) stopHover(entry);
     const current = entry.current;
     if (!current) return;
     // The focus this change took from a bubble that holds the keyboard goes back.
@@ -417,6 +602,11 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
     },
   };
 
+  const treeOfSender = event => {
+    const entry = entryOfSender(event);
+    return treeOf(entry) ? entry : null;
+  };
+
   const must = (value, run) => { if (!value) throw new Error('Not allowed'); return run(value); };
   ipcMain.handle(BUBBLE_CHANNELS.open, (event, kind, anchor, options) => must(browser.everyShellOf(event), shell => open(shell, String(kind), anchor, options)));
   ipcMain.handle(BUBBLE_CHANNELS.close, (event, reason) => must(entryOfSender(event)?.shell || browser.everyShellOf(event),
@@ -428,11 +618,17 @@ function createBubbles({ electron, browser, privateSession = null, bookmarks, si
   // The entry is enough for a pick: the list may have closed a moment before.
   ipcMain.handle(BUBBLE_CHANNELS.pick, (event, url) => must(entryOfSender(event), entry => pick(entry, url)));
   ipcMain.handle(BUBBLE_CHANNELS.hover, (event, index) => must(entryOfSender(event), entry => hover(entry, index)));
+  ipcMain.handle(BUBBLE_CHANNELS.treeEnter, (event, source, anchor, how) => must(browser.everyShellOf(event), shell => treeEnter(shell, source, anchor, ['click', 'keys'].includes(how) ? how : 'hover')));
+  ipcMain.handle(BUBBLE_CHANNELS.treeLeave, (event, plain) => must(browser.everyShellOf(event), shell => treeLeave(shell, plain === true)));
+  // A report that comes after the tree closed is no error.
+  ipcMain.handle(BUBBLE_CHANNELS.treePointer, (event, where) => must(entryOfSender(event), entry => treePointer(entry, where)));
+  ipcMain.handle(BUBBLE_CHANNELS.treeOpen, (event, id, background) => must(treeOfSender(event), entry => treeOpen(entry, id, background === true)));
+  ipcMain.handle(BUBBLE_CHANNELS.treeOpenAll, (event, id) => must(treeOfSender(event), entry => treeOpenAll(entry, id)));
   ipcMain.handle(BUBBLE_CHANNELS.tabGo, (event, windowId, id) => must(listOfSender(event), entry => goToTab(entry, windowId, id)));
   ipcMain.handle(BUBBLE_CHANNELS.tabClose, (event, windowId, id) => must(listOfSender(event), entry => closeTab(entry, windowId, id)));
   ipcMain.handle(BUBBLE_CHANNELS.tabReopen, (event, key) => must(listOfSender(event), entry => reopen(entry, key)));
 
-  return { open, close, size, draft, rows, bookmarkOfSender, siteOfSender, menuHandlers };
+  return { open, close, size, draft, rows, bookmarkOfSender, siteOfSender, menuHandlers, bookmarksChanged, treeMenuOfSender };
 }
 
-module.exports = { createBubbles, computeBounds, folderList, BUBBLE_PAGE, KINDS, MARGIN, GAP, REOPEN_MS, PICK_MS };
+module.exports = { createBubbles, computeBounds, folderList, BUBBLE_PAGE, KINDS, MARGIN, GAP, REOPEN_MS, PICK_MS, TREE_DELAYS };

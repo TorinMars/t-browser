@@ -1,7 +1,7 @@
 'use strict';
 // The preload of the bubble view above a page (ui/bubble.html, main/bubbles.js). Only what its bubbles need: its own state, size and close,
 // the changes of the bookmark it shows and of the permissions of the site it shows, the rows of tab search and of the address
-// suggestions. The main process checks every request again (the bubble's kind and what it is about). The names match ipc-surface.js.
+// suggestions, and what the folder tree of the bookmarks bar asks for. The main process checks every request again (the bubble's kind and what it is about). The names match ipc-surface.js.
 const { contextBridge, ipcRenderer } = require('electron');
 
 // The language of the Settings page, stored where i18n.js reads it before the page's scripts run (language-host.js).
@@ -29,6 +29,15 @@ contextBridge.exposeInMainWorld('tagentBrowser', Object.freeze({
     go: (windowId, id) => ipcRenderer.invoke('bubble:tab-go', number(windowId), number(id)),
     close: (windowId, id) => ipcRenderer.invoke('bubble:tab-close', number(windowId), number(id)),
     reopen: key => ipcRenderer.invoke('bubble:tab-reopen', number(key)),
+  }),
+  // The tree of a bookmarks bar folder.
+  tree: Object.freeze({
+    pointer: where => ipcRenderer.invoke('bubble:tree-pointer', text(where)),
+    open: (id, background) => ipcRenderer.invoke('bubble:tree-open', text(id), Boolean(background)),
+    openAll: id => ipcRenderer.invoke('bubble:tree-open-all', text(id)),
+  }),
+  menus: Object.freeze({
+    bookmarkItem: (id, point) => ipcRenderer.invoke('menu:bookmark-item', text(id), { x: Math.round(number(point && point.x)), y: Math.round(number(point && point.y)) }),
   }),
   // The address field's suggestions.
   suggestions: Object.freeze({

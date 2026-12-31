@@ -27,8 +27,6 @@ const CHANNELS = Object.freeze({
 const MENU_CHANNELS = Object.freeze({
   setMuted: 'menu:set-muted',           // (id, muted: boolean)        the sound icon of a tab
   tab: 'menu:tab',                      // (id)                        the right click menu of a tab
-  bookmarkFolder: 'menu:bookmark-folder', // (folderId, point?)        a folder of the bookmarks bar
-  bookmarkOverflow: 'menu:bookmark-overflow', // (ids, point?)         the items of the bar that do not fit
   bookmarkItem: 'menu:bookmark-item',   // (id | null, point?)         the right click menu of an item (null: of the bar)
 });
 
@@ -72,7 +70,7 @@ const COMMANDS = Object.freeze({
   update: 'update',              // { version }                      a built version waits ('' = none): the toolbar's "Restart to Update"
 });
 
-// The bubble layer (bubbles.js): boxes over the page, in a view of their own. `open` and `rows` only from a UI window; `close` from a UI window or a bubble;
+// The bubble layer (bubbles.js): boxes over the page, in a view of their own. `open`, `rows`, `treeEnter` and `treeLeave` only from a UI window; `close` from a UI window or a bubble;
 // the others only from the main frame of a bubble view of a known window. A bubble also calls bookmarks:update / move / remove (for its own
 // bookmark), site:set / remove (for its own site) and chrome:site-settings.
 const BUBBLE_CHANNELS = Object.freeze({
@@ -89,6 +87,12 @@ const BUBBLE_CHANNELS = Object.freeze({
   rows: 'bubble:rows',   // (anchor, rows: [{ kind, title, url }], highlight)  what the field's list holds; an empty list closes it
   pick: 'bubble:pick',   // (url)    a press on a row, accepted shortly after the list closed too
   hover: 'bubble:hover', // (index)  the pointer is over a row
+  // The tree of a bookmarks bar folder (bookmark-tree.js). enter and leave only from a UI window, the others only from the bubble view.
+  treeEnter: 'bubble:tree-enter',     // (source: { folder } | { ids }, anchor, how: 'hover' | 'click' | 'keys')
+  treeLeave: 'bubble:tree-leave',     // (plain)   the pointer left the button; plain: it is on a bookmark of the bar now
+  treePointer: 'bubble:tree-pointer', // (where: 'column' | 'outside' | 'gone')  where the pointer is in the view
+  treeOpen: 'bubble:tree-open',       // (id, background)  a bookmark of the tree
+  treeOpenAll: 'bubble:tree-open-all', // (folderId)
 });
 const BUBBLE_EVENT_CHANNEL = 'bubble:event'; // the same object as bubble:state, sent to the bubble view whenever it changes
 

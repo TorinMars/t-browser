@@ -13,6 +13,7 @@ import { permissionLabel } from './internal-model.mjs';
 import { PrivateTheme } from './private-theme.jsx';
 import { TabSearch } from './TabSearch.jsx';
 import { SuggestionRows } from './SuggestionRows.jsx';
+import { BookmarkTree } from './BookmarkTree.jsx';
 
 // The bubble over a page (main/bubbles.js, "Bubble layer" in docs/design/browser-app-bubbles.md): the view is a box with a transparent margin
 // for its shadow. This page draws the box of the kind it is told, reports the box's natural height, and asks to close.
@@ -190,6 +191,14 @@ export function BubblePage({ api }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [api]);
 
+  // The folder tree places its own columns in a view that covers the window below the bookmarks bar.
+  if (state?.kind === 'bookmarkTree') {
+    return (
+      <PrivateTheme on={state.data.private === true}>
+        <BookmarkTree key={state.opening} api={api} data={state.data} opening={state.opening} />
+      </PrivateTheme>
+    );
+  }
   const Screen = state ? SCREENS[state.kind] : null;
   if (!Screen) return null;
   return (

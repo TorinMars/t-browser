@@ -50,9 +50,9 @@ async function translations(win, labels) {
   return words;
 }
 
-// createPopup({ electron, headless }) -> popup({ win, kind, template, run, point }); an empty template shows nothing.
+// createPopup({ electron, headless }) -> popup({ win, kind, template, run, point, onClose }); an empty template shows nothing. onClose: the menu closed.
 function createPopup({ electron, headless }) {
-  return async function popup({ win, kind, template, run, point = null }) {
+  return async function popup({ win, kind, template, run, point = null, onClose = null }) {
     if (!template.length) return false;
     const words = await translations(win, labelsOf(template));
     if (win.isDestroyed()) return false;
@@ -60,10 +60,10 @@ function createPopup({ electron, headless }) {
       try { run(action, args, event); } catch (error) { console.error('A menu action failed:', error && error.message); }
     });
     if (headless) {
-      (globalThis.__taMenus ||= []).push({ kind, items: built });
+      (globalThis.__taMenus ||= []).push({ kind, items: built, ...(onClose ? { close: onClose } : {}) });
       return true;
     }
-    electron.Menu.buildFromTemplate(built).popup({ window: win, ...(point ? { x: point.x, y: point.y } : {}) });
+    electron.Menu.buildFromTemplate(built).popup({ window: win, ...(point ? { x: point.x, y: point.y } : {}), ...(onClose ? { callback: onClose } : {}) });
     return true;
   };
 }

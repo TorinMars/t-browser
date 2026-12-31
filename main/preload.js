@@ -45,6 +45,7 @@ const ids = value => (Number.isInteger(value) ? value : -1);
 const text = value => String(value ?? '');
 const index = value => (Number.isInteger(value) ? value : null);
 const spot = value => (value && Number.isInteger(value.x) && Number.isInteger(value.y) ? { x: value.x, y: value.y } : null);
+const rect = value => ({ x: Number(value && value.x) || 0, y: Number(value && value.y) || 0, width: Number(value && value.width) || 0, height: Number(value && value.height) || 0 });
 const place = value => ({ parentId: typeof (value && value.parentId) === 'string' ? value.parentId : undefined, index: index(value && value.index) });
 
 // The browser's data (item 1.5): the same bookmarks group as the browser's own pages get (internal-preload.js), plus the star and the suggestions.
@@ -122,8 +123,6 @@ contextBridge.exposeInMainWorld('tagentBrowser', Object.freeze({
   menus: Object.freeze({
     setMuted: (id, muted) => ipcRenderer.invoke('menu:set-muted', ids(id), muted === true),
     tab: id => ipcRenderer.invoke('menu:tab', ids(id)),
-    bookmarkFolder: (id, point) => ipcRenderer.invoke('menu:bookmark-folder', text(id), spot(point)),
-    bookmarkOverflow: (list, point) => ipcRenderer.invoke('menu:bookmark-overflow', Array.isArray(list) ? list.map(text) : [], spot(point)),
     bookmarkItem: (id, point) => ipcRenderer.invoke('menu:bookmark-item', id == null ? null : text(id), spot(point)),
   }),
   // Page tools: the find bar's requests and what the menu asks the UI to do.
@@ -163,6 +162,10 @@ contextBridge.exposeInMainWorld('tagentBrowser', Object.freeze({
       x: Number(anchor && anchor.x) || 0, y: Number(anchor && anchor.y) || 0, width: Number(anchor && anchor.width) || 0, height: Number(anchor && anchor.height) || 0,
     }, { added: Boolean(options && options.added) }),
     close: reason => ipcRenderer.invoke('bubble:close', text(reason)),
+    // The tree of a folder of the bookmarks bar.
+    treeEnter: (source, anchor, how) => ipcRenderer.invoke('bubble:tree-enter',
+      source && Array.isArray(source.ids) ? { ids: source.ids.map(text) } : { folder: text(source && source.folder) }, rect(anchor), text(how)),
+    treeLeave: plain => ipcRenderer.invoke('bubble:tree-leave', Boolean(plain)),
     // The address field's list, drawn over the page: what it holds whenever that changes; no rows close it.
     rows: (anchor, rows, highlight) => ipcRenderer.invoke('bubble:rows', {
       x: Number(anchor && anchor.x) || 0, y: Number(anchor && anchor.y) || 0, width: Number(anchor && anchor.width) || 0, height: Number(anchor && anchor.height) || 0,

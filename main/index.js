@@ -194,6 +194,7 @@ app.whenReady().then(async () => {
   bridgeRef = bridge; // the site host asks which tabs a session holds
   diagnostics.connect(bridge.diagnosticsPipe);
   data.onBookmarksChange(() => bridge.bookmarksChanged()); // item E.2: the change goes to the engine
+  data.onBookmarksChange(() => bubbles.bookmarksChanged()); // an open folder tree follows
   // The right click menus of pages, tabs and the bookmarks bar (context-menu.js, tab-menus.js, bookmark-menus.js). No menu for a tab an agent session holds.
   const popup = createPopup({ electron: require('electron'), headless });
   const holds = (tabId, contents) => bridge.holds(tabId, contents);
@@ -202,7 +203,7 @@ app.whenReady().then(async () => {
   });
   browser.setPageMenu(pageMenu);
   const tabActions = createTabMenus({ electron: require('electron'), browser, popup, holds });
-  createBookmarkMenus({ electron: require('electron'), browser, popup, store: data.stores.bookmarks });
+  createBookmarkMenus({ electron: require('electron'), browser, popup, store: data.stores.bookmarks, treeMenu: bubbles.treeMenuOfSender });
   // The menu bar, find and per-site zoom (item 1.3). Every action acts on the window in front.
   zoom = createZoomStore({ dir: app.getPath('userData'), fs: require('node:fs'), defaultPercent: () => settings.defaultZoom });
   const privateZoom = createPrivateZoom(zoom);
