@@ -69,6 +69,7 @@ const COMMANDS = Object.freeze({
   bookmarkBubble: 'bookmarkBubble', // { added }                     Cmd+D: open the bookmark bubble at the star; added: the page was just bookmarked
   searchTabs: 'searchTabs',      // {}                                 Window > Search Tabs: open tab search at its button
   suggestionHover: 'suggestionHover', // { index }                     the pointer is over this row of the address field's list
+  update: 'update',              // { version }                      a built version waits ('' = none): the toolbar's "Restart to Update"
 });
 
 // The bubble layer (bubbles.js): boxes over the page, in a view of their own. `open` and `rows` only from a UI window; `close` from a UI window or a bubble;
@@ -101,6 +102,9 @@ const CHROME_CHANNELS = Object.freeze({
   historyMenu: 'chrome:history-menu',    // (id, 'back'|'forward') the tab's history list as a native menu; resolves to the number of entries
   downloadsState: 'chrome:downloads',    // ()                    { visible, active, percent, unseen } for the download button
   downloadsMenu: 'chrome:downloads-menu', // ()                   the last downloads of this run as a native menu
+  // Updating (update-host.js); a UI window only.
+  update: 'chrome:update',                 // ()                    { version } of the built version that waits, or ''
+  updateRestart: 'chrome:update-restart',  // ()                    "Restart to Update"
 });
 
 // The New Tab page (tagent-browser://newtab); requests count only from the main frame of a tab that shows it and that no agent session has.

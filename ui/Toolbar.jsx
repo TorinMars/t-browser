@@ -66,6 +66,22 @@ function HistoryButton({ api, id, direction, label, icon, disabled }) {
   );
 }
 
+// Appears while a built version of the app waits; pressing it restarts the app into that version.
+function UpdateButton({ api }) {
+  const [version, setVersion] = useState('');
+  useEffect(() => {
+    if (!api.chrome.update) return undefined;
+    api.chrome.update().then(result => setVersion(result.version)).catch(() => {});
+    return api.page.on('update', result => setVersion(result.version));
+  }, [api]);
+  if (!version) return null;
+  return (
+    <Button id="restartToUpdate" size="small" variant="outlined" onClick={() => api.chrome.restartToUpdate().catch(() => {})} sx={{ flex: 'none', height: 32, whiteSpace: 'nowrap' }}>
+      Restart to Update
+    </Button>
+  );
+}
+
 // Appears once something was downloaded in this run: a ring while one runs, a dot when one finished that was not looked at.
 function DownloadButton({ api }) {
   const [status, setStatus] = useState(null);
@@ -341,6 +357,7 @@ export function Toolbar({ api, state, tab, zoom, zoomShown, height, panelOpen = 
       </Paper>
       <FindBar api={api} open={find.open} seed={find.seed} onClose={() => setFind(current => ({ ...current, open: false }))} />
       {parts.extensions && <StoreButton api={api} tab={tab} />}
+      <UpdateButton api={api} />
       <DownloadButton api={api} />
       {parts.extensions && <ExtensionButtons api={api} />}
       {onPanel && <SessionsButton attention={attention} open={panelOpen} onClick={onPanel} />}

@@ -34,6 +34,7 @@ const FIELDS = Object.freeze([
   { key: 'diagnostics.enabled', clean: on }, // errors and extension events go to the main engine (diag-host.js)
   { key: 'debugLog.enabled', clean: off }, // a detailed log on this computer only (debug-log-host.js)
   { key: 'debugLog.since', clean: time }, // when it was switched on: it turns itself off 24 hours later
+  { key: 'updates.automatic', clean: on }, // the app builds new versions of itself without being asked (updater.js)
 ]);
 
 const read = (object, key) => key.split('.').reduce((value, part) => (value && typeof value === 'object' ? value[part] : undefined), object);

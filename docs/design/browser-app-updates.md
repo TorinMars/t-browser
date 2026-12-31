@@ -2,12 +2,15 @@
 
 > Part of the T-Browser design. The index of all parts is [DESIGN.md](../../DESIGN.md).
 >
-> Code: `scripts/build-browser-app.js` (build and install), `main/updater.js` ("Check for Updates…"), `lib/browser-app-source.js` (the hash and the
-> lists the build uses). Tests: `test/browser-app-build.test.js`, `test/browser-app-updater.test.js`.
+> Code: `scripts/build-browser-app.js` (build and install), `main/updater.js` (updating, by itself and with "Check for Updates…"),
+> `main/update-host.js` (the toolbar button), `lib/browser-app-source.js` (the hash and the lists the build uses). Tests: `test/browser-app-build.test.js`, `test/browser-app-updater.test.js`.
 
 A Mac gets the app by hand from a checkout of this repository; the commands are in [README.md](../../README.md) ("Install on a Mac"). It updates it
-from the app's menu (below) or by hand ("Update" there). The app looks for a new version of itself only when the person asks. (Extensions from the Chrome Web Store
-are updated by the app; that is separate, see [browser-app-extensions.md](browser-app-extensions.md).)
+from the app (below) or by hand ("Update" there). (Extensions from the Chrome Web Store are updated by the app too; that is separate, see
+[browser-app-extensions.md](browser-app-extensions.md).)
+
+**The installed app builds new code from `main` without a press** (the owner's request, 2026-12-31), unless "Update automatically" in Settings is
+off.
 
 ## The install step
 
@@ -19,7 +22,30 @@ are updated by the app; that is separate, see [browser-app-extensions.md](browse
 - **Signature.** Saved passwords and cookies are tied to it. A Mac that made the local certificate (`scripts/browser-app-cert.js`) signs every
   build with it. `--install` does not compare the signature of the installed app with that of the new one ("Check for Updates…" does).
 
-## Updating from the app
+## Updating by itself
+
+On by default: the switch "Update automatically" in Settings, General (`updates.automatic` of `browser-settings.json`).
+
+- **When.** 3 minutes after the start, then every 4 hours. Only in the installed app: never from a checkout, in a self-test, headless or with
+  `TAGENT_BROWSER_USER_DATA`.
+- **The build.** When `main` has a newer version it is built as below, at a lower priority (`nice -n 15`), with no dialog, no Dock progress and
+  no change to the running app. The menu item says "Checking for Updates…" or "Updating…" and is off meanwhile. One update at a time.
+- **Waiting.** The built bundle is moved to `<updater folder>/ready/`, so a later build does not touch it, and it is found again after a start.
+  The toolbar of every window has the button "Restart to Update", and the application menu the item of that name.
+- **Restart to Update** works as "Restart and Update" below: the new bundle goes into place and the app opens again.
+- **Quit.** When the app quits while a version waits, a detached `/bin/sh` helper waits for the process to end, copies the waiting bundle next to
+  the installed one, checks its signature, renames it into place and opens nothing, so the next open is the new version. When the app is open again
+  before that, the helper changes nothing and the version waits for the next quit. A failure restores the old bundle and is written to the log.
+- **Signature.** The same rule as below, checked before the build, after it, on "Restart to Update" and by the quit helper. A version that fails it
+  is never applied.
+- **Failures are quiet:** they go to `update.log` only. One version is built at most 3 times, a day or more apart (`attempts.json` in the updater
+  folder), also when it was built and could not be put in place; a build that a quit ends does not count. "Check for Updates…" has no such limit.
+  Without git or Node.js 24 the automatic check does nothing, and it does not run the `git` of a Mac without the command line tools (that would
+  make macOS ask to install them).
+- **Off:** nothing is checked, offered or applied by itself; "Check for Updates…" works as below, and a version kept with "Later" is applied only
+  from there.
+
+## Check for Updates
 
 "Check for Updates…" is in the application menu after About (the owner's request, 2026-12-28). Native dialogs only.
 
@@ -35,7 +61,8 @@ are updated by the app; that is separate, see [browser-app-extensions.md](browse
   installed app is not touched.
 - **Signature.** When the running app is signed with "T-Agent Browser Local Signing" and the new build would be ad hoc (no such identity, checked
   before the build; or the built bundle is not signed with it, checked after), the update stops and says why.
-- **Restart.** "Later" keeps the built version until the app quits: the next check offers it without building again. "Restart and Update" copies
+- **Restart.** "Later" keeps the built version in `ready/`: the next check offers it without building again, and with "Update automatically" on it
+  also shows as "Restart to Update" and is applied when the app quits. "Restart and Update" copies
   the new bundle next to the running one, wherever that is (a folder that cannot be written fails here, with the app still open), starts a detached
   `/bin/sh` helper and quits. The helper waits for the app to exit (120 s, else it removes the copy and changes nothing), renames the old bundle
   aside, renames the new one into its place, restores the old one if that fails, removes the old one and opens the app.

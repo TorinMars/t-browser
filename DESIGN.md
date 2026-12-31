@@ -11,7 +11,7 @@
 | [browser-app-bubbles.md](docs/design/browser-app-bubbles.md) | The layer over the page: page info at the lock and the bookmark bubble. |
 | [browser-app-private.md](docs/design/browser-app-private.md) | Private windows: what they keep, what sees them, the module table. |
 | [browser-app-diagnostics.md](docs/design/browser-app-diagnostics.md) | What is recorded about errors, and the local debug log. |
-| [browser-app-updates.md](docs/design/browser-app-updates.md) | How a Mac installs and updates the app, also from its menu. |
+| [browser-app-updates.md](docs/design/browser-app-updates.md) | How a Mac installs the app, and how the app updates itself. |
 | [chrome-parity.md](docs/design/chrome-parity.md) | What Chrome has that the app lacks: what is planned, in which order, and what will not be done. |
 | [repository-and-releases.md](docs/design/repository-and-releases.md) | The two repositories, the copies and how a release is made. |
 

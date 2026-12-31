@@ -77,7 +77,9 @@ test('accelerators are unique across the whole menu, and a second shortcut is a 
 });
 
 test('every action of an item is a known action, and every known action is used by an item', () => {
-  const used = new Set(items.filter(item => item.action).map(item => item.action));
+  // "Restart to Update" is there only while a built version waits.
+  const all = [...items, ...flattenTemplate(buildTemplate({ updateReady: true }))];
+  const used = new Set(all.filter(item => item.action).map(item => item.action));
   for (const action of used) assert.ok(ACTIONS.includes(action), `${action} is in ACTIONS`);
   for (const action of ACTIONS) assert.ok(used.has(action), `${action} has a menu item`);
 });

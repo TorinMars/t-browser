@@ -155,6 +155,7 @@ app.whenReady().then(async () => {
   let zoom = null;
   // The person's debug log (debug-log-host.js): off unless switched on, local files only, off again after 24 hours.
   let data = null; // made below
+  let updaterRef = null; // likewise
   const debugLog = createDebugLog({
     electron: require('electron'), session: profile, browser, userData, settings, diagnostics, headless,
     saveSettings: next => saveSettings({ fs: require('node:fs'), dir: userData }, next),
@@ -181,6 +182,7 @@ app.whenReady().then(async () => {
       debugLogPath: () => debugLog.path(),
       copyDebugLog: () => debugLog.copy(),
       showDebugLog: () => debugLog.show(),
+      updatesChanged: () => { if (updaterRef) updaterRef.settingChanged(); },
     },
     saveSettings: next => saveSettings({ fs: require('node:fs'), dir: userData }, next),
     extensionIds: () => extensionStore.list().map(entry => entry.id),
@@ -217,8 +219,9 @@ app.whenReady().then(async () => {
     const url = !answer.canceled && answer.filePaths[0] ? require('node:url').pathToFileURL(answer.filePaths[0]).href : '';
     if (url) openDocument(url, { any: true });
   };
-  // "Check for Updates…" (updater.js): its checkout and log live outside the profile, in a folder of their own.
+  // Updating (updater.js): by itself and with "Check for Updates…"; its checkout and log live outside the profile, in a folder of their own.
   let appMenu = () => {};
+  let tellUpdate = () => {};
   const updater = require('./updater').createUpdater({
     dir: path.join(app.getPath('appData'), UPDATER_FOLDER),
     info: { version: app.getVersion(), execPath: process.execPath, isPackaged: app.isPackaged, arch: process.arch, pid: process.pid },
@@ -233,15 +236,20 @@ app.whenReady().then(async () => {
     quit: () => app.quit(),
     t: text => i18n.t(text),
     progress: fraction => { for (const win of require('electron').BrowserWindow.getAllWindows()) win.setProgressBar(fraction); },
-    changed: () => appMenu(),
+    changed: () => { appMenu(); tellUpdate(); },
+    automatic: () => settings.updates.automatic,
+    background: !headless && !selfTest && !process.env.TAGENT_BROWSER_USER_DATA, // never in a test run or the self-test
   });
-  app.on('will-quit', () => updater.cancel()); // a build that still runs ends with the app
+  updaterRef = updater;
+  tellUpdate = require('./update-host').installUpdateHost({ ipcMain: require('electron').ipcMain, browser, updater });
+  // A build that still runs ends with the app; a version that waits goes into place after it.
+  app.on('will-quit', () => { updater.stop(); updater.cancel(); updater.applyOnQuit(); });
   const dispatcher = createDispatcher({
     current: () => windowFacade(browser.frontAny()), // the menu acts on the window in front, of either kind
     zoom,
     privateZoom,
     openWindow: url => browser.openWindow(url ? { startUrl: url } : {}),
-    handlers: { checkForUpdates: () => { void updater.check(); }, openFile: () => { void chooseFile(); }, makeDefaultBrowser: () => { makeDefault(); }, newWindow: () => { browser.openWindow({}); }, newPrivateWindow: () => { browser.openWindow({ private: true }); }, reopenClosed: () => { browser.reopenClosed(); }, openExtensions: () => { extensionHost.openManager(); }, toggleBookmarksBar: () => { browser.toggleBookmarksBar(); }, ...bridge.menuHandlers, ...data.menuHandlers, ...tabMenuHandlers({ browser, actions: tabActions, pages: pageMenu }), ...siteHost.menuHandlers, ...bubbles.menuHandlers },
+    handlers: { checkForUpdates: () => { void updater.check(); }, restartToUpdate: () => { void updater.restartNow(); }, openFile: () => { void chooseFile(); }, makeDefaultBrowser: () => { makeDefault(); }, newWindow: () => { browser.openWindow({}); }, newPrivateWindow: () => { browser.openWindow({ private: true }); }, reopenClosed: () => { browser.reopenClosed(); }, openExtensions: () => { extensionHost.openManager(); }, toggleBookmarksBar: () => { browser.toggleBookmarksBar(); }, ...bridge.menuHandlers, ...data.menuHandlers, ...tabMenuHandlers({ browser, actions: tabActions, pages: pageMenu }), ...siteHost.menuHandlers, ...bubbles.menuHandlers },
   });
   registerPageIpc({ dispatcher, shellOf: browser.everyShellOf });
   watchTabs({ session: profile, zoom, shells: browser.everyShell, privateSession, privateZoom });
@@ -258,7 +266,7 @@ app.whenReady().then(async () => {
   appMenu = () => {
     const visited = visitedPages();
     shownVisited = visitedKey(visited);
-    installMenu(dispatcher, { closedTabs: browser.closedList(10).map(withIcon), visited: visited.map(withIcon), updateState: updater.state() });
+    installMenu(dispatcher, { closedTabs: browser.closedList(10).map(withIcon), visited: visited.map(withIcon), updateState: updater.state(), updateReady: Boolean(updater.waiting()) });
   };
   appMenu();
   // The menu follows the history, at most about once a second, and only when its list of pages changes.
@@ -292,6 +300,7 @@ app.whenReady().then(async () => {
   // A click on the Dock icon: a tab that waits for the person comes to them; else a window when there is none.
   app.on('activate', () => { void bridge.openWaiting().then(opened => { if (!opened && !browser.windowCount()) browser.openWindow({}); }); });
   bridge.start();
+  updater.start();
   // The session is written one last time as the app quits, and never again: the windows that close during the quit must not empty it.
   app.on('before-quit', () => { clearTimeout(menuTimer); browser.flushSession(); browser.stopSession(); data.flush(); data.stop(); bridge.stop(); diagnostics.stop(); debugLog.stop(); });
 });
