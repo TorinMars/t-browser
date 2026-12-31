@@ -1,4 +1,4 @@
-// T-Agent Browser, item E.1 (Chrome extension support), the parts that need no Electron: the extension store (list, install from a folder and
+// T-Browser, item E.1 (Chrome extension support), the parts that need no Electron: the extension store (list, install from a folder and
 // from a .crx file, enable, disable, remove), the CRX and zip reading, the settings file (default off), the clipboard permission policy, and the
 // IPC names. The Electron part is in test/browser-app-electron.test.js. "Extension support status (item E.1)" in docs/design/browser-app-extensions.md.
 const test = require('node:test');

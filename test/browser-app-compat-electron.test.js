@@ -1,4 +1,4 @@
-// Starts the real T-Agent Browser (Electron, headless, a temporary profile) and checks that pages work as they do in Chrome: the user agent, PDF files and local files.
+// Starts the real T-Browser (Electron, headless, a temporary profile) and checks that pages work as they do in Chrome: the user agent, PDF files and local files.
 // "User agent" in docs/design/browser-app-shell.md. Part of `npm run test:electron`.
 const test = require('node:test');
 const assert = require('node:assert/strict');

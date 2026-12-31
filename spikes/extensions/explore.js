@@ -1,5 +1,5 @@
 'use strict';
-// Stage 1 of the Bitwarden check: load the extension into T-Agent Browser, wait, and print what happened.
+// Stage 1 of the Bitwarden check: load the extension into T-Browser, wait, and print what happened.
 // Usage: node explore.js <unpacked-extension-dir> <out-dir>
 const fs = require('node:fs');
 const os = require('node:os');

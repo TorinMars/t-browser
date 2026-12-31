@@ -1,5 +1,5 @@
 'use strict';
-// "Make T-Agent Browser the Default Browser..." (item 1.6, "Default-browser registration" in docs/design/browser-app.md). The work is done by the
+// "Make T-Browser the Default Browser..." (item 1.6, "Default-browser registration" in docs/design/browser-app.md). The work is done by the
 // native helper set-default-browser (mac/set-default-browser.swift), which scripts/build-browser-app.js puts into the app's
 // Resources folder. macOS shows its own confirmation sheet; this file only starts the helper and tells the person when it fails.
 // No Electron import here: the app, the dialog and execFile are passed in, so test/browser-app-links.test.js runs it everywhere.
@@ -29,7 +29,7 @@ function runHelper({ execFile, helper, args }) {
 // The menu item. `showError(title, message)` tells the person (Electron's dialog.showErrorBox).
 async function makeDefaultBrowser({ execFile, showError, helper = helperPath() }) {
   if (!helper) {
-    showError('Cannot set the default browser', 'This copy of T-Agent Browser has no helper for it. Build the app with: npm run build:browser-app');
+    showError('Cannot set the default browser', 'This copy of T-Browser has no helper for it. Build the app with: npm run build:browser-app');
     return { ok: false, reason: 'no-helper' };
   }
   const result = await runHelper({ execFile, helper, args: ['--set'] });

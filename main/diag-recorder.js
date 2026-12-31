@@ -1,5 +1,5 @@
 'use strict';
-// The record of diagnostic events of T-Agent Browser and its sending ("Diagnostics" in docs/design/browser-app-diagnostics.md). Events wait in
+// The record of diagnostic events of T-Browser and its sending ("Diagnostics" in docs/design/browser-app-diagnostics.md). Events wait in
 // one file of the profile folder until the engine says the main engine has them: an event is removed only then, and it carries an id, so a
 // retry is stored once. The same event again is counted on the waiting one instead of being added. No Electron here.
 //

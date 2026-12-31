@@ -1,4 +1,4 @@
-// What websites may do in the real T-Agent Browser (Electron, headless) and what happens when a page fails, with local test pages
+// What websites may do in the real T-Browser (Electron, headless) and what happens when a page fails, with local test pages
 // only: full screen, the clipboard, the permission question and its three answers, a link for another application, the error page, a self-signed
 // certificate, HTTP sign-in, leaving a page with unsaved changes, a crashed tab, clearing data, the site settings page, and the rule that a tab a
 // session holds gets nothing. "Websites" in docs/design/browser-app-sites.md. The native dialogs are replaced in the main process by answers of the
@@ -109,7 +109,7 @@ async function launch(userData, startUrl, extraEnv = {}) {
 
 const CAMERA = "navigator.mediaDevices.getUserMedia({ video: true }).then(stream => { stream.getTracks().forEach(t => t.stop()); return 'ok'; }, error => error.name)";
 
-test('websites in T-Agent Browser: permissions, error and certificate pages, sign-in, leaving, a crash, clearing data', { timeout: 240000 }, async t => {
+test('websites in T-Browser: permissions, error and certificate pages, sign-in, leaving, a crash, clearing data', { timeout: 240000 }, async t => {
   const reason = skipReason();
   if (reason) { t.skip(reason); return; }
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ta-sites-electron-'));

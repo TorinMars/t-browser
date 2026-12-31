@@ -1,4 +1,4 @@
-// T-Agent Browser: private windows, with fakes and no Electron: the session that lives in memory and its clean-up, the window manager's two
+// T-Browser: private windows, with fakes and no Electron: the session that lives in memory and its clean-up, the window manager's two
 // readers (what may see a private window has to ask), the session file and the closed-tab list without it, what tab search is given, what agent sessions are shown,
 // the downloads list's private entries, the menu, the zoom and the UI's own decisions. "Private windows" in docs/design/browser-app-private.md.
 const test = require('node:test');

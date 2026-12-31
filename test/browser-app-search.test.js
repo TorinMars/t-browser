@@ -1,4 +1,4 @@
-// The search engine of T-Agent Browser's address field (main/search-engines.js): the list, the check of a custom address, the
+// The search engine of T-Browser's address field (main/search-engines.js): the list, the check of a custom address, the
 // address of a search, the settings file and the requests of the Settings page. No Electron. "Search engine" in docs/design/browser-app-data.md.
 const test = require('node:test');
 const assert = require('node:assert/strict');

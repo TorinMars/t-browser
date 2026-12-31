@@ -1,5 +1,5 @@
 'use strict';
-// Downloads of T-Agent Browser (item 1.5). Two parts, both testable without Electron:
+// Downloads of T-Browser (item 1.5). Two parts, both testable without Electron:
 //   DownloadList     the persistent list: `downloads.json` in the app's userData folder, newest first, written atomically; a download that was
 //                    still running when the app quit comes back as "interrupted".
 //   watchDownloads   connects Electron's `session.on('will-download')` to the list: every download is saved into the person's folder (the

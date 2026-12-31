@@ -1,11 +1,11 @@
 'use strict';
-// T-Agent Browser, main process: the skeleton of item 1.1 (docs/design/browser-app.md, "Phase plan").
+// T-Browser, main process: the skeleton of item 1.1 (docs/design/browser-app.md, "Phase plan").
 // Run it with `npm start` in the repository root (see README.md). Environment variables, all optional:
 //   TAGENT_BROWSER_USER_DATA   the folder of the profile (default: ~/Library/Application Support/T-Agent Browser), used by tests
 //   TAGENT_BROWSER_START_URL   the page of the first tab (default: a blank page)
 //   TAGENT_BROWSER_HEADLESS=1  show no window and no Dock icon (the Playwright smoke test)
 // The flag --self-test (scripts/build-browser-app.js runs the packaged app with it): start as usual, check that a window exists, print one
-// "T-Agent Browser self-test: ok" line and quit. Use it with TAGENT_BROWSER_USER_DATA pointing at a scratch folder.
+// "T-Browser self-test: ok" line and quit. Use it with TAGENT_BROWSER_USER_DATA pointing at a scratch folder.
 const path = require('node:path');
 const { app, session, dialog } = require('electron');
 const { createBrowser } = require('./window');
@@ -32,9 +32,14 @@ const { createTabMenus, tabMenuHandlers } = require('./tab-menus');
 const { createBookmarkMenus } = require('./bookmark-menus');
 const { chosenPaths } = require('./downloads');
 const { chromeUserAgent } = require('./user-agent');
+const { APP_NAME, DATA_NAME, UPDATER_FOLDER } = require('./app-name');
+const { renameLegacyBundle } = require('./rename-bundle');
 const { openFileFilters, isFileUrl } = require('./local-files');
 
 registerInternalScheme(); // item 1.5: tagent-browser:// must be declared before the app is ready
+
+// app.getName() stays the old name (app-name.js): the profile folder and the keychain item hang on it. The person sees APP_NAME.
+app.setAboutPanelOptions({ applicationName: APP_NAME });
 
 // The profile lives in the app's own folder, never in the folders of the T-Agent engine (its data home): userData is
 // ~/Library/Application Support/T-Agent Browser (the productName), and the profile's cookies and storage are in its "Default" folder.
@@ -76,6 +81,10 @@ app.whenReady().then(async () => {
   if (!linkInbox.owner) return; // item 1.6: another instance runs
   if (headless && app.dock) app.dock.hide();
   const userData = app.getPath('userData');
+  // The first start after an update from 3.9.5 or older: the bundle gets its new file name, and the app starts again (rename-bundle.js).
+  // Never in a test run or the self-test.
+  if (!headless && !selfTest && !process.env.TAGENT_BROWSER_USER_DATA
+    && renameLegacyBundle({ execPath: process.execPath, isPackaged: app.isPackaged, version: app.getVersion(), userData, pid: process.pid })) { app.quit(); return; }
   denyPermissions(session.defaultSession);
   const profile = session.fromPartition(PROFILE_PARTITION);
   diagnostics.watchSession(profile);
@@ -211,7 +220,7 @@ app.whenReady().then(async () => {
   // "Check for Updates…" (updater.js): its checkout and log live outside the profile, in a folder of their own.
   let appMenu = () => {};
   const updater = require('./updater').createUpdater({
-    dir: path.join(app.getPath('appData'), 'T-Agent Browser Updater'),
+    dir: path.join(app.getPath('appData'), UPDATER_FOLDER),
     info: { version: app.getVersion(), execPath: process.execPath, isPackaged: app.isPackaged, arch: process.arch, pid: process.pid },
     dialogs: {
       ask: async ({ message, detail, buttons }) => {
@@ -272,9 +281,10 @@ app.whenReady().then(async () => {
   diagnostics.watchExtensions(extensionHost);
   open();
   if (selfTest) {
-    const ok = browser.windowCount() > 0;
-    console.log(ok ? `T-Agent Browser self-test: ok (app ${app.getVersion()}, electron ${process.versions.electron}, chrome ${process.versions.chrome})` : 'T-Agent Browser self-test: FAILED, no window');
-    app.exit(ok ? 0 : 1);
+    // The data name is checked in every built app: another one would start on an empty profile without the keychain key.
+    const problem = browser.windowCount() === 0 ? 'no window' : app.getName() !== DATA_NAME ? `the app is named "${app.getName()}", expected "${DATA_NAME}"` : '';
+    console.log(problem ? `T-Browser self-test: FAILED, ${problem}` : `T-Browser self-test: ok (app ${app.getVersion()}, electron ${process.versions.electron}, chrome ${process.versions.chrome})`);
+    app.exit(problem ? 1 : 0);
     return;
   }
   // Item 1.6: links from other programs and documents from Finder, queued until now.

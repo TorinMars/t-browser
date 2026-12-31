@@ -1,4 +1,4 @@
-// T-Agent Browser: the right click menus (page, tab, tab list, bookmarks bar) as pure templates, pinned tabs in the tab list and the session file,
+// T-Browser: the right click menus (page, tab, tab list, bookmarks bar) as pure templates, pinned tabs in the tab list and the session file,
 // the "view source" address rule, the chosen save path of a download and the labels' translation. "Menus" in docs/design/browser-app-shell.md.
 const test = require('node:test');
 const assert = require('node:assert/strict');

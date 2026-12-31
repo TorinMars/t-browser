@@ -1,4 +1,4 @@
-// T-Agent Browser, the Chrome Web Store (the parts that need no Electron): the verification of a CRX3 package, the store page address, the
+// T-Browser, the Chrome Web Store (the parts that need no Electron): the verification of a CRX3 package, the store page address, the
 // download and the update check against a fake network, what an extension asks for and when an update asks for more, and the store entry with
 // its rollback. The keys are made here; the publisher key reaches the verifier only as a function argument.
 // "Chrome Web Store install and updates" in docs/design/browser-app-extensions.md.

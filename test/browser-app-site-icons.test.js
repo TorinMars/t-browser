@@ -1,4 +1,4 @@
-// T-Agent Browser: the stored site icons without Electron: the store, the rules of fetching, which pages count, the request of the pages, clearing,
+// T-Browser: the stored site icons without Electron: the store, the rules of fetching, which pages count, the request of the pages, clearing,
 // and where the main process puts an icon into what it hands on. "Site icons" in docs/design/browser-app-data.md.
 const test = require('node:test');
 const assert = require('node:assert/strict');

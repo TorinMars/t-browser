@@ -1,5 +1,5 @@
 'use strict';
-// Item 2.2: the bridge client of T-Agent Browser, the app's side of the v1 wire of services/browser-bridge.js (the extension's side is
+// Item 2.2: the bridge client of T-Browser, the app's side of the v1 wire of services/browser-bridge.js (the extension's side is
 // extensions/chrome/background.js). "Built: the bridge client (item 2.2)" in docs/design/browser-app-engine-connection.md.
 //   - pairs (the pairing file of the data home, or a typed code) and keeps the token in the profile folder (pairing.js);
 //   - connects to ws(s)://127.0.0.1:<port>/api/browser-ext/ws with the Origin t-agent-browser://app, says `hello` and waits for `welcome`;
@@ -23,7 +23,7 @@ const STATES = Object.freeze(['not-paired', 'no-engine', 'connecting', 'online',
 //   dataHome   () => the folder of the engine's data (resolved at each use, so a changed preference or a new TAGENT_HOME is honoured)
 function createBridge({
   WebSocketImpl = globalThis.WebSocket, fs, fetchImpl = globalThis.fetch, dataHome, tokenStore, dispatch,
-  methods = [], features = [], name = 'T-Agent Browser', version = null, userAgent = null, onState = () => {}, onWelcome = () => {},
+  methods = [], features = [], name = 'T-Browser', version = null, userAgent = null, onState = () => {}, onWelcome = () => {},
   // Item 2.5: the handovers to tell the engine in the hello, `approval.answer`, `rules.changed`, and the end of a connection.
   getHandovers = () => [], onApprovalAnswer = () => {}, onRulesChanged = () => {}, onDisconnect = () => {},
   timers = { setTimeout, clearTimeout, setInterval, clearInterval }, random = Math.random, now = Date.now, log = () => {},
@@ -123,7 +123,7 @@ function createBridge({
       startFileWatch();
       return;
     }
-    if (code === CLOSE.PROTOCOL) { setState({ status: 'unsupported', error: 'This T-Agent speaks another protocol: update T-Agent or T-Agent Browser' }); return; }
+    if (code === CLOSE.PROTOCOL) { setState({ status: 'unsupported', error: 'This T-Agent speaks another protocol: update T-Agent or T-Browser' }); return; }
     setState({ status: state.status === 'online' || state.status === 'connecting' ? 'refused' : state.status, error: code === CLOSE.REPLACED ? 'Another copy of this browser connected with the same pairing' : 'The connection to T-Agent closed' });
     scheduleReconnect(code === CLOSE.REPLACED ? 5_000 : 0);
   }

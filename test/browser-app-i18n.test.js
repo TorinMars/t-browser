@@ -1,4 +1,4 @@
-// T-Agent Browser: the app's own Chinese dictionary (i18n/zh.js) and its place in the built one (ui/dist/i18n.js). "Language" in
+// T-Browser: the app's own Chinese dictionary (i18n/zh.js) and its place in the built one (ui/dist/i18n.js). "Language" in
 // docs/design/browser-app-shell.md.
 const test = require('node:test');
 const assert = require('node:assert/strict');

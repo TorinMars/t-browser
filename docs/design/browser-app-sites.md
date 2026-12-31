@@ -1,4 +1,4 @@
-# T-Agent Browser: what websites may do, failed pages and clearing data
+# T-Browser: what websites may do, failed pages and clearing data
 
 Part of the design index in [DESIGN.md](../../DESIGN.md). The app is the root of this repository; see [browser-app.md](browser-app.md).
 

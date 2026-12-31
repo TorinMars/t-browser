@@ -1,4 +1,4 @@
-# T-Agent Browser: the bubble layer, page info, the bookmark bubble, tab search and the address suggestions
+# T-Browser: the bubble layer, page info, the bookmark bubble, tab search and the address suggestions
 
 Items 5 to 8 of [chrome-parity.md](chrome-parity.md): boxes that lie over the page, as in Chrome. The layer, page info and the bookmark
 bubble were built in v3.4.0, tab search and the suggestions in v3.5.0. The permission gate's

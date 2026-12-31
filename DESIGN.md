@@ -1,4 +1,4 @@
-# T-Agent Browser: design
+# T-Browser: design
 
 | Document | What it covers |
 |---|---|

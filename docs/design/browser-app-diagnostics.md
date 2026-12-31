@@ -1,4 +1,4 @@
-# T-Agent Browser: diagnostics
+# T-Browser: diagnostics
 
 > Part of the T-Agent design document. The index of all parts is [DESIGN.md](../../DESIGN.md). The app: [browser-app.md](browser-app.md).
 

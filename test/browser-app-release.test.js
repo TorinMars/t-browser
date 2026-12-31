@@ -106,7 +106,7 @@ if (argv[1] === 'view') { try { process.stdout.write(fs.readFileSync(${JSON.stri
       release.publish({ root: dir, version: '3.1.0', note: 'A note', log: () => {} });
       return fs.readFileSync(calls, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)).slice(1);
     };
-    assert.deepEqual(run(null), [['release', 'create', 'v3.1.0', '--repo', 'TorinMars/t-browser', '--verify-tag', '--title', 'T-Agent Browser 3.1.0', '--notes', 'A note']]);
+    assert.deepEqual(run(null), [['release', 'create', 'v3.1.0', '--repo', 'TorinMars/t-browser', '--verify-tag', '--title', 'T-Browser 3.1.0', '--notes', 'A note']]);
     assert.deepEqual(run({ isDraft: true }), [['release', 'edit', 'v3.1.0', '--repo', 'TorinMars/t-browser', '--draft=false']]);
     assert.deepEqual(run({ isDraft: false }), []);
   } finally {

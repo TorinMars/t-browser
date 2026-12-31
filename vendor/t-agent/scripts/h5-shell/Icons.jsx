@@ -193,6 +193,8 @@ PATHS.noteShrink = 'M881.7 187.4l-45.1-45.1a8.03 8.03 0 00-11.3 0L667.8 299.9l-5
 // SELF-DRAWN ICONS. Used only where the library has no clearly recognisable icon (see "UI icons" in AGENTS.md). Drawn on a 24 grid as outlines
 // (stroke 1.5, round caps and joins, no fill), so they match the weight of the library icons at 22px. They use the standard keyboard symbols.
 export const DRAWN = {
+  // The Keyboard app (T-Input): a keyboard with its keys and space bar. The library has no keyboard icon in this repository.
+  keyboard: 'M3 6.5h18v11H3z M6.5 10h.01 M10 10h.01 M13.5 10h.01 M17 10h.01 M8 14h8',
   // Claude chat (the library's bulb, robot, unordered-list and layout icons are not in this repository; drawn on the same grid): a run command, a
   // thought, a sub-agent, a to-do list, the side panel, the command slash, send and jump down; the status row's git branch.
   branch: 'M7 4.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z M7 15.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z M17 6.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z M7 8.5v7 M17 10.5c0 3.5-4 3-10 5',
@@ -202,6 +204,8 @@ export const DRAWN = {
   // Translate (a reply of the chat): a Chinese character (a dot, a bar and two crossing strokes) and a capital A. The library's icon for it is not in
   // this repository.
   translate: 'M3 6h10 M8 3.5V6 M10.5 6c-1 4-3.8 7-7.5 8.5 M5.5 6c.9 3.8 3.3 6.7 7 8 M12.5 20.5l4.25-9.5 4.25 9.5 M14 17.2h5.5',
+  // Fork a chat: one line that becomes two.
+  fork: 'M7 4.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z M17 4.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z M12 15.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z M7 8.5v1a3 3 0 0 0 3 3h4a3 3 0 0 0 3-3v-1 M12 12.5v3',
   chatList: 'M9 6.5h11 M9 12h11 M9 17.5h11 M4 6.5h1 M4 12h1 M4 17.5h1',
   sidePanel: 'M4 5h16v14H4z M14.5 5v14',
   slash: 'M4.5 4.5h15v15h-15z M14 8l-4 8',
@@ -250,9 +254,9 @@ export const DRAWN = {
   noteCodeBlock: 'M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M10 9l-3 3 3 3 M14 9l3 3-3 3',
   // The drag strip of the floating window "Keys and tools" (FloatKeys.jsx): six dots in two columns. The library has no grip.
   grip: 'M9 6.5h.01 M15 6.5h.01 M9 12h.01 M15 12h.01 M9 17.5h.01 M15 17.5h.01',
-  // The bookmark star of a page that is bookmarked (T-Agent Browser, t-browser ui/): the star shape drawn filled (`FILLED` below). The library's star is the outline.
+  // The bookmark star of a page that is bookmarked (T-Browser, t-browser ui/): the star shape drawn filled (`FILLED` below). The library's star is the outline.
   starFilled: 'M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7L12 16.8 6.9 19.5l1-5.7-4.1-4 5.7-.8z',
-  // The address field's lock (T-Agent Browser, t-browser ui/): a padlock. The library has no padlock in this weight.
+  // The address field's lock (T-Browser, t-browser ui/): a padlock. The library has no padlock in this weight.
   lock: 'M6.5 10.5h11a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-7.5a1 1 0 0 1 1-1z M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5 M12 14v2.5',
 };
 

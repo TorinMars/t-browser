@@ -149,7 +149,7 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
       minWidth: 480,
       minHeight: 320,
       show: !headless && !inactive,
-      title: 'T-Agent Browser',
+      title: 'T-Browser',
       ...titleBarOptions(process.platform),
       backgroundColor: isPrivate ? PRIVATE_BACKGROUND : BACKGROUND,
       webPreferences: {
@@ -250,7 +250,7 @@ function createBrowser({ session, userDataDir, headless = false, saveDelayMs = 4
     const windowId = nextWindowId++;
     const win = new BrowserWindow({
       ...BACKGROUND_SIZE, show: false, focusable: false, fullscreenable: false, skipTaskbar: true, hiddenInMissionControl: true,
-      title: 'T-Agent Browser', backgroundColor: BACKGROUND,
+      title: 'T-Browser', backgroundColor: BACKGROUND,
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false },
     });
     const shell = { id: windowId, win, private: false, background: true, lastKeyAt: 0, ready: Promise.resolve() };

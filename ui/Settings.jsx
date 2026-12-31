@@ -124,7 +124,7 @@ export function Settings({ api }) {
             </Row>
             <SwitchRow id="bookmarksBarRow" primary="Show the bookmarks bar" checked={state.bookmarksBar} onChange={value => set('bookmarksBar', value)} />
             <Row id="defaultBrowserRow" primary="Default browser"
-              secondary={state.defaultBrowser === true ? 'T-Agent Browser is the default browser' : state.defaultBrowser === false ? 'T-Agent Browser is not the default browser' : undefined}>
+              secondary={state.defaultBrowser === true ? 'T-Browser is the default browser' : state.defaultBrowser === false ? 'T-Browser is not the default browser' : undefined}>
               {state.defaultBrowser !== true && <Button id="makeDefault" variant="outlined" onClick={() => run(api.settings.makeDefault())}>Make default</Button>}
             </Row>
           </Section>

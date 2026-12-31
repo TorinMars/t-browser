@@ -1,4 +1,4 @@
-// T-Agent Browser, "Check for Updates…" (main/updater.js): the flow with a faked process runner and dialogs in temporary folders, and the swap
+// T-Browser, "Check for Updates…" (main/updater.js): the flow with a faked process runner and dialogs in temporary folders, and the swap
 // helper run with /bin/sh on folders of the test. No network, no Electron, no real install folder. "Updating from the app" in
 // docs/design/browser-app-updates.md.
 const test = require('node:test');
@@ -26,14 +26,14 @@ const AUTHORITY = `Authority=${updater.IDENTITY_NAME}\n`;
 // A computer with an installed app of version 1.0.0 and an origin/main of `remote`.
 function setup(t, { remote = '1.1.0', answers = [], node = true, git = true, buildFails = false, installedSigned = false, identity = true, builtSigned = installedSigned, packaged = true } = {}) {
   const root = temporary(t);
-  const app = path.join(root, 'Applications', 'T-Agent Browser.app');
+  const app = path.join(root, 'Applications', 'T-Browser.app');
   bundle(app, 'old');
   const home = path.join(root, 'home');
   const bin = path.join(home, '.nvm', 'versions', 'node', 'v24.1.0', 'bin');
   if (node) { fs.mkdirSync(bin, { recursive: true }); fs.writeFileSync(path.join(bin, 'node'), ''); fs.writeFileSync(path.join(bin, 'npm'), ''); }
   const dir = path.join(root, 'updater');
   const source = path.join(dir, 'source');
-  const built = path.join(source, 'dist', 'T-Agent Browser.app');
+  const built = path.join(source, 'dist', 'T-Browser.app');
   const calls = [];
   const asked = [];
   const helpers = [];
@@ -62,7 +62,7 @@ function setup(t, { remote = '1.1.0', answers = [], node = true, git = true, bui
   };
   const instance = updater.createUpdater({
     dir, home, run, env: { PATH: '/usr/bin:/bin', SHELL: '/bin/zsh' },
-    info: { version: '1.0.0', execPath: path.join(app, 'Contents', 'MacOS', 'T-Agent Browser'), isPackaged: packaged, arch: 'arm64', pid: 4242 },
+    info: { version: '1.0.0', execPath: path.join(app, 'Contents', 'MacOS', 'T-Browser'), isPackaged: packaged, arch: 'arm64', pid: 4242 },
     dialogs: { ask: async question => { asked.push(question); return answers.shift() ?? 0; }, showLog: file => shown.push(file) },
     quit: () => { quits += 1; },
     changed: () => states.push(instance.state()),
@@ -94,7 +94,7 @@ test('newer: asks, builds in its own checkout, and on Restart and Update stages 
   assert.deepEqual(s.ran('npm')[0].args, ['ci', '--include=dev']);
   assert.equal(s.ran('npm')[0].cwd, path.join(s.dir, 'source'));
   const build = s.ran('node').at(-1);
-  assert.deepEqual(build.args, [path.join(s.dir, 'source', 'scripts', 'build-browser-app.js'), '--arch', 'arm64']);
+  assert.deepEqual(build.args, [path.join(s.dir, 'source', 'scripts', 'build-browser-app.js'), '--arch', 'arm64', '--for-updater']);
   // The login shell's proxy reaches the tools, its other variables do not.
   assert.equal(build.env.ELECTRON_GET_USE_PROXY, '1');
   assert.equal(build.env.GLOBAL_AGENT_HTTPS_PROXY, 'http://proxy.test:1');
@@ -202,9 +202,9 @@ test('the certificate name is the one of the certificate script', () => {
 
 function swap(t, { pid, brokenMove = false, tries = '4' } = {}) {
   const root = temporary(t);
-  const dest = path.join(root, 'T-Agent Browser.app');
-  const staged = path.join(root, '.T-Agent Browser.app.update');
-  const old = path.join(root, '.T-Agent Browser.app.old-1');
+  const dest = path.join(root, 'T-Browser.app');
+  const staged = path.join(root, '.T-Browser.app.update');
+  const old = path.join(root, '.T-Browser.app.old-1');
   bundle(dest, 'old');
   bundle(staged, 'new');
   const log = path.join(root, 'update.log');

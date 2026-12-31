@@ -1,4 +1,4 @@
-// Item 2.5: the permission gate's screens in the real T-Agent Browser (Electron, headless) paired with a real T-Agent bridge server that
+// Item 2.5: the permission gate's screens in the real T-Browser (Electron, headless) paired with a real T-Agent bridge server that
 // lists `approval`. It checks that a click that is not the agent's does not reach the page of a tab a session has, that a risky click waits for the
 // person and runs after "Allow once" in the overlay's dialog (and not after "Deny"), the banner and the panel, and take over and hand back.
 // "Built: the permission gate's UI (item 2.5)" in docs/design/browser-app-engine-connection.md. The app runs with its own TAGENT_HOME and profile
@@ -30,7 +30,7 @@ const PAGE = `<!doctype html><title>Gate page</title>
 <button id="pay" style="position:absolute;left:20px;top:130px;width:120px;height:40px" onclick="document.getElementById('out').textContent = 'paid'">Pay now</button>
 <p id="out" style="position:absolute;left:20px;top:190px">idle</p><script>window.n = 0;</script>`;
 
-test('the gate in T-Agent Browser: the cover, an approval round trip over the wire, take over and hand back', { timeout: 150000 }, async t => {
+test('the gate in T-Browser: the cover, an approval round trip over the wire, take over and hand back', { timeout: 150000 }, async t => {
   const reason = skipReason() || skipTAgent;
   if (reason) { t.skip(reason); return; }
   const { _electron } = require('playwright');

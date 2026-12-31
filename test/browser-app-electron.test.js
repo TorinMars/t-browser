@@ -1,4 +1,4 @@
-// Starts the real T-Agent Browser (Electron) with no window shown and no Dock icon (TAGENT_BROWSER_HEADLESS=1), drives it through
+// Starts the real T-Browser (Electron) with no window shown and no Dock icon (TAGENT_BROWSER_HEADLESS=1), drives it through
 // Playwright's Electron launcher and checks the skeleton of item 1.1: tabs, the address field's navigation, back and forward, the window.open
 // policy, the process-model flags and the denied permissions; and the tab and window model of item 1.2: reordering, a tab out to a new window and
 // between windows, the closed-tab stack, and the session that comes back after a crash and after a quit; item 1.3: the menu bar, zoom and find; and
@@ -61,7 +61,7 @@ async function until(read, ok, what, ms = 15000) {
   assert.fail(`timed out waiting for ${what}; last value: ${JSON.stringify(value)}`);
 }
 
-test('T-Agent Browser skeleton: tabs, navigation, window.open policy, process model, denied permissions', { timeout: 120000 }, async t => {
+test('T-Browser skeleton: tabs, navigation, window.open policy, process model, denied permissions', { timeout: 120000 }, async t => {
   const reason = skipReason();
   if (reason) { t.skip(reason); return; }
   const { _electron } = require('playwright');
@@ -186,7 +186,7 @@ test('T-Agent Browser skeleton: tabs, navigation, window.open policy, process mo
       });
       assert.deepEqual(win.buttons, { x: 13, y: 13 });
       assert.equal(win.outer, win.inner, 'no title bar above the page');
-      assert.equal(win.title, 'T-Agent Browser');
+      assert.equal(win.title, 'T-Browser');
       const strip = () => ui.evaluate(() => {
         const style = node => getComputedStyle(node);
         const node = document.getElementById('strip');
@@ -273,7 +273,7 @@ test('T-Agent Browser skeleton: tabs, navigation, window.open policy, process mo
 
 
 // Item 1.2: windows, moving tabs, the closed-tab stack and the session file, with one profile folder shared by the launches of this test.
-test('T-Agent Browser tabs and windows: reorder, a tab to a new window and between windows, reopen a closed tab, restore after a crash and after a quit', { timeout: 240000 }, async t => {
+test('T-Browser tabs and windows: reorder, a tab to a new window and between windows, reopen a closed tab, restore after a crash and after a quit', { timeout: 240000 }, async t => {
   const reason = skipReason();
   if (reason) { t.skip(reason); return; }
   const { _electron } = require('playwright');
@@ -483,7 +483,7 @@ test('T-Agent Browser tabs and windows: reorder, a tab to a new window and betwe
 
 // Item 1.3: the menu bar, per-site zoom that survives a restart, and Find in page. Menu items are triggered by id (the headless app has no
 // keyboard focus, and a native menu cannot be clicked from Playwright); the accelerators themselves are checked in test/browser-app-menu.test.js.
-test('T-Agent Browser menu: top-level menus, zoom remembered per site across a restart, Find in page', { timeout: 120000 }, async t => {
+test('T-Browser menu: top-level menus, zoom remembered per site across a restart, Find in page', { timeout: 120000 }, async t => {
   const reason = skipReason();
   if (reason) { t.skip(reason); return; }
   const { _electron } = require('playwright');

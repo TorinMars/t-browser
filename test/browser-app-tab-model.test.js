@@ -1,4 +1,4 @@
-// The pure logic of T-Agent Browser's tabs (main/tab-model.js): the address field, the window.open decision and the tab list.
+// The pure logic of T-Browser's tabs (main/tab-model.js): the address field, the window.open decision and the tab list.
 // It has no Electron import, so it runs everywhere. The IPC surface and the process-model flags are checked against the source text of the
 // Electron files, which only load inside Electron (test/browser-app-electron.test.js runs the real app). "Phase plan" 1.1 in docs/design/browser-app.md.
 const test = require('node:test');

@@ -1,5 +1,5 @@
 'use strict';
-// The browsing history of T-Agent Browser (item 1.5): a SQLite file `history.sqlite` in the app's userData folder.
+// The browsing history of T-Browser (item 1.5): a SQLite file `history.sqlite` in the app's userData folder.
 // SQLite comes from `node:sqlite`, the module built into Node 22.5+ and into Electron 45's Node 24: nothing to install and no native add-on to
 // rebuild against Electron's ABI (better-sqlite3, which the T-Agent server uses, would need an electron-rebuild step per Electron version).
 // The tests open it in a plain Node 24 with ':memory:' or a temporary file. No Electron import here.

@@ -1,4 +1,4 @@
-// Starts the real T-Agent Browser (Electron, headless, a temporary profile) and checks the stored site icons: a visit stores the icon, the browser's
+// Starts the real T-Browser (Electron, headless, a temporary profile) and checks the stored site icons: a visit stores the icon, the browser's
 // pages and the History menu show it, a private visit stores and fetches nothing for the profile, the icon goes with the site's last history
 // entry, and clearing all time removes what has no bookmark. "Site icons" in docs/design/browser-app-data.md. Part of `npm run test:electron`.
 const test = require('node:test');

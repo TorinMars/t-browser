@@ -1,5 +1,5 @@
 'use strict';
-// Makes the icon of T-Agent Browser: scales the master picture icon.png down to the ten PNG files of an .iconset (no tool beyond Node: PNG is read
+// Makes the icon of T-Browser: scales the master picture icon.png down to the ten PNG files of an .iconset (no tool beyond Node: PNG is read
 // and written here with zlib), for scripts/build-browser-app.js, which turns the folder into AppIcon.icns with `iconutil -c icns`. Same file
 // names as the Mac app's icon (ICON_FILES of scripts/build-mac-app.js).
 // The source of the picture is icon.svg (the owner's drawing, a rounded square that fills its 1024px box). icon.png is that SVG rendered by

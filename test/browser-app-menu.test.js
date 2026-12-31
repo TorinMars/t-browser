@@ -1,4 +1,4 @@
-// T-Agent Browser, item 1.3: the menu template (every item, its role or action and its accelerator), the dispatcher that turns an action into
+// T-Browser, item 1.3: the menu template (every item, its role or action and its accelerator), the dispatcher that turns an action into
 // work on the focused window (with fakes, no Electron), the per-site zoom store and the page-tool IPC surface. "Menu and shortcuts" in docs/design/browser-app-shell.md.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -16,7 +16,7 @@ const byId = id => items.find(item => item.id === id);
 const withAccelerator = items.filter(item => item.accelerator);
 
 test('the top-level menus, in the usual Mac order', () => {
-  assert.deepEqual(template.map(menu => menu.label), ['T-Agent Browser', 'File', 'Edit', 'View', 'History', 'Bookmarks', 'Window', 'Help']);
+  assert.deepEqual(template.map(menu => menu.label), ['T-Browser', 'File', 'Edit', 'View', 'History', 'Bookmarks', 'Window', 'Help']);
 });
 
 test('every item has a unique id and either a role, an action, or a submenu; labels are English', () => {

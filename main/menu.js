@@ -1,11 +1,12 @@
 'use strict';
-// The Mac menu bar of T-Agent Browser (item 1.3, "Menu and shortcuts" in docs/design/browser-app-shell.md).
+// The Mac menu bar of T-Browser (item 1.3, "Menu and shortcuts" in docs/design/browser-app-shell.md).
 // Three layers, so almost all of it is testable without Electron (test/browser-app-menu.test.js):
 //   1. buildTemplate(): the menu as plain data. Each item has an id, a label, an accelerator and either a standard `role` or an `action` name.
 //      No Electron import happens in this layer.
 //   2. createDispatcher(deps): turns an action name into work on the focused browser window, through small injected objects
 //      (the tabs of the window, the active tab's web contents, the zoom store, a way to tell the UI). Also pure.
 //   3. installMenu(): the thin Electron part: builds the Menu from the template and sends every click to the dispatcher.
+const { APP_NAME } = require('./app-name');
 const { hostOf, stepZoom, createPrivateZoom, DEFAULT_ZOOM } = require('./zoom-store');
 const { isFileUrl } = require('./local-files');
 const { NEW_TAB_URL } = require('./tab-model');
@@ -65,7 +66,7 @@ function updateItem(state) {
 }
 
 // The menu as data. Item fields: id (unique), label, accelerator, role | action (+ args), hidden, type: 'separator', submenu.
-function buildTemplate({ appName = 'T-Agent Browser', closedTabs = [], visited = [], updateState = 'idle' } = {}) {
+function buildTemplate({ appName = APP_NAME, closedTabs = [], visited = [], updateState = 'idle' } = {}) {
   const sep = id => ({ id, type: 'separator' });
   const tabByNumber = [1, 2, 3, 4, 5, 6, 7, 8].map(n => twin(`selectTab${n}`, `CmdOrCtrl+${n}`, 'selectTab', [n - 1]));
   return addTabItems([
@@ -76,7 +77,7 @@ function buildTemplate({ appName = 'T-Agent Browser', closedTabs = [], visited =
         sep('sepAppSettings'),
         { id: 'settings', label: 'Settings\u2026', accelerator: 'CmdOrCtrl+,', action: 'openSettings' }, // tagent-browser://settings
         { id: 'siteSettings', label: 'Site Settings\u2026', action: 'siteSettings' }, // tagent-browser://site-settings (site-host.js)
-        { id: 'makeDefaultBrowser', label: 'Make T-Agent Browser the Default Browser\u2026', action: 'makeDefaultBrowser' }, // item 1.6
+        { id: 'makeDefaultBrowser', label: 'Make T-Browser the Default Browser\u2026', action: 'makeDefaultBrowser' }, // item 1.6
         { id: 'importChrome', label: 'Import from Chrome\u2026', action: 'openImport' }, // item E.2: tagent-browser://import
         sep('sepAppServices'),
         { id: 'services', label: 'Services', role: 'services' },

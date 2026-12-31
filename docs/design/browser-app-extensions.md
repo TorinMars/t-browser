@@ -1,4 +1,4 @@
-# T-Agent Browser: Chrome extension support
+# T-Browser: Chrome extension support
 
 > Part of the T-Agent design document. The index of all parts is [DESIGN.md](../../DESIGN.md).
 

@@ -1,4 +1,4 @@
-// Starts the real T-Agent Browser (Electron, headless, a temporary profile) and checks what a private window keeps and does not keep.
+// Starts the real T-Browser (Electron, headless, a temporary profile) and checks what a private window keeps and does not keep.
 // "Private windows" in docs/design/browser-app-private.md. Part of `npm run test:electron`.
 const test = require('node:test');
 const assert = require('node:assert/strict');

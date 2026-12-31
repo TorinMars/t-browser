@@ -1,4 +1,4 @@
-// The pure logic of the chrome UI of T-Agent Browser (item 1.4, ui/model.mjs): the tab list as a reducer over the main process's
+// The pure logic of the chrome UI of T-Browser (item 1.4, ui/model.mjs): the tab list as a reducer over the main process's
 // events, the address field's display rules, the lock state, the zoom label and where a dragged tab lands.
 const test = require('node:test');
 const assert = require('node:assert/strict');

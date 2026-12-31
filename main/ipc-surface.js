@@ -161,7 +161,7 @@ const SETTINGS_CHANNELS = Object.freeze({
   set: 'settings:set',              // (key, value)             one of language, startup, searchSuggestions, downloads.askEachTime, defaultZoom, bookmarksBar, diagnostics.enabled, debugLog.enabled
   chooseFolder: 'settings:choose-folder', // ()                  the native folder dialog for downloads
   resetFolder: 'settings:reset-folder',   // ()                  back to the Downloads folder
-  makeDefault: 'settings:make-default',   // ()                  "Make T-Agent Browser the default browser"
+  makeDefault: 'settings:make-default',   // ()                  "Make T-Browser the default browser"
   openPairing: 'settings:open-pairing',   // ()                  the T-Agent Connection window
   copyDebugLog: 'settings:copy-debug-log', // ()                 { ok, copied }: the last 200 lines of the debug log to the clipboard
   showDebugLog: 'settings:show-debug-log', // ()                 shows the log's file in Finder

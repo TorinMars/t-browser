@@ -1,4 +1,4 @@
-// T-Agent Browser, item 1.5: bookmarks, history, downloads, address suggestions and the data requests, as pure logic (no Electron).
+// T-Browser, item 1.5: bookmarks, history, downloads, address suggestions and the data requests, as pure logic (no Electron).
 // History uses node:sqlite in plain Node. "Bookmarks", "History", "Downloads" and "Data host" in docs/design/browser-app-data.md.
 const test = require('node:test');
 const assert = require('node:assert/strict');

@@ -1,4 +1,4 @@
-// The pure logic of T-Agent Browser's toolbar and daily use: the settings schema, the language choice, inline completion, what may be sent for
+// The pure logic of T-Browser's toolbar and daily use: the settings schema, the language choice, inline completion, what may be sent for
 // search suggestions, the parsers of the engines' answers, the file types that are not opened, the most visited sites, the native menus and the
 // downloads that show a dialog or not. No Electron, no network. docs/design/browser-app-shell.md and browser-app-data.md.
 const test = require('node:test');

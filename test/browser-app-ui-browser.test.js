@@ -1,4 +1,4 @@
-// The chrome UI of T-Agent Browser (item 1.4, ui/, bundled by scripts/build-browser-ui.js) in real Chromium with a fake
+// The chrome UI of T-Browser (item 1.4, ui/, bundled by scripts/build-browser-ui.js) in real Chromium with a fake
 // window.tagentBrowser (the preload of the app, main/preload.js) that records every request and lets the test send events.
 // Checks: the committed bundle is fresh; the tabs, the active one, select, close (button and middle click), new tab, reorder by dragging (move());
 // the address field (shows the address, Enter navigates, Escape reverts, the lock states), Back / Forward / Reload / Stop, the zoom indicator (shown
