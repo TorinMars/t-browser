@@ -56,3 +56,4 @@ are files of [t-agent](https://github.com/TorinMars/t-agent).
 - **3.9.3** (2026-12-30): New app icon from the owner's drawing
 - **3.9.4** (2026-12-30): New app icon: the earth with a ring
 - **3.9.5** (2026-12-30): New app icon: the earth on a light background
+- **3.10.0** (2026-12-31): The app is now called T-Browser: the bundle, menus, windows and texts; the profile, cookies, saved logins and the default browser setting stay, and an installed T-Agent Browser renames itself at the first start after the update
