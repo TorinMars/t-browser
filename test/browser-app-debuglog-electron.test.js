@@ -1,4 +1,4 @@
-// The debug log in the real T-Agent Browser (Electron, headless): off by default and then nothing is installed or written; on, the
+// The debug log in the real T-Browser (Electron, headless): off by default and then nothing is installed or written; on, the
 // passkey observer is in the page before a made-up extension replaces navigator.credentials, the page gets exactly what it would get without it,
 // the lines are in the local files only (not in the diagnostics' waiting file) and switching off removes them. "The debug log" in
 // docs/design/browser-app-diagnostics.md. All values are made up; no real authenticator is asked (the one call that reaches the browser's own
@@ -40,7 +40,7 @@ const call = (op, extra) => `navigator.credentials.${op}({ publicKey: Object.ass
     user: { id: new Uint8Array([1, 2, 3]), name: 'made-up-user', displayName: 'Made Up' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }] }, ${extra}) })
   .then(value => ({ ok: true, same: Boolean(window.__probe) && window.__probe.answers.includes(value) }), error => ({ ok: false, name: error.name }))`;
 
-test('T-Agent Browser writes its debug log only while the person has it on', { timeout: 150000 }, async t => {
+test('T-Browser writes its debug log only while the person has it on', { timeout: 150000 }, async t => {
   const reason = skipReason();
   if (reason) { t.skip(reason); return; }
   const { _electron } = require('playwright');

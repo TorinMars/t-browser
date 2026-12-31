@@ -1,4 +1,4 @@
-// The browser's own pages of T-Agent Browser (item 1.5): tagent-browser://downloads, history, bookmarks and settings (ui/internal-entry.jsx, built into
+// The browser's own pages of T-Browser (item 1.5): tagent-browser://downloads, history, bookmarks and settings (ui/internal-entry.jsx, built into
 // ui/dist/internal.js) in real Chromium with a fake window.tagentBrowser (the internal preload of the app, main/internal-preload.js) that
 // keeps a small in-memory copy of the data and records every request. The page picks itself by the host name of its address; the test serves the built
 // files from http://downloads/, http://history/ and http://bookmarks/ (page.route) without the CSP tag, which only allows the tagent-browser: scheme.

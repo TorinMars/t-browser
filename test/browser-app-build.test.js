@@ -1,4 +1,4 @@
-// scripts/build-browser-app.js and scripts/browser-app-cert.js: packaging, signing and installing T-Agent Browser.app ("Packaging status (item 1.7)"
+// scripts/build-browser-app.js and scripts/browser-app-cert.js: packaging, signing and installing T-Browser.app ("Packaging status (item 1.7)"
 // in docs/design/browser-app.md).
 // - Everywhere: a fake packager (writes the files the real one would) and fake security / codesign / plutil / iconutil / lipo / ditto / xattr (small
 //   Node scripts in a temporary folder that record their argv) check the plan of steps, the signing choice (certificate or ad hoc), the Info.plist
@@ -27,8 +27,8 @@ fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ tool: path.basename(pro
 const FAKE_EXE = `
 const argv = process.argv.slice(2);
 require('fs').appendFileSync(process.env.FAKE_LOG, JSON.stringify({ tool: 'app', argv, headless: process.env.TAGENT_BROWSER_HEADLESS, profile: process.env.TAGENT_BROWSER_USER_DATA }) + '\\n');
-if (argv[0] === '--self-test' && !process.env.FAKE_SELF_TEST_FAIL) { console.log('T-Agent Browser self-test: ok (app 9.8.7)'); process.exit(0); }
-if (argv[0] === '--self-test') { console.log('T-Agent Browser self-test: FAILED, no window'); process.exit(1); }
+if (argv[0] === '--self-test' && !process.env.FAKE_SELF_TEST_FAIL) { console.log('T-Browser self-test: ok (app 9.8.7)'); process.exit(0); }
+if (argv[0] === '--self-test') { console.log('T-Browser self-test: FAILED, no window'); process.exit(1); }
 process.exit(9);
 `;
 const FAKE_HELPER = `
@@ -95,7 +95,7 @@ function fixture({ version = '9.8.7' } = {}) {
     log: line => logs.push(line), ...extra, env: { ...env, ...(extra.env || {}) },
   });
   const calls = () => fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
-  return { dir, root, fakes, tmp, env, packs, logs, options, calls, dist: path.join(root, 'dist'), app: path.join(root, 'dist', 'T-Agent Browser.app'), cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
+  return { dir, root, fakes, tmp, env, packs, logs, options, calls, dist: path.join(root, 'dist'), app: path.join(root, 'dist', 'T-Browser.app'), cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
 test('the source hash covers the packaged files, the helper and the files that run during a build', () => {
@@ -128,7 +128,7 @@ test('a build packages, signs ad hoc without the certificate, checks, self-tests
     assert.equal(pack.dir, fx.root);
     assert.equal(pack.out, path.join(fx.dist, '.build-browser-4242', 'out'), 'staged next to the final place, on the same disk');
     assert.deepEqual({ name: pack.name, platform: pack.platform, arch: pack.arch, electronVersion: pack.electronVersion, appBundleId: pack.appBundleId, appVersion: pack.appVersion, buildVersion: pack.buildVersion },
-      { name: 'T-Agent Browser', platform: 'darwin', arch: 'arm64', electronVersion: '45.8.2', appBundleId: 'local.t-agent.browser', appVersion: '9.8.7', buildVersion: '9.8.7' });
+      { name: 'T-Browser', platform: 'darwin', arch: 'arm64', electronVersion: '45.8.2', appBundleId: 'local.t-agent.browser', appVersion: '9.8.7', buildVersion: '9.8.7' });
     assert.equal(pack.appCategoryType, 'public.app-category.productivity');
     assert.equal(pack.osxSign, false, 'packager does not sign; scripts/build-browser-app.js does, once, after packaging');
     assert.equal(pack.asar, true);
@@ -145,7 +145,7 @@ test('a build packages, signs ad hoc without the certificate, checks, self-tests
     for (const file of ['/package.json', '/main/index.js', '/ui/index.html', '/ui/dist/ui.js', '/shared/gate.js', '/shared/recorder-page.js', '/node_modules/electron-chrome-extensions/dist/cjs/index.js', '/node_modules/x/README.md', '/node_modules/x/lib/a.js']) assert.ok(!ignored(file), `${file} is packaged`);
 
     const calls = fx.calls();
-    const staged = path.join(fx.dist, '.build-browser-4242', 'T-Agent Browser.app');
+    const staged = path.join(fx.dist, '.build-browser-4242', 'T-Browser.app');
     assert.deepEqual(calls.filter(call => call.tool === 'security').map(call => call.argv), [['find-identity', '-v', '-p', 'codesigning']]);
     const iconutil = calls.find(call => call.tool === 'iconutil');
     assert.deepEqual([iconutil.argv[0], iconutil.argv[1], path.basename(iconutil.argv[2]), iconutil.argv[3], path.basename(iconutil.argv[4])], ['-c', 'icns', 'AppIcon.iconset', '-o', 'AppIcon.icns']);
@@ -154,7 +154,7 @@ test('a build packages, signs ad hoc without the certificate, checks, self-tests
       ['plutil', '-lint', path.join(staged, 'Contents', 'Info.plist')],
       ['codesign', '--force', '--deep', '--sign', '-', '--timestamp=none', staged],
       ['codesign', '--verify', '--deep', '--strict', staged],
-      ['lipo', '-archs', path.join(staged, 'Contents', 'MacOS', 'T-Agent Browser')],
+      ['lipo', '-archs', path.join(staged, 'Contents', 'MacOS', 'T-Browser')],
     ]);
     // The self-test: the packaged executable, headless, a scratch profile inside the temporary folder (never the real profile).
     const selfTests = calls.filter(call => call.tool === 'app');
@@ -162,14 +162,14 @@ test('a build packages, signs ad hoc without the certificate, checks, self-tests
     assert.deepEqual(selfTests[0].argv, ['--self-test']);
     assert.equal(selfTests[0].headless, '1');
     assert.ok(selfTests[0].profile.startsWith(fx.tmp), 'the self-test never sees the real profile');
-    assert.equal(result.selfTest, 'passed (T-Agent Browser self-test: ok (app 9.8.7))');
+    assert.equal(result.selfTest, 'passed (T-Browser self-test: ok (app 9.8.7))');
     assert.deepEqual(calls.filter(call => call.tool === 'lsregister').map(call => call.argv), [['-u', staged]], 'the self-tested copy is unregistered');
     assert.ok(calls.findIndex(call => call.tool === 'lsregister') > calls.findIndex(call => call.tool === 'app'));
     assert.equal(pack.afterPrune.length, 1);
     assert.deepEqual({ app: result.app, version: result.version, arch: result.arch, signing: result.signing }, { app: fx.app, version: '9.8.7', arch: 'arm64', signing: 'adhoc' });
     // Nothing is left behind.
     assert.deepEqual(fs.readdirSync(fx.tmp), []);
-    assert.deepEqual(fs.readdirSync(fx.dist), ['T-Agent Browser.app']);
+    assert.deepEqual(fs.readdirSync(fx.dist), ['T-Browser.app']);
     assert.ok(fx.logs.at(-1).startsWith(`Built ${fx.app} (9.8.7, arm64, signed ad hoc) in `));
   } finally { fx.cleanup(); }
 });
@@ -207,7 +207,7 @@ test('the version comes from package.json, a second build replaces the first, an
     assert.equal(fx.packs[1].arch, 'x64');
     assert.equal(result.selfTest, 'skipped: this Mac runs arm64');
     assert.ok(!fs.existsSync(path.join(fx.app, 'Contents', 'old-marker')), 'the old bundle is gone');
-    assert.deepEqual(fs.readdirSync(fx.dist), ['T-Agent Browser.app']);
+    assert.deepEqual(fs.readdirSync(fx.dist), ['T-Browser.app']);
     fs.writeFileSync(fx.env.FAKE_LOG, '');
     assert.match((await buildApp(fx.options({ selfTest: false }))).selfTest, /skipped: --no-self-test/);
     assert.equal(fx.calls().filter(call => call.tool === 'app').length, 0);
@@ -223,18 +223,18 @@ test('failures stop the build with a clear message and leave the old bundle and 
       await assert.rejects(buildApp(fx.options({ env })), pattern);
       assert.ok(fs.existsSync(path.join(fx.app, 'Contents', 'old-marker')), 'the old bundle stays');
       assert.deepEqual(fs.readdirSync(fx.tmp), []);
-      assert.deepEqual(fs.readdirSync(fx.dist), ['T-Agent Browser.app'], 'the staging folder is removed');
+      assert.deepEqual(fs.readdirSync(fx.dist), ['T-Browser.app'], 'the staging folder is removed');
     };
     await failing({ FAKE_VERIFY_FAIL: '1' }, /codesign --verify failed: .*invalid signature/);
     fs.writeFileSync(fx.env.FAKE_LOG, '');
-    await failing({ FAKE_SELF_TEST_FAIL: '1' }, /The self-test of the built app failed: T-Agent Browser self-test: FAILED, no window/);
+    await failing({ FAKE_SELF_TEST_FAIL: '1' }, /The self-test of the built app failed: T-Browser self-test: FAILED, no window/);
     assert.equal(fx.calls().filter(call => call.tool === 'lsregister').length, 1, 'unregistered after a failed self-test too');
     await failing({ FAKE_ARCHS: 'x86_64' }, /architecture "x86_64" instead of "arm64"/);
     process.env.FAKE_PACK_FAIL = '1';
     try { await failing({}, /Packaging failed: could not download Electron/); } finally { delete process.env.FAKE_PACK_FAIL; }
     await assert.rejects(buildApp(fx.options({ platform: 'linux' })), /only be built on macOS/);
     await assert.rejects(buildApp(fx.options({ arch: 'ppc' })), /Unknown architecture/);
-    await assert.rejects(buildApp(fx.options({ packager: async () => [] })), /Packaging made no T-Agent Browser\.app/);
+    await assert.rejects(buildApp(fx.options({ packager: async () => [] })), /Packaging made no T-Browser\.app/);
     fs.rmSync(path.join(fx.root, 'main'), { recursive: true });
     await assert.rejects(buildApp(fx.options()), /No app sources/);
     fs.writeFileSync(path.join(fx.root, 'package.json'), '{}');
@@ -268,24 +268,24 @@ test('install copies with ditto into the chosen folder, replaces only this app, 
     const installDir = path.join(fx.dir, 'Applications');
     const logs = [];
     const dest = await installApp({ app, installDir, env: fx.options().env, pid: 77, log: line => logs.push(line) });
-    assert.equal(dest, path.join(installDir, 'T-Agent Browser.app'));
+    assert.equal(dest, path.join(installDir, 'T-Browser.app'));
     assert.ok(fs.existsSync(path.join(dest, 'Contents', '_CodeSignature', 'CodeResources')));
-    assert.deepEqual(fs.readdirSync(installDir), ['T-Agent Browser.app'], 'no temporary copy is left');
+    assert.deepEqual(fs.readdirSync(installDir), ['T-Browser.app'], 'no temporary copy is left');
     const ditto = fx.calls().find(call => call.tool === 'ditto');
-    assert.deepEqual(ditto.argv, [app, path.join(installDir, '.T-Agent Browser.app.install-77')], 'copied next to the final place, then renamed');
+    assert.deepEqual(ditto.argv, [app, path.join(installDir, '.T-Browser.app.install-77')], 'copied next to the final place, then renamed');
     assert.ok(fx.calls().some(call => call.tool === 'xattr' && call.argv.join(' ') === `-dr com.apple.quarantine ${dest}`));
-    assert.match(logs.at(-1), /Installed .*T-Agent Browser\.app/);
+    assert.match(logs.at(-1), /Installed .*T-Browser\.app/);
     assert.equal(logs.filter(line => /quarantine/.test(line)).length, 0, '"No such xattr" is not reported');
     // A second install replaces the first.
     fs.writeFileSync(path.join(dest, 'Contents', 'old-marker'), 'old');
     await installApp({ app, installDir, env: fx.options().env, pid: 78, log: () => {} });
     assert.ok(!fs.existsSync(path.join(dest, 'Contents', 'old-marker')));
-    assert.deepEqual(fs.readdirSync(installDir), ['T-Agent Browser.app']);
+    assert.deepEqual(fs.readdirSync(installDir), ['T-Browser.app']);
     // A failed copy leaves the installed app alone.
     fs.writeFileSync(path.join(dest, 'Contents', 'old-marker'), 'old');
     await assert.rejects(installApp({ app, installDir, env: { ...fx.options().env, FAKE_DITTO_FAIL: '1' }, log: () => {} }), /ditto failed/);
     assert.ok(fs.existsSync(path.join(dest, 'Contents', 'old-marker')));
-    assert.deepEqual(fs.readdirSync(installDir), ['T-Agent Browser.app']);
+    assert.deepEqual(fs.readdirSync(installDir), ['T-Browser.app']);
     // Another app of the same name is not touched.
     fs.writeFileSync(path.join(dest, 'Contents', 'Info.plist'), 'CFBundleIdentifier=com.example.other\n');
     await assert.rejects(installApp({ app, installDir, env: fx.options().env, log: () => {} }), /is not this app \(bundle id "com\.example\.other", expected "local\.t-agent\.browser"\)/);
@@ -294,8 +294,44 @@ test('install copies with ditto into the chosen folder, replaces only this app, 
   } finally { fx.cleanup(); }
 });
 
+test('install removes the app under its old name once the new one is in place, and leaves another app alone', async () => {
+  const fx = fixture();
+  try {
+    const { app } = await buildApp(fx.options());
+    const installDir = path.join(fx.dir, 'Applications');
+    const legacy = path.join(installDir, 'T-Agent Browser.app');
+    const plist = id => { fs.mkdirSync(path.join(legacy, 'Contents'), { recursive: true }); fs.writeFileSync(path.join(legacy, 'Contents', 'Info.plist'), `CFBundleIdentifier=${id}\n`); };
+    const { env, lsregister } = fx.options();
+    plist('local.t-agent.browser');
+    await assert.rejects(installApp({ app, installDir, env: { ...env, FAKE_DITTO_FAIL: '1' }, lsregister, log: () => {} }), /ditto failed/);
+    assert.deepEqual(fs.readdirSync(installDir), ['T-Agent Browser.app'], 'a failed install keeps the old app');
+    await installApp({ app, installDir, env, lsregister, log: () => {} });
+    assert.deepEqual(fs.readdirSync(installDir), ['T-Browser.app']);
+    plist('com.example.other');
+    await installApp({ app, installDir, env, lsregister, log: () => {} });
+    assert.deepEqual(fs.readdirSync(installDir).sort(), ['T-Agent Browser.app', 'T-Browser.app']);
+  } finally { fx.cleanup(); }
+});
+
+test('the build the updater of 3.9.5 starts (no --for-updater, in its checkout) writes the bundle under the old file name', async () => {
+  const fx = fixture();
+  try {
+    const checkout = path.join(fx.dir, 'T-Agent Browser Updater', 'source');
+    fs.mkdirSync(path.dirname(checkout), { recursive: true });
+    fs.cpSync(fx.root, checkout, { recursive: true });
+    const { env, log, arch, root, appDir, ...buildOptions } = fx.options();
+    const run = async argv => {
+      const errors = [];
+      assert.equal(await main(['--arch', 'arm64', ...argv], { env: fx.env, log: () => {}, error: line => errors.push(line), buildOptions: { ...buildOptions, root: checkout, appDir: checkout } }), 0, errors.join('\n'));
+      return fs.readdirSync(path.join(checkout, 'dist'));
+    };
+    assert.deepEqual(await run([]), ['T-Agent Browser.app']);
+    assert.deepEqual(await run(['--for-updater']), ['T-Browser.app'], 'the new updater, and the copy of before is gone');
+  } finally { fx.cleanup(); }
+});
+
 test('main: options, --install-dir builds and installs, errors give exit code 1', async () => {
-  assert.deepEqual(parseArgs([]), { arch: process.arch === 'x64' ? 'x64' : process.arch, install: false, installDir: null, selfTest: true, adHoc: false, help: false });
+  assert.deepEqual(parseArgs([]), { arch: process.arch === 'x64' ? 'x64' : process.arch, install: false, installDir: null, selfTest: true, adHoc: false, help: false, forUpdater: false });
   for (const gone of ['--install-only', '--stage-only', '--finish-only', '--only-if-closed', '--expect-hash']) assert.throws(() => parseArgs([gone]), /Unknown option/, gone);
   assert.equal(parseArgs(['--arch', 'x86_64']).arch, 'x64');
   assert.equal(parseArgs(['--arch=arm64', '--no-self-test', '--ad-hoc']).selfTest, false);
@@ -312,7 +348,7 @@ test('main: options, --install-dir builds and installs, errors give exit code 1'
     delete buildOptions.env; delete buildOptions.log; delete buildOptions.arch;
     const installDir = path.join(fx.dir, 'Apps');
     assert.equal(await main(['--arch', 'arm64', '--install-dir', installDir], { env: fx.env, log: line => out.push(line), error: line => errors.push(line), buildOptions }), 0, errors.join('\n'));
-    assert.ok(fs.existsSync(path.join(installDir, 'T-Agent Browser.app', 'Contents', 'Info.plist')));
+    assert.ok(fs.existsSync(path.join(installDir, 'T-Browser.app', 'Contents', 'Info.plist')));
     assert.ok(fs.existsSync(fx.app));
     assert.equal(await main(['--help'], { log: line => out.push(line) }), 0);
     assert.match(out.at(-1), /--install-dir/);
@@ -396,12 +432,15 @@ test('the icon: ten PNG files of the right sizes with transparent corners, and t
 test('the app has --self-test, the package pins its packager, and dist/ is ignored', () => {
   const index = fs.readFileSync(path.join(ROOT, 'main', 'index.js'), 'utf8');
   assert.match(index, /process\.argv\.includes\('--self-test'\)/);
-  assert.match(index, /T-Agent Browser self-test: ok/);
+  assert.match(index, /T-Browser self-test: ok/);
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.match(pkg.devDependencies['@electron/packager'], /^\d+\.\d+\.\d+$/, 'pinned to one version');
   assert.match(pkg.devDependencies.electron, /^\d+\.\d+\.\d+$/);
   assert.match(fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8'), /^\/dist\/$/m);
   assert.equal(pkg.scripts['build:browser-app'], 'node scripts/build-browser-app.js');
+  // app.getName(): the profile folder and the keychain item of cookies and saved logins hang on it (main/app-name.js).
+  assert.equal(pkg.productName, 'T-Agent Browser');
+  assert.equal(pkg.name, 't-agent-browser');
 });
 
 test('the T-Agent server never builds the app in its install or start', { skip: skipTAgent }, () => {
@@ -493,12 +532,12 @@ test('a real ad-hoc build of the app passes codesign --verify and its own --self
     const result = await buildApp({ root: ROOT, distDir, tmpDir: dir, adHoc: true, log: () => {} });
     const app = result.app;
     assert.equal(result.signing, 'adhoc');
-    assert.match(result.selfTest, /^passed \(T-Agent Browser self-test: ok/);
+    assert.match(result.selfTest, /^passed \(T-Browser self-test: ok/);
     childProcess.execFileSync('codesign', ['--verify', '--deep', '--strict', app]);
     const plist = JSON.parse(childProcess.execFileSync('plutil', ['-convert', 'json', '-o', '-', path.join(app, 'Contents', 'Info.plist')], { encoding: 'utf8' }));
     assert.equal(plist.CFBundleIdentifier, 'local.t-agent.browser');
     assert.equal(plist[INFO_KEY], browserAppSourceHash({ root: ROOT }));
-    assert.equal(plist.CFBundleDisplayName || plist.CFBundleName, 'T-Agent Browser');
+    assert.equal(plist.CFBundleDisplayName || plist.CFBundleName, 'T-Browser');
     assert.equal(plist.CFBundleShortVersionString, require('../package.json').version);
     assert.equal(plist.LSApplicationCategoryType, 'public.app-category.productivity');
     assert.deepEqual(plist.CFBundleURLTypes[0].CFBundleURLSchemes, ['http', 'https']);
@@ -518,6 +557,7 @@ test('a real ad-hoc build of the app passes codesign --verify and its own --self
       for (const file of ['risk.js', 'site.js', 'redact.js', 'gate.js', 'recorder-page.js', 'package.json']) assert.ok(listing.includes(`/shared/${file}`), `shared/${file} is in the package`);
       const top = [...new Set(listing.map(entry => entry.split('/')[1]))].sort();
       assert.deepEqual(top, ['main', 'node_modules', 'package.json', 'shared', 'ui'], 'nothing but the app is packaged');
+      assert.equal(JSON.parse(asar.extractFile(path.join(app, 'Contents', 'Resources', 'app.asar'), 'package.json')).productName, 'T-Agent Browser', 'the packaged app keeps its data name');
       const empty = listing.filter(entry => {
         const { files } = asar.statFile(path.join(app, 'Contents', 'Resources', 'app.asar'), entry.slice(1), false);
         return files && Object.keys(files).length === 0;
@@ -528,6 +568,6 @@ test('a real ad-hoc build of the app passes codesign --verify and its own --self
     childProcess.execFileSync('codesign', ['--verify', '--deep', '--strict', dest]);
     const registered = childProcess.execFileSync(build.LSREGISTER, ['-dump'], { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 });
     assert.ok(!registered.split('\n').some(line => line.startsWith('path:') && line.includes(`${dir}/`)), 'no bundle of this build stays registered with Launch Services');
-    assert.deepEqual(fs.readdirSync(distDir), ['T-Agent Browser.app']);
+    assert.deepEqual(fs.readdirSync(distDir), ['T-Browser.app']);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

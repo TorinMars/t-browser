@@ -1,4 +1,4 @@
-// Starts the real T-Agent Browser (Electron, headless, a temporary profile) and checks the bubbles over a page: page info from the lock, the
+// Starts the real T-Browser (Electron, headless, a temporary profile) and checks the bubbles over a page: page info from the lock, the
 // bookmark bubble from the star and Cmd+D, tab search, and the address field's suggestions. "Bubble layer" in docs/design/browser-app-bubbles.md. Part of `npm run test:electron`.
 const test = require('node:test');
 const assert = require('node:assert/strict');

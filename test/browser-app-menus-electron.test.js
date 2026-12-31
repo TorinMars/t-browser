@@ -1,4 +1,4 @@
-// The right click menus, pinned tabs, sound, many tabs and the bookmarks bar's menus of T-Agent Browser in the real app (hidden windows, a scratch
+// The right click menus, pinned tabs, sound, many tabs and the bookmarks bar's menus of T-Browser in the real app (hidden windows, a scratch
 // profile and local pages). No native menu is popped: in a test run the app keeps the built menu in globalThis.__taMenus (main/popup-menu.js), and
 // this test reads it and clicks its items. The clipboard is not written: its writeText is replaced in the main process.
 //   TA_SKIP_ELECTRON_BROWSER=1 skips it; BROWSER_MENUS_SHOT=<folder> saves pictures of the window's own UI.
@@ -57,7 +57,7 @@ async function until(read, ok, what, ms = 15000) {
   assert.fail(`timed out waiting for ${what}; last value: ${JSON.stringify(value)}`);
 }
 
-test('T-Agent Browser menus: the page, the tabs, pinned tabs, sound, many tabs and the bookmarks bar', { timeout: 240000 }, async t => {
+test('T-Browser menus: the page, the tabs, pinned tabs, sound, many tabs and the bookmarks bar', { timeout: 240000 }, async t => {
   const reason = skipReason();
   if (reason) { t.skip(reason); return; }
   const { _electron } = require('playwright');

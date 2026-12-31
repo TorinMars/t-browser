@@ -1,4 +1,4 @@
-// The toolbar and daily use of T-Agent Browser in the real app (headless, through Playwright's Electron launcher): completion and search
+// The toolbar and daily use of T-Browser in the real app (headless, through Playwright's Electron launcher): completion and search
 // suggestions against a local stand-in, the download folder, the save dialog and Open, the New Tab page, the language, Cmd+L, pinch zoom limits,
 // Shift+click and the history menus. Never the internet, never the real Downloads folder, never a real dialog or an opened file.
 // TA_BROWSER_SHOTS=<dir> saves screenshots there. macOS only, needs `npm install`; TA_SKIP_ELECTRON_BROWSER=1 skips it.
@@ -63,7 +63,7 @@ async function until(read, ok, what, ms = 15000) {
   assert.fail(`timed out waiting for ${what}; last value: ${JSON.stringify(value)}`);
 }
 
-test('T-Agent Browser: the toolbar, the address bar, downloads, the New Tab page and the language', { timeout: 150000 }, async t => {
+test('T-Browser: the toolbar, the address bar, downloads, the New Tab page and the language', { timeout: 150000 }, async t => {
   const reason = skipReason();
   if (reason) { t.skip(reason); return; }
   const { _electron } = require('playwright');

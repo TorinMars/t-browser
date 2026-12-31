@@ -1,4 +1,4 @@
-// Unit tests of what websites may do in T-Agent Browser and what happens when a page fails (docs/design/browser-app-sites.md): the permission
+// Unit tests of what websites may do in T-Browser and what happens when a page fails (docs/design/browser-app-sites.md): the permission
 // decision (every permission, origins, the agent rule, remembered choices, reset), the error classification, the certificate exceptions, the page
 // script, clearing browsing data, the site settings rows, the plist texts and that the dialog words are translated.
 const test = require('node:test');

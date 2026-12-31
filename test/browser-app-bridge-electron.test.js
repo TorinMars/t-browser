@@ -1,4 +1,4 @@
-// Item 2.2: the real T-Agent Browser (Electron, headless) paired with a real T-Agent bridge server (services/browser-bridge.js behind a
+// Item 2.2: the real T-Browser (Electron, headless) paired with a real T-Agent bridge server (services/browser-bridge.js behind a
 // loopback HTTP server). The server writes the pairing file, the app finds it and pairs by itself; then commands go over the wire the way tcli's do:
 // open a tab, snapshot with refs, click, type, a picture, the agent-control mark, the refusals, and a typed code through the pairing window.
 // "Built: the bridge client (item 2.2)" in docs/design/browser-app-engine-connection.md. The app runs with its own TAGENT_HOME and profile folder:
@@ -58,7 +58,7 @@ function startPageServer() {
   });
 }
 
-test('T-Agent Browser pairs with a T-Agent bridge server and is driven over the wire', { timeout: 150000 }, async t => {
+test('T-Browser pairs with a T-Agent bridge server and is driven over the wire', { timeout: 150000 }, async t => {
   const reason = skipReason() || skipTAgent;
   if (reason) { t.skip(reason); return; }
   const { _electron } = require('playwright');

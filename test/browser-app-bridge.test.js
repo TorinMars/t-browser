@@ -1,4 +1,4 @@
-// Item 2.2 of T-Agent Browser, the bridge client (main/pairing.js, bridge.js, bridge-commands.js, bridge-page.js): pure logic on temporary
+// Item 2.2 of T-Browser, the bridge client (main/pairing.js, bridge.js, bridge-commands.js, bridge-page.js): pure logic on temporary
 // folders with a fake WebSocket and a fake tab model, and an integration part that pairs a bridge client against a real T-Agent bridge server
 // (services/browser-bridge.js behind a loopback HTTP server, as test/browser-ext-routes.test.js in t-agent builds it) with kind `app`.
 // "Built: the bridge client (item 2.2)" in docs/design/browser-app-engine-connection.md. No Electron.
@@ -102,7 +102,7 @@ test('trading a code: the body, errors and an unreachable engine', async () => {
   const done = await pairing.pairWithCode({ fetchImpl: answer(200, { token: TOKEN, browser_id: 'br_9', server_name: 'T01' }), serverUrl: 'http://127.0.0.1:3000', code: 'abcd-2345', version: '0.0.1', userAgent: 'UA' });
   assert.deepEqual(done, { token: TOKEN, browserId: 'br_9', serverName: 'T01' });
   assert.equal(seen[0].url, 'http://127.0.0.1:3000/api/browser-ext/pair');
-  assert.deepEqual(JSON.parse(seen[0].init.body), { code: 'ABCD2345', name: 'T-Agent Browser', version: '0.0.1', user_agent: 'UA', kind: 'app' });
+  assert.deepEqual(JSON.parse(seen[0].init.body), { code: 'ABCD2345', name: 'T-Browser', version: '0.0.1', user_agent: 'UA', kind: 'app' });
   assert.equal(seen[0].init.headers.Origin, undefined, 'a Node program sends no Origin to the pairing route');
   await assert.rejects(pairing.pairWithCode({ fetchImpl: answer(400, { error: 'PAIR_CODE_INVALID', message: 'No' }), serverUrl: 'http://127.0.0.1:3000', code: 'ABCD2345' }), { code: 'PAIR_CODE_INVALID' });
   await assert.rejects(pairing.pairWithCode({ fetchImpl: answer(200, { token: 'tab_x' }), serverUrl: 'http://127.0.0.1:3000', code: 'ABCD2345' }), { code: 'PAIRING_FAILED' });
@@ -170,7 +170,7 @@ test('a stored token connects with the app Origin and says hello; the welcome ma
   assert.equal(socket.options.headers.Origin, APP_ORIGIN);
   assert.equal(f.bridge.state().status, 'connecting');
   socket.open();
-  assert.deepEqual(socket.sent[0], { type: 'hello', token: TOKEN, version: '0.0.1', protocol: 1, browser: { name: 'T-Agent Browser', user_agent: 'UA' }, methods: ['tabs.list'], features: ['session.bind'] });
+  assert.deepEqual(socket.sent[0], { type: 'hello', token: TOKEN, version: '0.0.1', protocol: 1, browser: { name: 'T-Browser', user_agent: 'UA' }, methods: ['tabs.list'], features: ['session.bind'] });
   socket.receive({ type: 'welcome', protocol: 1, server_name: 'T01', browser_id: 'br_1', features: ['session.bind'] });
   assert.equal(f.bridge.state().status, 'online');
   assert.equal(f.bridge.state().serverName, 'T01');
@@ -910,7 +910,7 @@ test('against the real bridge: the pairing file pairs as kind app, the socket co
   const tokenStore = pairing.createTokenStore({ fs, dir: profile });
   const bridge = createBridge({
     WebSocketImpl: WebSocket, fs, dataHome: () => server.dir, tokenStore, dispatch: command => commands.dispatch(command), methods: APP_METHODS, features: WIRE_FEATURES,
-    version: '0.0.1', userAgent: 'T-Agent Browser/0.0.1', onWelcome: welcome => commands.setWelcome(welcome),
+    version: '0.0.1', userAgent: 'T-Browser/0.0.1', onWelcome: welcome => commands.setWelcome(welcome),
   });
   try {
     // The engine writes the file (what Settings does when it shows "not paired yet"); the app finds it by itself.
@@ -925,7 +925,7 @@ test('against the real bridge: the pairing file pairs as kind app, the socket co
     const entries = Array.isArray(listed) ? listed : listed.browsers;
     assert.equal(entries.length, 1);
     assert.equal(entries[0].kind, 'app');
-    assert.equal(entries[0].name, 'T-Agent Browser');
+    assert.equal(entries[0].name, 'T-Browser');
     assert.equal(JSON.stringify(server.bridge.status()).includes(tokenStore.load().token), false);
     assert.deepEqual(bridge.welcome().features.includes('session.bind'), true);
 

@@ -14,7 +14,7 @@ const TITLES = { downloads: 'Downloads', history: 'History', bookmarks: 'Bookmar
 
 // The page of one internal address: the tab's title follows the page, and the page fills the tab.
 export function InternalApp({ api, page, search }) {
-  useEffect(() => { document.title = TITLES[page] || 'T-Agent Browser'; }, [page]);
+  useEffect(() => { document.title = TITLES[page] || 'T-Browser'; }, [page]);
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', color: 'text.primary', typography: 'body2' }}>
       <GlobalStyles styles={{ 'html, body': { margin: 0, background: '#121212' }, a: { color: 'inherit', textDecoration: 'none' } }} />

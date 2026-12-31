@@ -29,7 +29,7 @@ async function until(read, what, ms = 15000) {
   assert.fail(`timed out waiting for ${what}; last value: ${JSON.stringify(value)}`);
 }
 
-test('T-Agent Browser: a new empty tab has the keyboard in the address field', { timeout: 120000 }, async t => {
+test('T-Browser: a new empty tab has the keyboard in the address field', { timeout: 120000 }, async t => {
   const reason = skipReason();
   if (reason) { t.skip(reason); return; }
   const { _electron } = require('playwright');

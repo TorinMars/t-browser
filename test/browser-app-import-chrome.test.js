@@ -1,4 +1,4 @@
-// Item E.2 of T-Agent Browser: the import from Chrome (main/import-chrome.js, with bookmarks.importTree and history.importVisits) and the
+// Item E.2 of T-Browser: the import from Chrome (main/import-chrome.js, with bookmarks.importTree and history.importVisits) and the
 // bookmark sync between engines (services/browser-bookmarks.js, main/bookmark-sync.js, the app's route). Fixtures only, written into
 // temporary folders: the person's Chrome is never read. "Import from Chrome" and "Bookmark sync" in docs/design/browser-app-data.md. No Electron.
 const test = require('node:test');

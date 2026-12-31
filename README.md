@@ -1,4 +1,4 @@
-# T-Agent Browser
+# T-Browser
 
 [![CI](https://github.com/TorinMars/t-browser/actions/workflows/ci.yml/badge.svg)](https://github.com/TorinMars/t-browser/actions/workflows/ci.yml)
 
@@ -47,7 +47,7 @@ npm ci
 npm run build:browser-app -- --install
 ```
 
-This builds `dist/T-Agent Browser.app` for the Mac's own architecture, runs its self-test and copies it to `~/Applications/T-Agent Browser.app`.
+This builds `dist/T-Browser.app` for the Mac's own architecture, runs its self-test and copies it to `~/Applications/T-Browser.app`.
 The first build downloads Electron from GitHub. `-- --install --install-dir <folder>` installs into another folder.
 
 **Signing.** Saved passwords and cookies are tied to the app's signature. Run `node scripts/browser-app-cert.js --create` once, before the first
@@ -56,13 +56,13 @@ first line of the build says which of the two it does.
 
 ## Update
 
-In the installed app choose **T-Agent Browser > Check for Updates…**. When `main` of this repository has a newer version, "Update" builds it on the
+In the installed app choose **T-Browser > Check for Updates…**. When `main` of this repository has a newer version, "Update" builds it on the
 Mac while you go on browsing, and "Restart and Update" puts it in the place of the running app and opens it again. It needs git and Node.js 24 or
 newer (found on the PATH of your login shell, in nvm, Homebrew or `/usr/local`), and uses the proxy variables of your login shell. The app keeps its
 own checkout and the log in `~/Library/Application Support/T-Agent Browser Updater/`; your checkout is not touched. Details:
 [docs/design/browser-app-updates.md](docs/design/browser-app-updates.md).
 
-By hand, which is also needed once to get a version that has the menu item: quit T-Agent Browser first (the install does not check whether it runs,
+By hand, which is also needed once to get a version that has the menu item: quit T-Browser first (the install does not check whether it runs,
 and a running app must not have its files replaced), then, in the checkout:
 
 ```sh
@@ -99,7 +99,7 @@ All optional.
 ```sh
 npm run build:browser-ui                    # ui/dist/ from the sources in ui/
 node scripts/build-browser-ui.js --check    # fails when ui/dist/ is stale
-npm run build:browser-app                   # dist/T-Agent Browser.app
+npm run build:browser-app                   # dist/T-Browser.app
 npm run build:browser-app -- --install      # ... and copy it to ~/Applications
 ```
 

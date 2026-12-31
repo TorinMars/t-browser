@@ -1,4 +1,4 @@
-# T-Agent Browser: downloads, history and bookmarks
+# T-Browser: downloads, history and bookmarks
 
 > Part of the T-Agent design document. The index of all parts is [DESIGN.md](../../DESIGN.md).
 

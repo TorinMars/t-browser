@@ -182,6 +182,7 @@ const MENUS = {
 const NOTICES = {
   surface: 'rgba(44, 44, 48, 0.86)', solid: 'rgb(44, 44, 48)', blur: 'blur(24px) saturate(1.6)', border: 'rgba(255, 255, 255, 0.12)',
   shadow: '0 8px 24px rgba(0, 0, 0, 0.5)', lifted: '0 16px 40px rgba(0, 0, 0, 0.6)', dim: 'rgba(0, 0, 0, 0.4)', tile: 'rgba(255, 255, 255, 0.16)', row: 'rgba(255, 255, 255, 0.12)',
+  notesHeight: 'min(200px, 30vh)', // the list of what newer versions bring, in the notice of a downloaded update
   radius: { banner: 22, card: 16, capsule: 22, tile: 10, group: 14 }, tileSize: 38, cardWidth: 352, capsuleHeight: 44, rowHeight: 46, edge: 8,
 };
 
@@ -230,7 +231,7 @@ const CHAT_TYPE = {
 const GUTTER_TOUCH = 12;
 // The bottom padding that leaves `px` free above a phone's home indicator.
 export const safeFoot = px => `calc(env(safe-area-inset-bottom) + ${px}px)`;
-// The chat's input box and the two rows under it ("The input box and the rows under it" in docs/design/claude-chat-page.md). The `Touch` values are for
+// The chat's input box and the two rows under it ("The input box and the rows under it" in docs/design/claude-chat-composer.md). The `Touch` values are for
 // touch input mode. `side`: the room beside the box on a session area narrower than the column (to touch the conversation's
 // own, `gutterTouch`, at every width; `textTouch`: the draft from the box's border there); `padY` / `padRight`: inside the box (its left side is
 // computed, so the draft stands on the conversation's text); `textLine` / `textLineTouch`: a line of the draft; `line`: the height of one line of the field; `control` /
@@ -246,9 +247,15 @@ const CHAT_BOX = {
 const CHAT = {
   box: CHAT_BOX,
   column: 760, side: 320, sideRoom: 640, progress: 4, gutter: 16, gutterTouch: GUTTER_TOUCH,
+  // The suggested next message, one line over the input box ("The composer" in docs/design/claude-chat-composer.md; prototype pr-wmax5f5lnm).
+  // `room`: what the conversation always keeps empty at its end for it, beyond its own padding; `bottom`: from the conversation's edge; `tap`: the
+  // height of its buttons to touch.
+  suggestion: { height: 32, heightTouch: 40, tap: 44, room: 24, roomTouch: 32, bottom: 2, bottomTouch: 4, radius: 8, radiusTouch: 10, text: 13, textTouch: 12, key: 11, button: 32, buttonTouch: 44, edit: 40, editTouch: 48, disc: 24, discTouch: 28, icon: 14 },
   // `!` commands ("Shell commands" in docs/design/claude-chat-commands.md; prototype pr-rhvaqqflp7): the shell mark and the box in shell mode, and the rule
   // left of the output.
   shell: { mark: pink[200], rule: 2 },
+  // Find in chat (docs/design/claude-chat-history.md): a match, the current one and the chosen result's row.
+  find: { mark: 'rgba(144, 202, 249, 0.28)', current: blue[200], row: 'rgba(144, 202, 249, 0.14)' },
   code: '#1e1e1e', card: '#232323', bubble: '#2c2c2c', raised: '#333333', line: 'rgba(255, 255, 255, 0.16)', lineFocus: 'rgba(255, 255, 255, 0.32)',
   body: 'rgba(255, 255, 255, 0.9)', codeInline: '#c5ddf5', accent: blue[400], shadow: '0 2px 10px rgba(0, 0, 0, 0.35)',
   radius: { message: 8, composer: 14, composerTouch: 8, request: 16, card: 12, inner: 8, chip: 18 },
@@ -263,6 +270,8 @@ const CHAT = {
   // and the block's rule; `button` / `stripButton`: the drawn height of an option, whose tap area is 44px in touch input mode; `strip`: the strip's
   // height; `list`: the most the list takes of the screen on a phone and in px on a computer.
   decision: { text: blue[200], dot: blue[400], label: 11, button: 28, stripButton: 24, stripButtonTouch: 26, strip: 32, stripTouch: 36, radius: 12, listPhone: '78dvh', list: 480 },
+  // The lines of an opened group of background results stand behind a rule ("Grouped results" in docs/design/claude-chat-background.md).
+  group: { rule: 2, indent: 10 },
   // What floats over the conversation and marks what is new (the owner's request, 2026-12-28; "Coming back to a session" in
   // docs/design/claude-chat-page.md). `height`: "Jump to latest" and "N new messages" (44px in touch input mode); `edge`: from the top or bottom;
   // `quiet`: the smaller "Updating…" capsule, `above` it while "Jump to latest" is there; `text`: the colour of the divider "New messages".
@@ -277,6 +286,10 @@ const CHAT = {
     width: 300, edge: 8, gap: 8, radius: 8, shadow: '0 5px 15px rgba(0, 0, 0, 0.6)', title: 14, text: 13, meta: 12, small: 11,
     pair: 'rgba(144, 202, 249, 0.18)', outOfView: { height: 22, text: 11, ground: 'rgba(18, 18, 18, 0.94)' },
   },
+  // Tap or Option+click translation and a selection's card (docs/design/claude-chat-tap-translate.md; the owner's approved prototypes pr-08b02o1ecs and
+  // pr-1p52ks2quw): the tint of what is shown; `width` of a word's card, `wide` of a sentence's, a paragraph's or a selection's on a computer (a phone's is
+  // the screen less 12px at each side); `maxDock` of the view's height when it fits neither above nor below; `selectionMax` of a selection's card.
+  tap: { select: 'rgba(144, 202, 249, 0.28)', width: 300, wide: 420, edge: 8, gap: 8, radius: 8, shadow: '0 5px 15px rgba(0, 0, 0, 0.6)', title: 14, text: 13, meta: 11, maxDock: 0.4, selectionMax: '40vh' },
   // "English learning mode" ("English learning mode" in docs/design/claude-chat-page.md; the owner's request of 2026-12-28, prototypes
   // pr-yx3trsiwtv and pr-xwd6zoryj4). The check under the person's message: `text` / `line` its type, `rule` / `inset` the 2px rule at its left and
   // the room after it, `max` its width, `tint` / `tintWeight` the changed words, `button` / `buttonTouch` its text buttons (`pressedInset`: the tint
@@ -303,7 +316,7 @@ const SESSION_STATE = {
 // input mode a control's tap area is `tapTouch` high around the row and `widthTouch` wide: the controls are icon buttons side by side in one row, which may be
 // 32px wide, their 44px height kept, next to each other with no gap and no overlap (the owner's decision, 2026-12-27; `AGENTS.md`, "UI design"). `noteMs`: how long the caption "Terminal's input" stays after a fold on a touch screen.
 // `rule`: the rule a grown draft draws over the prompt. Also read by a chat's rows under its input box
-// ("The input box and the rows under it" in docs/design/claude-chat-page.md): `footer`: their text; `model` (and the plan's usage), `effort`, `tasks` and
+// ("The input box and the rows under it" in docs/design/claude-chat-composer.md): `footer`: their text; `model` (and the plan's usage), `effort`, `tasks` and
 // `mode`: the parts Claude Code colours there (a mode that is not named is in the colour of the row).
 // The layers of the page's own parts that lie over the terminal, in the stacking context of `#h5-app` ("Layers" in docs/design/page-terminal-mouse-ball.md; the
 // owner's decision, 2026-12-25): the input row over the prompt, the mouse handle one above it, and what covers the handle one above that (a saved commands
@@ -362,6 +375,18 @@ export const SETTINGS_LISTS = Object.freeze({ warnTint: 0.12, eventTime: 108, ev
 // pr-57nhjdp89g and pr-hugpo0xkgd). Read as `theme.ask`: the lines of its text and detail, the kind label's height and font size, the buttons with a
 // pointer and their least tap height, the command block, and the width under which the title takes a line of its own.
 const ASK = { textLines: 4, detailLines: 2, label: 18, labelSize: 11, button: DENSE_SIZES.button, tap: 44, code: 'rgba(0, 0, 0, 0.32)', mono: TERMINAL_FONT, narrow: 520 };
+// The inbox page ("The inbox page" in docs/design/mail.md; the owner's approved prototype pr-ggz4sqkpn3, 2026-12-29). Read as `theme.mail`. A row is
+// two lines: `row` high with a pointer and `rowTouch` in touch input mode, its lines `line` / `lineTouch`; `gutter` holds the `dot` of an unread one.
+// `mark` is the bar beside an account's name (`accounts`: the colour of each name of lib/mail-presets.js COLORS), `hover` the buttons of a row under
+// the pointer, `search` / `choice` the list head (`choiceWidth*`: the mailbox choice), `group` a date heading.
+const MAIL = {
+  row: 48, rowTouch: 60, line: 20, lineTouch: 22, gutter: 20, dot: 8, snippet: 13, account: 11, clip: 14, group: 28, groupText: 11,
+  mark: { width: 3, height: 10, radius: 2 },
+  hover: { button: 28, icon: 18, background: '#2c2c2c' },
+  choice: 28, choiceTouch: 44, search: 44, choiceWidth: 128, choiceWidthTouch: 136, note: 32, noteTouch: 44,
+  accounts: { blue: '#64b5f6', teal: '#4db6ac', orange: '#ffb74d', pink: '#f48fb1', purple: '#ce93d8', green: '#81c784', amber: '#ffd54f', cyan: '#4dd0e1' },
+};
+
 // The frame of Settings ("The Settings home" in docs/design/apps-and-navigation.md; the owner's request, 2026-12-25, prototypes pr-dn7f52ia85 and
 // pr-sxcmyw02at). Read as `theme.settingsFrame`. `foot`: the foot of the list with a pointer (`footTouch`: the least height of its buttons in touch
 // input mode and on a phone); `badge`: a group's note as a count; `column`: the widest a group's page is on a computer; `index`: "On this page"
@@ -386,9 +411,9 @@ const ASSIGNEES = Object.freeze({ column: 48, tile: 28, touchTile: 32, target: 4
 // The Recent row, the last row of the session page in touch input mode ("Recent row" in docs/design/session-switcher.md; the owner's decision,
 // 2026-12-28, the approved prototype pr-5zs3j4ys2b, version 3, round tiles). Read as `theme.recentRow`: the row's height, a tile's circle, the gap between
 // circles (their pitch is `tile + gap`, the tap area that wide and `height` high, side by side), the room at the row's ends, the free room under the row (on top of the safe area; none while a keyboard or another bar is under it), the tile's text, the bar of
-// the current session, the hold that records, how far the finger goes from the tile to cancel, how far a press moves before it is a scroll, and the
+// the current session, the hold that records, how far the finger goes from the tile to cancel, how far a press moves before it is a scroll, how far up a swipe opens the sheet (and how far a quick flick), and the
 // listening box's width.
-const RECENT_ROW = Object.freeze({ height: 44, tile: 32, gap: 8, pad: 12, below: 8, font: 12, weight: 500, bar: 2, holdMs: 400, away: 60, slop: 8, box: 280 });
+const RECENT_ROW = Object.freeze({ height: 44, tile: 32, gap: 8, pad: 12, below: 8, font: 12, weight: 500, bar: 2, holdMs: 400, away: 60, slop: 8, swipe: 32, flick: 16, box: 280 });
 
 // The desk of T-Attention ("The desk on the page" in docs/design/attention-desk.md; the owner's request, 2026-12-27, prototypes pr-c5p75quc3u and
 // pr-hg12jcon0h). Read as `theme.desk`: the list column and the reading column of a computer, a row of one line with a pointer and in touch input
@@ -401,6 +426,7 @@ const DESK = Object.freeze({
 
 const OPTIONS = {
   palette,
+  mail: MAIL,
   desk: DESK,
   assignees: ASSIGNEES,
   // The voice conversation with T-Attention's steward (AttentionSteward.jsx): the size of its icons and the lines of heard text the bar shows.

@@ -1,4 +1,4 @@
-# T-Agent Browser: private windows
+# T-Browser: private windows
 
 Item 4 of [chrome-parity.md](chrome-parity.md) and item 3.2 of [browser-app.md](browser-app.md). Built in v3.3.0.
 

@@ -1,4 +1,4 @@
-// set-default-browser: the small native helper of T-Agent Browser (item 1.6, "Default-browser registration" in docs/design/browser-app.md).
+// set-default-browser: the small native helper of T-Browser (item 1.6, "Default-browser registration" in docs/design/browser-app.md).
 // macOS has one call that makes an app the default handler of a URL scheme (NSWorkspace.setDefaultApplication, macOS 12+); Electron does not wrap it.
 //
 //   set-default-browser [--set] [--app <path to the .app>]   make the app the default handler of http and https (macOS asks the person to confirm)
@@ -128,15 +128,15 @@ func selfTest() -> Int32 {
     var failures: [String] = []
     func check(_ ok: Bool, _ what: String) { if !ok { failures.append(what) } }
 
-    check(appBundleURL(containing: "/Applications/T-Agent Browser.app/Contents/Resources/set-default-browser")?.path == "/Applications/T-Agent Browser.app", "finds the app that holds the helper")
+    check(appBundleURL(containing: "/Applications/T-Browser.app/Contents/Resources/set-default-browser")?.path == "/Applications/T-Browser.app", "finds the app that holds the helper")
     check(appBundleURL(containing: "/usr/local/bin/set-default-browser") == nil, "a helper outside an app has no bundle")
     check(describe(nil) == "none", "no handler reads as none")
 
-    let app = URL(fileURLWithPath: "/Applications/T-Agent Browser.app", isDirectory: true)
+    let app = URL(fileURLWithPath: "/Applications/T-Browser.app", isDirectory: true)
     let fake = FakeWorkspace()
     var result: String?? = .none
     setDefaults(fake, app: app) { result = .some($0) }
-    check(fake.calls == ["http=/Applications/T-Agent Browser.app", "https=/Applications/T-Agent Browser.app"], "sets http, then https, to the given app")
+    check(fake.calls == ["http=/Applications/T-Browser.app", "https=/Applications/T-Browser.app"], "sets http, then https, to the given app")
     check(result != nil && result! == nil, "a clean run reports no error")
     check(statusLines(fake).count == 2 && statusLines(fake)[0].hasPrefix("http: "), "status has one line per scheme")
 
@@ -175,7 +175,7 @@ func selfTest() -> Int32 {
     check(run(slow) == nil && slow.pauses == 3 && slow.calls.count == 2, "a handler that updates a moment later counts as success")
 
     let other = URL(fileURLWithPath: "/Applications/Other.app", isDirectory: true)
-    let copy = URL(fileURLWithPath: "/Users/me/Applications/T-Agent Browser.app", isDirectory: true)
+    let copy = URL(fileURLWithPath: "/Users/me/Applications/T-Browser.app", isDirectory: true)
     let byId = FakeWorkspace()
     byId.identifiers = [app.path: "test.browser", copy.path: "test.browser", other.path: "test.other"]
     byId.current = ["http": copy, "https": copy]

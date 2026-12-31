@@ -1,6 +1,6 @@
-# T-Agent Browser: repository and releases
+# T-Browser: repository and releases
 
-> Part of the T-Agent Browser design. The index of all parts is [DESIGN.md](../../DESIGN.md).
+> Part of the T-Browser design. The index of all parts is [DESIGN.md](../../DESIGN.md).
 
 The app lives in its own repository (decided by the owner on 2026-12-24). This repository alone builds, installs and updates it (2026-12-25):
 a Mac installs from a checkout, with the commands in [README.md](../../README.md), and updates from the app's menu or by hand
@@ -11,7 +11,7 @@ a Mac installs from a checkout, with the commands in [README.md](../../README.md
 | | t-agent | t-browser |
 |---|---|---|
 | GitHub | `TorinMars/t-agent` (public) | `TorinMars/t-browser` (public, this repository) |
-| Owns | the engine (server, routes, services), the Chrome extension, the shared modules `lib/browser-shared/`, the recorder `extensions/chrome/page.js`, the page's icons, theme and Chinese dictionary | the app "T-Agent Browser": `main/`, `ui/`, `mac/`, its build scripts, tests and design documents |
+| Owns | the engine (server, routes, services), the Chrome extension, the shared modules `lib/browser-shared/`, the recorder `extensions/chrome/page.js`, the page's icons, theme and Chinese dictionary | the app "T-Browser": `main/`, `ui/`, `mac/`, its build scripts, tests and design documents |
 | Holds copies of the other's files | the few files of this repository its server loads (`lib/browser-app-contract/`) | `shared/`, `vendor/t-agent/` |
 
 The app is edited only here. t-agent only uses a paired app, as it uses a paired Chrome extension: it has no copy of the app's source and does not

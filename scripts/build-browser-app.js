@@ -1,14 +1,17 @@
 #!/usr/bin/env node
-// Builds dist/T-Agent Browser.app, the Electron browser of this repository, and optionally installs it (default ~/Applications). Run by the person
+// Builds dist/T-Browser.app, the Electron browser of this repository, and optionally installs it (default ~/Applications). Run by the person
 // (`npm run build:browser-app`). See "Packaging status (item 1.7)" in docs/design/browser-app.md and docs/design/browser-app-updates.md. The bundle's
 // Info.plist carries TAgentBrowserSourceHash, the hash of the build inputs (lib/browser-app-source.js): it tells which source a bundle was built from.
 //
-//   npm run build:browser-app                          arm64 (the host architecture) dist/T-Agent Browser.app, signed, self-tested
+//   npm run build:browser-app                          arm64 (the host architecture) dist/T-Browser.app, signed, self-tested
 //   npm run build:browser-app -- --arch x64            the Intel build instead (the self-test is skipped on an arm64 Mac without Rosetta)
-//   npm run build:browser-app -- --install             then copy to ~/Applications/T-Agent Browser.app
+//   npm run build:browser-app -- --install             then copy to ~/Applications/T-Browser.app
 //   npm run build:browser-app -- --install --install-dir <folder>    ... into <folder> instead of ~/Applications
 //   npm run build:browser-app -- --ad-hoc             sign ad hoc even when the local certificate exists (tests)
 //   npm run build:browser-app -- --no-self-test        skip the launch check
+//
+// The updater of the installed app passes --for-updater. The updater of 3.9.5 and older does not, and looks for dist/T-Agent Browser.app: a run
+// without the flag in the updater's own checkout writes the bundle under that file name ("The name" in docs/design/browser-app-updates.md).
 //
 // Steps: @electron/packager (node_modules, the pinned devDependency) copies the Electron runtime of the installed `electron` version
 // and the app (the repository root without PACKAGE_IGNORE, production dependencies only, in an asar archive) into a staging folder
@@ -18,7 +21,7 @@
 // packaged app is started with --self-test and TAGENT_BROWSER_HEADLESS=1 on a scratch profile and must exit 0 after printing its "ok" line. Last,
 // The empty folders that pruning leaves in node_modules are removed before the package is made into an archive. Starting the bundle for the
 // self-test registers it with macOS Launch Services as a browser, so the staged bundle is unregistered again right after. Last,
-// dist/T-Agent Browser.app is replaced in one step (the bundle is staged next to it on the same disk). Intermediate files are removed at the end.
+// dist/T-Browser.app is replaced in one step (the bundle is staged next to it on the same disk). Intermediate files are removed at the end.
 const childProcess = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -29,14 +32,14 @@ const { findSwiftToolchain } = require('../lib/swift-toolchain');
 const { INFO_KEY, PACKAGE_IGNORE, browserAppSourceHash } = require('../lib/browser-app-source');
 
 const ROOT = path.resolve(__dirname, '..');
-const APP_NAME = 'T-Agent Browser';
+const { APP_NAME, LEGACY_BUNDLE, UPDATER_FOLDER } = require('../main/app-name');
 const BUNDLE_ID = 'local.t-agent.browser';
 const CATEGORY = 'public.app-category.productivity';
 const ARCHS = ['arm64', 'x64'];
 const TOOL_TIMEOUT_MS = 2 * 60 * 1000;
 const PACKAGE_TIMEOUT_MS = 15 * 60 * 1000;
 const SELF_TEST_TIMEOUT_MS = 90 * 1000;
-const SELF_TEST_OK = /^T-Agent Browser self-test: ok\b/m;
+const SELF_TEST_OK = /^T-Browser self-test: ok\b/m;
 const HELPER_NAME = 'set-default-browser';
 const HELPER_SELF_TEST_OK = /^set-default-browser self-test: ok\b/m;
 const MIN_MACOS = '12.0'; // NSWorkspace.setDefaultApplication needs macOS 12
@@ -86,7 +89,7 @@ function extraInfo() {
 const archOf = arch => (arch === 'x86_64' ? 'x64' : arch);
 
 function parseArgs(argv) {
-  const options = { arch: archOf(process.arch), install: false, installDir: null, selfTest: true, adHoc: false, help: false };
+  const options = { arch: archOf(process.arch), install: false, installDir: null, selfTest: true, adHoc: false, help: false, forUpdater: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     const value = () => {
@@ -98,6 +101,7 @@ function parseArgs(argv) {
     else if (arg === '--install') options.install = true;
     else if (arg === '--no-self-test') options.selfTest = false;
     else if (arg === '--ad-hoc') options.adHoc = true;
+    else if (arg === '--for-updater') options.forUpdater = true;
     else if (arg === '--arch' || arg.startsWith('--arch=')) {
       const arch = archOf(value());
       if (!ARCHS.includes(arch)) throw new BuildError(`Unknown architecture "${arch}"; use --arch arm64 or --arch x64`);
@@ -110,7 +114,7 @@ function parseArgs(argv) {
 
 const USAGE = `Usage: npm run build:browser-app [-- options]
   --arch arm64|x64        the architecture (default: this Mac's)
-  --install               then copy the app to ~/Applications/T-Agent Browser.app
+  --install               then copy the app to ~/Applications/T-Browser.app
   --install-dir <folder>  install into <folder> instead of ~/Applications (implies --install)
   --ad-hoc                sign ad hoc even when the local certificate exists
   --no-self-test          do not start the built app to check it
@@ -201,7 +205,10 @@ function removeEmptyFolders(dir) {
   }
 }
 
-// Builds the bundle and puts it at <distDir>/T-Agent Browser.app. Every path, tool and the packager can be replaced (tests). Resolves
+// Whether this is the build an updater of 3.9.5 or older started: in its checkout, without --for-updater.
+const startedByOldUpdater = (root, forUpdater) => !forUpdater && path.basename(root) === 'source' && path.basename(path.dirname(root)) === UPDATER_FOLDER;
+
+// Builds the bundle and puts it at <distDir>/T-Browser.app. Every path, tool and the packager can be replaced (tests). Resolves
 // { app, version, arch, signing, seconds, selfTest, size }.
 async function buildApp({
   root = ROOT,
@@ -224,9 +231,10 @@ async function buildApp({
   xcodeSelect,
   xcrun,
   lsregister = LSREGISTER,
+  bundleName = `${APP_NAME}.app`, // the file name in dist/
 } = {}) {
   const started = now();
-  if (platform !== 'darwin') throw new BuildError('T-Agent Browser can only be built on macOS');
+  if (platform !== 'darwin') throw new BuildError('T-Browser can only be built on macOS');
   if (!ARCHS.includes(arch)) throw new BuildError(`Unknown architecture "${arch}"`);
   const version = readVersion(root);
   // Read before anything is copied: the files this build packages.
@@ -304,10 +312,12 @@ async function buildApp({
     }
 
     // 5. Replace the old bundle: two renames on the same disk, the old copy is removed afterwards.
-    const final = path.join(distDir, `${APP_NAME}.app`);
+    const final = path.join(distDir, bundleName);
     const old = path.join(stagingRoot, `${APP_NAME}.old.app`);
     if (fs.existsSync(final)) fs.renameSync(final, old);
     fs.renameSync(app, final);
+    // A build of before the rename left in dist/ would be a second copy of the browser on the disk.
+    if (bundleName !== LEGACY_BUNDLE) fs.rmSync(path.join(distDir, LEGACY_BUNDLE), { recursive: true, force: true });
     const seconds = (now() - started) / 1000;
     log(`Built ${final} (${version}, ${found.join(' + ')}, ${signing.kind === 'certificate' ? 'signed with the local certificate' : 'signed ad hoc'}) in ${seconds.toFixed(1)} s; self-test ${testResult}`);
     return { app: final, version, arch, signing: signing.kind, seconds, selfTest: testResult, sourceHash };
@@ -338,7 +348,7 @@ async function replaceable(dest, shown, run) {
   return true;
 }
 
-// Copies <app> to <installDir>/T-Agent Browser.app (default ~/Applications). An existing copy is replaced only when it is this app (bundle id
+// Copies <app> to <installDir>/T-Browser.app (default ~/Applications). An existing copy is replaced only when it is this app (bundle id
 // local.t-agent.browser); anything else there is left alone and the install stops. The copy is made next to the final place and renamed into it.
 // Resolves the installed path.
 async function installApp({
@@ -347,6 +357,7 @@ async function installApp({
   env = process.env,
   pid = process.pid,
   log = message => console.log(message),
+  lsregister = LSREGISTER,
 } = {}) {
   const run = createRunner(env);
   if (!fs.existsSync(path.join(app, 'Contents', 'Info.plist'))) throw new BuildError(`Nothing to install: ${app} was not built`);
@@ -360,6 +371,7 @@ async function installApp({
   try {
     // ditto keeps symlinks, permissions and extended attributes of the signed bundle as they are.
     await must(run, 'ditto', 'ditto', [app, temporary], { timeout: PACKAGE_TIMEOUT_MS });
+    await must(run, 'codesign --verify (installed copy)', 'codesign', ['--verify', '--deep', '--strict', temporary], { timeout: PACKAGE_TIMEOUT_MS });
     if (existing) fs.renameSync(dest, old);
     try { fs.renameSync(temporary, dest); } catch (error) {
       if (existing) fs.renameSync(old, dest);
@@ -368,6 +380,15 @@ async function installApp({
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true });
     fs.rmSync(old, { recursive: true, force: true });
+  }
+  // The app under its old name goes, only now that the checked new one is in place; anything else under that name stays.
+  const legacy = path.join(installDir, LEGACY_BUNDLE);
+  if (fs.existsSync(legacy)) {
+    if (await bundleIdOf(path.join(legacy, 'Contents', 'Info.plist'), run) === BUNDLE_ID) {
+      fs.rmSync(legacy, { recursive: true, force: true });
+      await run(lsregister, ['-u', legacy], { timeout: TOOL_TIMEOUT_MS });
+      log(`Removed ${legacy}: the app is now ${APP_NAME}.app`);
+    } else log(`Note: ${legacy} is another app (or cannot be read) and was left alone`);
   }
   // A copy made from a downloaded checkout could carry the quarantine flag, which Gatekeeper would act on. "No such xattr" is not an error.
   const cleared = await run('xattr', ['-dr', 'com.apple.quarantine', dest]);
@@ -382,7 +403,8 @@ async function main(argv = process.argv.slice(2), { env = process.env, log = mes
     const options = parseArgs(argv);
     if (options.help) { log(USAGE.trimEnd()); return 0; }
     const installDir = options.installDir || env.TA_BROWSER_APP_INSTALL_DIR || path.join(os.homedir(), 'Applications');
-    const built = await buildApp({ ...buildOptions, arch: options.arch, selfTest: options.selfTest, adHoc: options.adHoc, env, log });
+    const legacy = startedByOldUpdater(buildOptions.root || ROOT, options.forUpdater) ? { bundleName: LEGACY_BUNDLE } : {};
+    const built = await buildApp({ ...buildOptions, ...legacy, arch: options.arch, selfTest: options.selfTest, adHoc: options.adHoc, env, log });
     if (options.install) await installApp({ app: built.app, installDir, env, log, ...installOptions });
     return 0;
   } catch (failure) {

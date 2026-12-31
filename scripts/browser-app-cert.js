@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The local code-signing certificate of T-Agent Browser: a free, self-signed certificate that is made once on the person's Mac, kept in the
+// The local code-signing certificate of T-Browser: a free, self-signed certificate that is made once on the person's Mac, kept in the
 // login keychain and used by scripts/build-browser-app.js for every build, so the signature of the app (and with it the Keychain items and the
 // permissions macOS ties to it) stays the same across updates. Without it the build signs ad hoc. See "Packaging status (item 1.7)" in
 // docs/design/browser-app.md.

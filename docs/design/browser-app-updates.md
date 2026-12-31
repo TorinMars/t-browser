@@ -1,6 +1,6 @@
-# T-Agent Browser: installing and updating
+# T-Browser: installing and updating
 
-> Part of the T-Agent Browser design. The index of all parts is [DESIGN.md](../../DESIGN.md).
+> Part of the T-Browser design. The index of all parts is [DESIGN.md](../../DESIGN.md).
 >
 > Code: `scripts/build-browser-app.js` (build and install), `main/updater.js` ("Check for Updates…"), `lib/browser-app-source.js` (the hash and the
 > lists the build uses). Tests: `test/browser-app-build.test.js`, `test/browser-app-updater.test.js`.
@@ -11,7 +11,7 @@ are updated by the app; that is separate, see [browser-app-extensions.md](browse
 
 ## The install step
 
-- `npm run build:browser-app -- --install` builds `dist/T-Agent Browser.app` (see "Packaging status (item 1.7)" in
+- `npm run build:browser-app -- --install` builds `dist/T-Browser.app` (see "Packaging status (item 1.7)" in
   [browser-app.md](browser-app.md)) and installs it into `~/Applications`, or into `--install-dir <folder>` or `TA_BROWSER_APP_INSTALL_DIR`.
 - What is at the destination is replaced only when it is this app (bundle id `local.t-agent.browser`). The new bundle is copied next to it with
   `ditto` and renamed into place.
@@ -56,3 +56,18 @@ Every build writes `TAgentBrowserSourceHash` into the bundle's `Info.plist`: SHA
 Until v3.0.1 the app had a side of an automatic rebuild that t-agent ran after its own updates: a dialog "Restart to update", its menu item and
 toolbar button, two files in `~/Library/Application Support/T-Agent Browser Updates/`, and build options that installed in separate steps. It was
 removed with the decision of 2026-12-25. That folder, when a Mac has it, is no longer read or written.
+
+## The name
+
+The app was named "T-Agent Browser" until 3.9.5 and is "T-Browser" since. What the person sees uses the new name: `T-Browser.app`, its executable, the menus and the texts. What holds their data or their trust keeps the old one (`main/app-name.js`):
+
+- `productName` and `name` in `package.json`, so `app.getName()`: the profile folder `~/Library/Application Support/T-Agent Browser` and the keychain item "T-Agent Browser Safe Storage", which encrypts cookies and saved logins. The self-test of every built app fails when the name differs.
+- The bundle id `local.t-agent.browser` (the default browser role and macOS permissions), the certificate "T-Agent Browser Local Signing" (the keychain's trust in the app), the updater's folder `T-Agent Browser Updater`, the schemes `tagent-browser://` and `t-agent-browser://app`, the session partition and the `TAGENT_BROWSER_*` variables.
+
+Updating from 3.9.5 or older:
+
+1. The old updater runs the new `scripts/build-browser-app.js` without `--for-updater` and looks for `dist/T-Agent Browser.app`. In the updater's checkout such a run writes the new app under that file name.
+2. The old helper puts it in the place of the installed `T-Agent Browser.app` and opens it.
+3. At this first start the app renames its bundle to `T-Browser.app` through a detached helper and starts again (`main/rename-bundle.js`). It tries once for each version; where the folder cannot be written, or something else already has the new name, the app goes on under the old file name.
+
+`npm run build:browser-app -- --install` puts `T-Browser.app` in place, checks its signature and then removes `T-Agent Browser.app` from the same folder when it is this app.

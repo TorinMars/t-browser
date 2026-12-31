@@ -53,7 +53,7 @@ function recordOptions(p) {
     o.maxBody = Math.min(p.max_body_bytes, 2097152);
   }
   if (p.max_frames !== undefined && !p.frames) throw failure('BAD_PARAMS', 'max_frames needs frames');
-  if (p.frames) throw failure('NOT_SUPPORTED_BY_APP', 'Pictures of a recording (--frames) are not in T-Agent Browser yet');
+  if (p.frames) throw failure('NOT_SUPPORTED_BY_APP', 'Pictures of a recording (--frames) are not in T-Browser yet');
   return o;
 }
 

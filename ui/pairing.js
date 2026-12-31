@@ -1,4 +1,4 @@
-// The small pairing window of T-Agent Browser (item 2.2): shows whether the browser is paired and online, takes a typed code, and forgets a pairing.
+// The small pairing window of T-Browser (item 2.2): shows whether the browser is paired and online, takes a typed code, and forgets a pairing.
 // It talks to the main process only through window.tagentPairing (main/pairing-preload.js). English only: the app has no Chinese layer yet.
 (function () {
   var api = window.tagentPairing;

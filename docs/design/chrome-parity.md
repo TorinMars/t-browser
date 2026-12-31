@@ -1,6 +1,6 @@
 # Closer to Chrome: what differs and what is planned
 
-Written on 2026-12-25 against v3.1.0. A person who moves from Chrome to T-Agent Browser should find the things they use every day. This
+Written on 2026-12-25 against v3.1.0. A person who moves from Chrome to T-Browser should find the things they use every day. This
 document lists what Chrome has that the app lacks, what is planned and in which order, and what will not be done. Each item links to the
 document that holds its design once it is built. The screens are in the T-Agent prototype `pr-slhbmzgi9v`, screens 9 to 18.
 

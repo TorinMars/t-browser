@@ -1,4 +1,4 @@
-// The diagnostics of the real T-Agent Browser (Electron, headless): an extension that fails in its background and calls what the
+// The diagnostics of the real T-Browser (Electron, headless): an extension that fails in its background and calls what the
 // browser does not have, events made before the browser is paired and delivered after, a web page with a password that leaves no trace, and the
 // switch on the Settings page. The engine side is a real bridge server with the store of services/browser-diag.js in a temporary folder.
 // "Diagnostics" in docs/design/browser-app-diagnostics.md. All values are made up.
@@ -38,7 +38,7 @@ async function until(check, label, ms = 30000) {
 const PAGE = `<!doctype html><title>Sign in</title><form action="/done" method="post"><input id="user" name="user"><input id="pass" type="password" name="pass"><button id="go">Sign in</button></form>
 <script>console.error('web page line with webpage-secret-value');</script>`;
 
-test('T-Agent Browser records its diagnostics and the engine gets each once', { timeout: 150000 }, async t => {
+test('T-Browser records its diagnostics and the engine gets each once', { timeout: 150000 }, async t => {
   const reason = skipReason() || skipTAgent;
   if (reason) { t.skip(reason); return; }
   const { _electron } = require('playwright');

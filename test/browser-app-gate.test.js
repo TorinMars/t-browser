@@ -1,4 +1,4 @@
-// Item 2.5: the permission gate in T-Agent Browser, without Electron. The gate is the extension's (shared/gate.js) and the fixtures are the
+// Item 2.5: the permission gate in T-Browser, without Electron. The gate is the extension's (shared/gate.js) and the fixtures are the
 // ones of extensions/chrome/test/gate-approvals.test.cjs in t-agent (sessions A and B, the question of a click on "Send invoice", the download info), with a fake
 // clock, so the 5 minutes pass at once. It checks the app's own side: the approve hook of bridge-commands.js (allow, deny, timeout and the error code
 // the agent gets), Stop and take over and take back, a handed tab, the downloads question, the wire (approval.answer; the socket's part is in browser-app-bridge.test.js)

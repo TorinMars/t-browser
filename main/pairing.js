@@ -1,5 +1,5 @@
 'use strict';
-// Item 2.2: how T-Agent Browser finds its engine and pairs with it ("Phase 2 in detail" and "Built: the bridge client (item 2.2)" in
+// Item 2.2: how T-Browser finds its engine and pairs with it ("Phase 2 in detail" and "Built: the bridge client (item 2.2)" in
 // docs/design/browser-app-engine-connection.md). Plain logic with injected fs / fetch, so test/browser-app-bridge.test.js runs it on a
 // temporary folder and against a real T-Agent test server.
 //   - the data home: the DataHome preference of the app (defaults write local.t-agent.browser DataHome <path>), else TAGENT_HOME, else
@@ -83,7 +83,7 @@ function removePairingFile({ fs, dataHome }) {
 
 // Trades a code for a token. Resolves { token, browserId, serverName }. The engine answers { error, message } for a bad code; a network
 // failure is PAIRING_UNREACHABLE (the code may still be good, so the caller keeps the pairing file).
-async function pairWithCode({ fetchImpl = fetch, serverUrl, code, name = 'T-Agent Browser', version = null, userAgent = null, timeoutMs = 10000 }) {
+async function pairWithCode({ fetchImpl = fetch, serverUrl, code, name = 'T-Browser', version = null, userAgent = null, timeoutMs = 10000 }) {
   const given = normalizeCode(code);
   if (!given) throw new PairingError('PAIR_CODE_INVALID', 'The code has 8 letters and digits');
   let response;

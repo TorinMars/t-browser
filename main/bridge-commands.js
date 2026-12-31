@@ -111,7 +111,7 @@ function createCommands({ host, shared, approve = null, onActivity = () => {}, o
     const tab = host.tab(id);
     if (!tab) fail('TAB_NOT_FOUND', 'There is no such tab');
     if (!owners.has(id) && control.released.has(id)) fail('TAB_NOT_ALLOWED', 'The person took this tab back');
-    if (!owners.has(id)) fail('TAB_NOT_ALLOWED', 'This is a tab of the person: T-Agent Browser lets a session use only the tabs it opened');
+    if (!owners.has(id)) fail('TAB_NOT_ALLOWED', 'This is a tab of the person: T-Browser lets a session use only the tabs it opened');
     if (owners.get(id) !== key) fail('TAB_HANDED_TO_OTHER', 'Another session uses this tab');
     return tab;
   }
@@ -398,9 +398,9 @@ function createCommands({ host, shared, approve = null, onActivity = () => {}, o
   // `rules` are the saved "Always allow" rules of the session; `cmdId`, `hold`, `unhold` and `onExpire` belong to the command's own timer.
   async function dispatch({ method, params = {}, session = null, rules, cmdId, hold, unhold, onExpire }) {
     if (!params || typeof params !== 'object' || Array.isArray(params)) fail('BAD_PARAMS', 'params must be an object');
-    if (UNSUPPORTED.includes(method)) fail('NOT_SUPPORTED_BY_APP', `${method} is not in T-Agent Browser yet`);
+    if (UNSUPPORTED.includes(method)) fail('NOT_SUPPORTED_BY_APP', `${method} is not in T-Browser yet`);
     const handler = handlers[method];
-    if (!handler) fail('UNKNOWN_METHOD', `T-Agent Browser does not know ${String(method).slice(0, 60)}`);
+    if (!handler) fail('UNKNOWN_METHOD', `T-Browser does not know ${String(method).slice(0, 60)}`);
     if (sessionBound() && !keyOf(session) && !SESSIONLESS.has(method)) fail('TAB_NOT_ALLOWED', 'This command comes from no T-Agent session, so it cannot use a browser tab');
     const key = keyOf(session);
     const meta = gate.armMeta({ session, cmd_id: cmdId });

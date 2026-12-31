@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the chrome UI of T-Agent Browser (item 1.4, "Chrome UI status (item 1.4)" in docs/design/browser-app-shell.md) into ui/dist/:
+// Builds the chrome UI of T-Browser (item 1.4, "Chrome UI status (item 1.4)" in docs/design/browser-app-shell.md) into ui/dist/:
 //   ui.js      the React + MUI 9 bundle of ui/entry.jsx (one classic script, esbuild like the page's bundles in t-agent)
 //   i18n.js    the page's language door and Chinese dictionary, as the page loads them: public/js/local-keys.js, i18n.js and i18n-zh-ui.js of t-agent (copies in vendor/t-agent/) and the app's own dictionary i18n/zh.js (I18N_SOURCES below)
 //   index.html the page of the UI window (ui/index.html, copied)

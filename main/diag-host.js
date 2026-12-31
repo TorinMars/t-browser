@@ -1,5 +1,5 @@
 'use strict';
-// The Electron side of the diagnostics of T-Agent Browser ("Diagnostics" in docs/design/browser-app-diagnostics.md): it listens where errors
+// The Electron side of the diagnostics of T-Browser ("Diagnostics" in docs/design/browser-app-diagnostics.md): it listens where errors
 // appear and hands them to diag-recorder.js, which scrubs, counts and keeps them until the engine has them. It only listens: no listener here
 // changes what the browser does. What it does not listen to is not recorded: the pages of web sites, the content scripts of extensions (their
 // lines belong to the site's page), and the log, info and debug lines of anything. The person's debug log (debug-log-host.js) is told of what is

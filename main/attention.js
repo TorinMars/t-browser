@@ -74,7 +74,7 @@ function createAttention({ browser, control, notify = () => {}, bounce = () => {
     const shell = shellOf(head);
     if (inSight(shell, head)) return;
     const who = nameOf(gate, head);
-    notify({ title: 'T-Agent Browser', body: t(waiting.get(head) === 'request' ? `${who} asks for you` : `${who} is waiting for your answer`), click: () => { void open(head); } });
+    notify({ title: 'T-Browser', body: t(waiting.get(head) === 'request' ? `${who} asks for you` : `${who} is waiting for your answer`), click: () => { void open(head); } });
     bounce();
   }
 

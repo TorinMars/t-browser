@@ -1,4 +1,4 @@
-// The chrome.* behaviour an extension gets in the real T-Agent Browser (Electron, headless), with the test extension of
+// The chrome.* behaviour an extension gets in the real T-Browser (Electron, headless), with the test extension of
 // test/fixtures/browser-extensions/: its offscreen document, adding and removing event listeners, webRequest events and the windows it opens
 // with its own page. "Extension support status (item E.1)" in docs/design/browser-app-extensions.md.
 //   - needs a Mac with a login session and `npm install`; TA_SKIP_ELECTRON_BROWSER=1 skips it.

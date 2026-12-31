@@ -322,9 +322,9 @@ function createBridgeHost({ electron, browser, userData, headless = false, env =
       dispatch: async command => { await ready; return commands.dispatch(command); },
       methods: METHODS,
       features: WIRE_FEATURES,
-      name: 'T-Agent Browser',
+      name: 'T-Browser',
       version: version || app.getVersion(),
-      userAgent: `T-Agent Browser/${version || app.getVersion()} Electron/${process.versions.electron}`,
+      userAgent: `T-Browser/${version || app.getVersion()} Electron/${process.versions.electron}`,
       onState: state => { if (state.status !== 'online') unmarkAll(); else if (sync) sync.changed(); tellWindow(); screens.refresh(); },
       getHandovers: () => commands?.control.handovers() || [],
       onApprovalAnswer: message => { void commands?.control.remoteAnswer(message).catch(() => {}); },
@@ -350,7 +350,7 @@ function createBridgeHost({ electron, browser, userData, headless = false, env =
   });
   ipcMain.handle(CHANNELS.unpair, event => { if (!fromPairingWindow(event)) throw new Error('Not allowed'); if (bridge) bridge.unpair(); return publicState(); });
 
-  // The small window: the state, a field for the code ("Enter this code in T-Agent Browser when it asks to pair" of Settings), and Forget.
+  // The small window: the state, a field for the code ("Enter this code in T-Browser when it asks to pair" of Settings), and Forget.
   function openPairing() {
     if (pairingWindow && !pairingWindow.isDestroyed()) { pairingWindow.show(); pairingWindow.focus(); return pairingWindow; }
     pairingWindow = new BrowserWindow({

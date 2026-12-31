@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Makes a release of T-Agent Browser: the version commit, its annotated tag, the push and a GitHub Release with the note. No files are attached.
+// Makes a release of T-Browser: the version commit, its annotated tag, the push and a GitHub Release with the note. No files are attached.
 //   node scripts/release.js <X.Y.Z | patch | minor | major> "<note>"
 //   node scripts/release.js <X.Y.Z | patch | minor | major> "<note>" --dry-run [--skip-tests]
 //   node scripts/release.js --publish-only X.Y.Z
@@ -125,7 +125,7 @@ function publish({ root, version, note, log }) {
   const release = findRelease(root, tag);
   if (!release) {
     log(`Creating the GitHub Release ${tag}`);
-    exec('gh', ['release', 'create', tag, '--repo', REPOSITORY, '--verify-tag', '--title', `T-Agent Browser ${version}`, '--notes', note], { cwd: root });
+    exec('gh', ['release', 'create', tag, '--repo', REPOSITORY, '--verify-tag', '--title', `T-Browser ${version}`, '--notes', note], { cwd: root });
   } else if (release.isDraft) exec('gh', ['release', 'edit', tag, '--repo', REPOSITORY, '--draft=false'], { cwd: root });
   log(`Released ${version}: https://github.com/${REPOSITORY}/releases/tag/${tag}`);
 }
@@ -195,7 +195,7 @@ function commitVersion(root, version, note) {
   fs.writeFileSync(file('DESIGN.md'), design);
   git(root, 'add', ...VERSION_FILES);
   git(root, 'commit', '-q', '-m', `${note} in v${version}`, '-m', CO_AUTHOR);
-  git(root, 'tag', '-a', `v${version}`, '-m', `T-Agent Browser ${version}`);
+  git(root, 'tag', '-a', `v${version}`, '-m', `T-Browser ${version}`);
 }
 
 function dryRunRelease({ root, version, note, log }) {
@@ -206,7 +206,7 @@ function dryRunRelease({ root, version, note, log }) {
     log(git(clone, 'show', '--stat', '--format=commit message:%n%B', 'HEAD'));
     log(git(clone, 'diff', 'HEAD~1', '--', 'package.json', 'DESIGN.md'));
     log(`Dry run: nothing was changed. A real run would commit the above, tag v${version}, push both to origin main and create the GitHub Release `
-      + `v${version} on ${REPOSITORY} ("T-Agent Browser ${version}", text: ${note}).`);
+      + `v${version} on ${REPOSITORY} ("T-Browser ${version}", text: ${note}).`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

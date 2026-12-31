@@ -9,7 +9,7 @@ const path = require('node:path');
 const childProcess = require('node:child_process');
 
 const REPOSITORY = 'https://github.com/TorinMars/t-browser.git';
-const APP_NAME = 'T-Agent Browser';
+const { APP_NAME } = require('./app-name');
 const IDENTITY_NAME = 'T-Agent Browser Local Signing'; // scripts/browser-app-cert.js, which is not in the package
 const NODE_MAJOR = 24;
 const ENV_MARKER = '__TAGENT_ENV__';
@@ -228,7 +228,7 @@ function createUpdater({
     progress(0.2);
     await must('Installing the packages', node.npm, ['ci', '--include=dev'], { cwd: source, env: nodeEnv, timeout: 20 * MINUTE });
     progress(0.5);
-    await must('Building the app', node.node, [path.join(source, 'scripts', 'build-browser-app.js'), '--arch', info.arch], { cwd: source, env: nodeEnv, timeout: 40 * MINUTE });
+    await must('Building the app', node.node, [path.join(source, 'scripts', 'build-browser-app.js'), '--arch', info.arch, '--for-updater'], { cwd: source, env: nodeEnv, timeout: 40 * MINUTE });
     progress(0.9);
     const app = path.join(source, 'dist', `${APP_NAME}.app`);
     if (!fs.existsSync(path.join(app, 'Contents', 'Info.plist'))) throw new UpdateError('Building the app', 'no app was written');

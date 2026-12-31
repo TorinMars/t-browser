@@ -1,4 +1,4 @@
-// Item 1.6 of T-Agent Browser: links from other programs (main/links.js) and the default-browser menu item
+// Item 1.6 of T-Browser: links from other programs (main/links.js) and the default-browser menu item
 // (main/default-browser.js). "Opening links from other programs" in docs/design/browser-app.md.
 // Injected app, window and execFile objects only: no Electron, and the real default browser of the Mac is never touched.
 const test = require('node:test');
@@ -35,7 +35,7 @@ test('validLink accepts http and https addresses and refuses everything else', (
 });
 
 test('linksFromArgv takes the valid links of a command line and skips flags, paths and refused schemes', () => {
-  assert.deepEqual(linksFromArgv(['/Applications/T-Agent Browser.app/Contents/MacOS/T-Agent Browser', '--flag', 'https://a.example/', 'file:///x', 'http://b.example/p']), ['https://a.example/', 'http://b.example/p']);
+  assert.deepEqual(linksFromArgv(['/Applications/T-Browser.app/Contents/MacOS/T-Browser', '--flag', 'https://a.example/', 'file:///x', 'http://b.example/p']), ['https://a.example/', 'http://b.example/p']);
   assert.deepEqual(linksFromArgv(['electron', '.']), []);
   assert.deepEqual(linksFromArgv(undefined), []);
 });
@@ -100,10 +100,10 @@ test('openLinkInFront: a new active tab in the front window, a new window when t
   assert.deepEqual(log, ['window https://b.example/']);
 });
 
-test('the menu item "Make T-Agent Browser the Default Browser..." is in the app menu and has a handler', () => {
+test('the menu item "Make T-Browser the Default Browser..." is in the app menu and has a handler', () => {
   const items = flattenTemplate(buildTemplate());
   const item = items.find(entry => entry.id === 'makeDefaultBrowser');
-  assert.equal(item.label, 'Make T-Agent Browser the Default Browser\u2026');
+  assert.equal(item.label, 'Make T-Browser the Default Browser\u2026');
   assert.equal(item.action, 'makeDefaultBrowser');
   assert.ok(ACTIONS.includes('makeDefaultBrowser'));
   const app = buildTemplate().find(entry => entry.id === 'app');

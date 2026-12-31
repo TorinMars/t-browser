@@ -1,4 +1,4 @@
-// The Chrome Web Store in the real T-Agent Browser (Electron, no window shown), with a local stand-in for Google's update service
+// The Chrome Web Store in the real T-Browser (Electron, no window shown), with a local stand-in for Google's update service
 // and packages signed with test keys: the button on a store page address, the confirmation, the install under the store's id, updates (plain,
 // one that asks for more, one that does not load, a store that dropped it) and who may call what. The store page itself is never loaded: the tab
 // stays on the store's address with the network answered by the test.
